@@ -55,7 +55,7 @@ struct DiagnosticsView: View {
 
 // MARK: - 下载中心（队列 + 进度）
 @MainActor
-final class DownloadCenter: NSObject, ObservableObject {
+final class DownloadCenter: NSObject, ObservableObject, URLSessionDownloadDelegate {
     static let shared = DownloadCenter()
 
     enum State: String { case waiting = "排队中", running = "下载中", done = "完成", failed = "失败" }
