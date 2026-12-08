@@ -178,20 +178,36 @@ enum JBSou {
     /// 按「歌名 歌手」在聚合站重搜一遍再取址。给官方接口失效的源（QQ）和
     /// sign 过期的结果接住。限定 kinds 是有意的：酷狗那侧经常回 FLAC / octet-stream，
     /// 明确要 mp3 的场合就把它排在最后。
+    ///
+    /// 聚合站按歌名搜，翻唱/改编会一起回来（搜「晴天」第一条常是 RyaVocal 的翻唱），
+    /// 所以这里必须打分：歌名对得上给基础分，歌手对得上再加权重，歌手明显不符直接扣分。
     static func pick(_ song: Song, kinds: [Kind] = [.kuwo, .netease, .qq]) async -> String? {
         let q = song.artist.isEmpty ? song.name : "\(song.name) \(song.artist)"
-        let target = Song.normalize(song.name)
+        let wantName = Song.normalize(song.name)
+        let wantArtist = Song.normalize(song.artist)
+
+        func score(_ hit: Song) -> Int {
+            let n = Song.normalize(hit.name)
+            var v = 0
+            if n == wantName { v += 4 }
+            else if !n.isEmpty, n.contains(wantName) || wantName.contains(n) { v += 1 }
+            else { return -1 }
+
+            let a = Song.normalize(hit.artist)
+            if !wantArtist.isEmpty, !a.isEmpty {
+                if a.contains(wantArtist) || wantArtist.contains(a) { v += 3 }
+                else { v -= 2 }   // 歌名对、歌手不对 = 翻唱，宁可换源
+            }
+            return v
+        }
 
         for kind in kinds {
             guard let hits = try? await search(q, kind: kind), !hits.isEmpty else { continue }
-
-            let exact = hits.filter { Song.normalize($0.name) == target }
-            let loose = hits.filter {
-                let n = Song.normalize($0.name)
-                return !n.isEmpty && (n.contains(target) || target.contains(n))
-            }
-            let pool = exact.isEmpty ? loose : exact
-            guard let best = pool.first else { continue }   // 连歌名都对不上就别硬放，宁可换源
+            let ranked = hits
+                .map { (song: $0, score: score($0)) }
+                .filter { $0.score >= 2 }
+                .sorted { $0.score > $1.score }
+            guard let best = ranked.first?.song else { continue }
             if let u = try? await resolve(best.id) { return u }
         }
         return nil
