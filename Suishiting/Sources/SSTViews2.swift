@@ -86,7 +86,7 @@ struct SongListView: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .background(SST.bg)
+        .background(AppBackdrop())
         .navigationTitle(title).hidesBottomBars()
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -505,7 +505,7 @@ struct QueueView: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
-            .background(SST.bg)
+            .background(AppBackdrop())
             .environment(\.editMode, $editMode)
             .navigationTitle("播放队列")
             .navigationBarTitleDisplayMode(.inline)

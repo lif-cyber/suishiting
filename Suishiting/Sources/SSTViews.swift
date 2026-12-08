@@ -207,7 +207,7 @@ struct HomeView: View {
             }
             .padding(.top, 8)
         }
-        .background(SST.bg)
+        .background(AppBackdrop())
         .navigationTitle("随身听")
         .navigationBarTitleDisplayMode(.large)
         .sheet(isPresented: $showSearch) { SearchView() }
@@ -363,7 +363,7 @@ struct ChartsView: View {
             }
             .padding(.top, 8)
         }
-        .background(SST.bg)
+        .background(AppBackdrop())
         .navigationTitle("排行榜")
     }
 }
@@ -414,7 +414,7 @@ struct LibraryView: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(SST.bg)
+        .background(AppBackdrop())
         .navigationTitle("我的音乐")
         .alert("新建歌单", isPresented: $showNewList) {
             TextField("歌单名", text: $newList)
@@ -527,7 +527,7 @@ struct SearchView: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
-            .background(SST.bg)
+            .background(AppBackdrop())
             .navigationTitle("搜索")
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $keyword, placement: .navigationBarDrawer(displayMode: .always), prompt: "歌曲 / 歌手 / 专辑")

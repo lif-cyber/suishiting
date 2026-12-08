@@ -86,7 +86,7 @@ struct SettingsView: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(SST.bg)
+        .background(AppBackdrop())
         .navigationTitle("设置").hidesBottomBars()
         .sheet(isPresented: $showHealth) {
             NavigationStack { HealthView() }
@@ -147,7 +147,7 @@ struct LocalView: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(SST.bg)
+        .background(AppBackdrop())
         .navigationTitle("本地音乐").hidesBottomBars()
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { Button("导入") { importing = true } }
@@ -198,7 +198,7 @@ struct DownloadsView: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(SST.bg)
+        .background(AppBackdrop())
         .navigationTitle("已下载").hidesBottomBars()
     }
 
@@ -243,7 +243,7 @@ struct HeatmapView: View {
             }
             .padding(SST.page)
         }
-        .background(SST.bg)
+        .background(AppBackdrop())
         .navigationTitle("听歌足迹").hidesBottomBars()
     }
 
@@ -285,7 +285,7 @@ struct HealthView: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(SST.bg)
+        .background(AppBackdrop())
         .navigationTitle("音源体检").hidesBottomBars()
         .task {
             for s in Source.allCases {

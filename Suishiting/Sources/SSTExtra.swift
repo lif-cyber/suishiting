@@ -36,7 +36,7 @@ struct DiagnosticsView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(14)
         }
-        .background(SST.bg)
+        .background(AppBackdrop())
         .navigationTitle("诊断日志").hidesBottomBars()
         .task { text = Trace.dump() }
         .toolbar {
@@ -253,7 +253,7 @@ struct AlbumView: View {
             }
         }
         .navigationTitle("专辑").hidesBottomBars()
-        .background(SST.bg)
+        .background(AppBackdrop())
         .task {
             guard extra.isEmpty, !song.album.isEmpty,
                   let e = "\(song.album) \(song.artist)".addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
@@ -304,7 +304,7 @@ struct ArtistView: View {
             }
         }
         .navigationTitle("歌手").hidesBottomBars()
-        .background(SST.bg)
+        .background(AppBackdrop())
         .task {
             guard fetched.isEmpty, !song.artist.isEmpty,
                   let e = song.artist.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else { return }
