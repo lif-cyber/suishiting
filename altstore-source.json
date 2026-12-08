@@ -12,13 +12,23 @@
       "tintColor": "#FA2D48",
       "versions": [
         {
+          "version": "9.3.0",
+          "date": "2026-12-08T08:10:00-08:00",
+          "localizedDescription": "9.3.0｜修复封面补齐导致的编译失败；底部贴底、顶部全屏、上滑收起判定修正",
+          "downloadURL": "https://aka.doubaocdn.com/s/IRVHAs4fj6",
+          "size": 3813183,
+          "minOSVersion": "16.0"
+        },
+        {
           "version": "9.1.0",
           "date": "2026-12-08T07:50:00Z",
           "size": 3771099,
           "downloadURL": "https://aka.doubaocdn.com/s/qe3bCdArrT",
           "minOSVersion": "16.0"
         }
-      ]
+      ],
+      "version": "9.3.0",
+      "versionDate": "2026-12-08T08:10:00-08:00"
     }
   ]
 }
