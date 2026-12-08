@@ -353,25 +353,7 @@ struct ScriptsView: View {
                               note: "点「检查更新」从远端清单拉取")
                 }
                 ForEach(engine.statuses) { st in
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 6) {
-                            Text(st.name).font(SST.font(15, .semibold)).foregroundStyle(SST.ink)
-                            Text(st.version).font(SST.mini).foregroundStyle(SST.tertiary)
-                            Spacer()
-                            Text(st.alive ? "可用" : "不可用")
-                                .font(SST.font(11, .semibold))
-                                .foregroundStyle(st.alive ? Color.green : SST.sub)
-                        }
-                        if !st.sources.isEmpty {
-                            Text("支持：" + st.sources.joined(separator: " / "))
-                                .font(SST.mini).foregroundStyle(SST.sub)
-                        } else if !st.note.isEmpty {
-                            Text(st.note).font(SST.mini).foregroundStyle(SST.sub)
-                        }
-                    }
-                    .swipeActions {
-                        Button("删除", role: .destructive) { engine.remove(Pack(name: st.name, url: st.url, version: st.version)) }
-                    }
+                    ScriptRow(status: st) { engine.remove(ScriptEngine.Pack(name: st.name, url: st.url, version: st.version)) }
                 }
             }
 
@@ -388,6 +370,42 @@ struct ScriptsView: View {
                 let u = manual; manual = ""
                 Task { await engine.addPack(url: u) }
             }
+        }
+    }
+}
+
+
+struct ScriptRow: View {
+    var status: ScriptEngine.Status
+    var onDelete: () -> Void
+
+    private var detail: String {
+        if !status.sources.isEmpty { return "支持：" + status.sources.joined(separator: " / ") }
+        return status.note
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
+                titleLine
+                if !detail.isEmpty {
+                    Text(detail).font(SST.mini).foregroundStyle(SST.sub)
+                }
+            }
+            Spacer(minLength: 4)
+        }
+        .swipeActions {
+            Button("删除", role: .destructive, action: onDelete)
+        }
+    }
+
+    private var titleLine: some View {
+        HStack(spacing: 6) {
+            Text(status.name).font(SST.font(15, .semibold)).foregroundStyle(SST.ink)
+            Text(status.version).font(SST.mini).foregroundStyle(SST.tertiary)
+            Spacer(minLength: 4)
+            Text(status.alive ? "可用" : "不可用").font(SST.font(11, .semibold))
+                .foregroundStyle(status.alive ? Color.green : SST.sub)
         }
     }
 }
