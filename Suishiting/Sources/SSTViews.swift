@@ -144,6 +144,12 @@ struct HomeView: View {
     @State private var trending: [Song] = []
     @State private var keyword = ""
     @State private var showSearch = false
+    @State private var mood = "推荐"
+    @State private var hot: [Song] = []
+    @State private var fresh: [Song] = []
+    @State private var rising: [Song] = []
+    @State private var showDiscoverAll = false
+    @State private var showChartsAll = false
 
     var body: some View {
         ScrollView {
@@ -170,7 +176,9 @@ struct HomeView: View {
 
                 HStack(spacing: 8) {
                     ForEach(["推荐", "热歌", "新歌", "飙升"], id: \.self) { t in
-                        Chip(title: t, isOn: t == "推荐") {}
+                        Chip(title: t, isOn: t == mood) {
+                            withAnimation(.easeInOut(duration: 0.2)) { mood = t }
+                        }
                     }
                 }
                 .padding(.horizontal, SST.page)
@@ -179,7 +187,7 @@ struct HomeView: View {
 
                 dailyMixButton
 
-                SectionHeader(title: "发现更多", trailing: "全部") {}
+                SectionHeader(title: "发现更多", trailing: "全部") { showDiscoverAll = true }
                     .padding(.top, 4)
 
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -196,7 +204,7 @@ struct HomeView: View {
                     .padding(.horizontal, SST.page)
                 }
 
-                SectionHeader(title: "排行榜", trailing: "全部") {}
+                SectionHeader(title: "排行榜", trailing: "全部") { showChartsAll = true }
                 HStack(spacing: 12) {
                     chartCard(title: "QQ 热歌榜", songs: daily)
                     chartCard(title: "网易热歌榜", songs: trending)
@@ -211,6 +219,18 @@ struct HomeView: View {
         .navigationTitle("随身听")
         .navigationBarTitleDisplayMode(.large)
         .sheet(isPresented: $showSearch) { SearchView() }
+        .sheet(isPresented: $showDiscoverAll) {
+            NavigationStack {
+                SongListView(title: "发现更多", subtitle: "\(discover.count) 首", songs: discover)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { showDiscoverAll = false } } }
+            }
+        }
+        .sheet(isPresented: $showChartsAll) {
+            NavigationStack {
+                ChartsView()
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { showChartsAll = false } } }
+            }
+        }
         .task {
             var q = await Source.qq.chart("26")
             if q.isEmpty { q = await Source.ne.chart("3778678") }
@@ -219,10 +239,35 @@ struct HomeView: View {
             var d = await Source.qq.chart("62")
             if d.isEmpty { d = await Source.ne.chart("19723756") }
             discover = d
+            rising = d
+            var h = await Source.qq.chart("26")
+            if h.isEmpty { h = await Source.ne.chart("3778678") }
+            hot = h
+            var n = await Source.qq.chart("27")
+            if n.isEmpty { n = await Source.ne.chart("3779629") }
+            fresh = n
         }
     }
 
-    private var heroSong: Song? { daily.first }
+    private var moodSongs: [Song] {
+        switch mood {
+        case "热歌": return hot.isEmpty ? daily : hot
+        case "新歌": return fresh.isEmpty ? daily : fresh
+        case "飙升": return rising.isEmpty ? daily : rising
+        default: return daily
+        }
+    }
+
+    private var heroSong: Song? { moodSongs.first }
+
+    private var heroTitle: String {
+        switch mood {
+        case "热歌": return "全网都在听"
+        case "新歌": return "今天刚发的"
+        case "飙升": return "热度涨最快"
+        default: return "为你挑的今天"
+        }
+    }
 
     private var heroCard: some View {
         ZStack(alignment: .bottomLeading) {
@@ -230,10 +275,10 @@ struct HomeView: View {
                 .frame(height: 208)
             LinearGradient(colors: [.clear, .black.opacity(0.88)], startPoint: .center, endPoint: .bottom)
             VStack(alignment: .leading, spacing: 6) {
-                Text("每日推荐 · \(max(daily.count, 1)) 首")
+                Text("\(mood) · \(max(moodSongs.count, 1)) 首")
                     .font(SST.font(11.5, .bold)).tracking(1.6).foregroundStyle(SST.accent2)
-                Text("为你挑的今天").font(SST.pageT).foregroundStyle(.white)
-                ForEach(daily.prefix(3)) { s in
+                Text(heroTitle).font(SST.pageT).foregroundStyle(.white)
+                ForEach(moodSongs.prefix(3)) { s in
                     Text("\(s.name) · \(s.artist)")
                         .font(SST.font(13)).foregroundStyle(.white.opacity(0.78))
                 }
@@ -244,7 +289,7 @@ struct HomeView: View {
             HStack {
                 Spacer()
                 Button {
-                    if let s = heroSong { Task { await player.play(s, in: daily, at: 0) } }
+                    if let s = heroSong { Task { await player.play(s, in: moodSongs, at: 0) } }
                 } label: {
                     Image(systemName: "play.fill")
                         .font(.system(size: 20, weight: .bold)).foregroundStyle(.white)
@@ -269,7 +314,10 @@ struct HomeView: View {
 
     private var dailyMixButton: some View {
         Button {
-            Task { if let s = heroSong { await player.play(s, in: daily, at: 0) } }
+            Task {
+                if moodSongs.isEmpty { return }
+                await player.play(moodSongs[0], in: moodSongs, at: 0)
+            }
         } label: {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {

@@ -224,6 +224,9 @@ struct PlayerView: View {
     @State private var dragY: CGFloat = 0
     @State private var target: DetailTarget?
     @State private var failed = false
+    @AppStorage("sw_lyricScale") private var lyricScale: Double = 1.0
+    @AppStorage("sw_lyricShift") private var lyricShift: Double = 0
+    @State private var showLyricSettings = false
 
     private var song: Song? { player.current }
 
@@ -275,6 +278,35 @@ struct PlayerView: View {
             }
         }
         .sheet(isPresented: $showQueue) { QueueView().presentationDetents([.medium, .large]) }
+        .sheet(isPresented: $showLyricSettings) {
+            NavigationStack {
+                Form {
+                    Section("歌词字号") {
+                        Picker("字号", selection: $lyricScale) {
+                            Text("小").tag(0.85); Text("标准").tag(1.0)
+                            Text("大").tag(1.15); Text("特大").tag(1.3)
+                        }
+                        .pickerStyle(.segmented)
+                    }
+                    Section {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text("歌词延迟"); Spacer()
+                                Text(String(format: "%+.1f 秒", lyricShift))
+                                    .foregroundStyle(SST.accent).font(SST.font(13, .semibold))
+                            }
+                            Slider(value: $lyricShift, in: -1...1, step: 0.1)
+                            
+                        }
+                        Button("重置") { lyricScale = 1.0; lyricShift = 0 }
+                    } header: { Text("同步") }
+                    footer: { Text("对不上拍的时候往正方向拖，最多 ±1 秒") }
+                }
+                .navigationTitle("歌词设置").navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { showLyricSettings = false } } }
+            }
+            .presentationDetents([.medium])
+        }
         .confirmationDialog("播放倍速", isPresented: $showRate, titleVisibility: .visible) {
             ForEach([0.5, 1.0, 1.25, 1.5, 2.0], id: \.self) { r in
                 Button(String(format: "%.2gx", r)) { player.setRate(Float(r)) }
@@ -295,6 +327,7 @@ struct PlayerView: View {
                 ForEach([0.5, 1.0, 1.25, 1.5, 2.0], id: \.self) { r in
                     Button(String(format: "播放倍速 %.2gx", r)) { player.setRate(Float(r)) }
                 }
+                Button("歌词设置") { showLyricSettings = true }
                 if let s = song {
                     Button("查看专辑") { target = .init(song: s, album: true) }
                     Button("查看歌手") { target = .init(song: s, album: false) }
@@ -338,6 +371,17 @@ struct PlayerView: View {
             .onChange(of: activeIndex) { idx in
                 if idx >= 0 { withAnimation { proxy.scrollTo(idx, anchor: .center) } }
             }
+            .overlay(alignment: .topTrailing) {
+                Button { showLyricSettings = true } label: {
+                    Image(systemName: "textformat.size")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.8))
+                        .frame(width: 34, height: 34)
+                        .background(Circle().fill(.white.opacity(0.14)))
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 4).padding(.trailing, 16)
+            }
         }
     }
 
@@ -346,7 +390,7 @@ struct PlayerView: View {
     private var activeIndex: Int {
         guard !player.lyrics.isEmpty else { return -1 }
         var idx = -1
-        for (i, l) in player.lyrics.enumerated() where l.time <= player.currentTime + 0.2 { idx = i }
+        for (i, l) in player.lyrics.enumerated() where l.time <= player.currentTime + 0.2 + lyricShift { idx = i }
         return idx
     }
 
@@ -360,7 +404,7 @@ struct PlayerView: View {
         let cut = active ? Int((Double(full.count) * progress).rounded()) : 0
 
         var attr = AttributedString(full)
-        attr.font = SST.font(active ? 17 : 15, active ? .semibold : .regular)
+        attr.font = SST.font((active ? 17 : 15) * lyricScale, active ? .semibold : .regular)
         if active {
             let idx = attr.index(attr.startIndex, offsetByCharacters: min(cut, full.count))
             attr[attr.startIndex..<idx].foregroundColor = highlight
@@ -498,7 +542,11 @@ struct QueueView: View {
                     }
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(SST.bg)
-                    .onTapGesture { Task { await player.play(s, in: player.queue, at: i) } }
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        guard !editMode.isEditing else { return }
+                        Task { await player.play(s, in: player.queue, at: i) }
+                    }
                 }
                 .onMove { player.move(from: $0, to: $1) }
                 .onDelete { player.remove(at: $0) }
@@ -510,7 +558,12 @@ struct QueueView: View {
             .navigationTitle("播放队列")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { EditButton() }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(editMode.isEditing ? "完成" : "编辑") {
+                        withAnimation { editMode = editMode.isEditing ? .inactive : .active }
+                    }
+                    .fontWeight(.semibold)
+                }
                 ToolbarItem(placement: .topBarLeading) {
                     Button("清空", role: .destructive) { player.clearQueue() }
                 }
