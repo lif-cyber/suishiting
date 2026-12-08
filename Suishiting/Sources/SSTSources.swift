@@ -228,6 +228,29 @@ enum Source: String, CaseIterable, Codable {
         return clean(ns.substring(with: m.range(at: 1)))
     }
 
+    /// 酷我/酷狗没有封面：按歌名+歌手去网易补
+    static func fillCovers(_ songs: [Song], limit: Int = 10) async -> [Song] {
+        let snapshot = songs
+        var out = songs
+        let targets = Array(out.indices.filter { out[$0].cover.isEmpty }.prefix(limit))
+        guard !targets.isEmpty else { return out }
+        await withTaskGroup(of: (Int, String).self) { group in
+            for i in targets {
+                group.addTask {
+                    let hits = await Source.ne.search("\(snapshot[i].name) \(snapshot[i].artist)", limit: 3)
+                    let cover = hits.first(where: {
+                        $0.cover.count > 10 && ($0.name.contains(snapshot[i].name) || snapshot[i].name.contains($0.name))
+                    })?.cover ?? ""
+                    return (i, cover)
+                }
+            }
+            for await (i, cover) in group where !cover.isEmpty {
+                out[i].cover = cover
+            }
+        }
+        return out
+    }
+
     /// 榜单（带落盘缓存）
     func chart(_ cid: String) async -> [Song] {
         var songs = await chartRaw(cid)

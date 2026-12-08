@@ -109,7 +109,9 @@ struct RootView: View {
                     .padding(.horizontal, 12)
                 }
             }
-            .padding(.bottom, 6)
+            .padding(.bottom, 4)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .ignoresSafeArea(.container, edges: .bottom)
             .background(Color.black.opacity(0.001).contentShape(Rectangle()).onTapGesture { })
             .opacity(nav.depth > 0 ? 0 : 1)
             .allowsHitTesting(nav.depth == 0)

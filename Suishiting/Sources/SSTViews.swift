@@ -161,7 +161,7 @@ struct HomeView: View {
                     .font(SST.font(30, .bold))
                     .foregroundStyle(SST.ink)
                     .padding(.horizontal, SST.page)
-                    .padding(.top, 6)
+                    .padding(.top, 56)
                 HStack(spacing: 14) {
                     Button { showSearch = true } label: {
                         HStack(spacing: 8) {
@@ -255,6 +255,7 @@ struct HomeView: View {
         }
         .background(AppBackdrop())
         .toolbar(.hidden, for: .navigationBar)
+        .ignoresSafeArea(edges: .top)
         .compactOnScroll()
         .sheet(isPresented: $showSearch) { SearchView() }
         .sheet(isPresented: $showDiscoverAll) {
@@ -451,7 +452,7 @@ struct ChartsView: View {
                     .font(SST.font(30, .bold)).foregroundStyle(SST.ink)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, SST.page)
-                    .padding(.top, 6)
+                    .padding(.top, 56)
                     .padding(.bottom, 4)
 
                 HStack(spacing: 8) {
@@ -502,6 +503,7 @@ struct ChartsView: View {
         }
         .background(AppBackdrop())
         .toolbar(.hidden, for: .navigationBar)
+        .ignoresSafeArea(edges: .top)
         .compactOnScroll()
     }
 }
@@ -516,7 +518,7 @@ struct LibraryView: View {
         List {
             Text("我的音乐")
                 .font(SST.font(30, .bold)).foregroundStyle(SST.ink)
-                .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 4, trailing: 20))
+                .listRowInsets(EdgeInsets(top: 56, leading: 20, bottom: 4, trailing: 20))
                 .listRowBackground(Color.clear)
             Section("资料库") {
                 row("收藏", "heart.fill", "\(library.favorites.count)") { FavoritesView() }
@@ -558,6 +560,7 @@ struct LibraryView: View {
         .scrollContentBackground(.hidden)
         .background(AppBackdrop())
         .toolbar(.hidden, for: .navigationBar)
+        .ignoresSafeArea(edges: .top)
         .compactOnScroll()
         .alert("新建歌单", isPresented: $showNewList) {
             TextField("歌单名", text: $newList)

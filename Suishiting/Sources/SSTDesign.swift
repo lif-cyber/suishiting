@@ -237,9 +237,10 @@ extension View {
         if #available(iOS 18.0, *) {
             self.onScrollGeometryChange(for: CGFloat.self) { geo in
                 geo.contentOffset.y
-            } action: { old, new in
-                if new > old + 10 { BarState.shared.compact = true }
-                else if new < old - 10 { BarState.shared.compact = false }
+            } action: { _, y in
+                // y: 0 = 顶部；>60 视为往下翻，回到顶部立刻展开
+                if y <= 0 { BarState.shared.compact = false }
+                else if y >= 64 { BarState.shared.compact = true }
             }
         } else {
             self
