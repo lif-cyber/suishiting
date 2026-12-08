@@ -53,6 +53,37 @@ enum HTTP {
         return d
     }
 
+    /// 表单 POST。聚合站（jbsou 一类）只认 x-www-form-urlencoded，且必须带自定义头
+    static func postForm(
+        _ url: String,
+        fields: [String: String],
+        headers: [String: String] = [:]
+    ) async throws -> Data {
+        guard let u = URL(string: url) else { throw HTTPError.badURL }
+        var req = URLRequest(url: u)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 15
+        var h: [String: String] = [
+            "User-Agent": ua,
+            "Accept": "application/json, text/javascript, */*; q=0.01",
+            "Accept-Language": "zh-CN,zh;q=0.9",
+            "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"
+        ]
+        for (k, v) in headers { h[k] = v }
+        req.allHTTPHeaderFields = h
+        req.httpBody = fields
+            .map { "\($0.key)=\(escape($0.value))" }
+            .joined(separator: "&")
+            .data(using: .utf8)
+
+        let (d, resp) = try await session.data(for: req)
+        if let r = resp as? HTTPURLResponse, !(200...299).contains(r.statusCode) {
+            throw HTTPError.status(r.statusCode)
+        }
+        if d.isEmpty { throw HTTPError.empty }
+        return d
+    }
+
     static func text(_ url: String, headers: [String: String] = [:], referer: String? = nil) async throws -> String {
         decode(try await data(url, headers: headers, referer: referer))
     }

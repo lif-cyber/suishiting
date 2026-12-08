@@ -316,6 +316,7 @@ extension Song {
         case SourceID.netease: return "网易云"
         case SourceID.qq: return "QQ音乐"
         case SourceID.kugou: return "酷狗"
+        case SourceID.migu: return "咪咕"
         case SourceID.apple: return "iTunes"
         case SourceID.script: return "脚本源"
         default: return source.isEmpty ? "本地" : source

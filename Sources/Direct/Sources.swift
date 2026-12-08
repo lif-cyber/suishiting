@@ -313,6 +313,8 @@ enum SourceRegistry {
                     case SourceID.qq: return (try? await QQClient.search(kw)) ?? []
                     case SourceID.netease: return (try? await NeteaseClient.search(kw)) ?? []
                     case SourceID.migu: return await MiguClient.search(kw)
+                    // 酷狗没有能直连的搜索接口了，走聚合站（顺带把 FLAC 也带回来）
+                    case SourceID.kugou: return (try? await JBSou.search(kw, kind: .kugou)) ?? []
                     default: return []
                     }
                 }
@@ -334,6 +336,15 @@ enum SourceRegistry {
         if list.isEmpty {
             list = await MiguClient.search(kw)
         }
+        // 还空就兜到聚合站，一次问四个平台
+        if list.isEmpty {
+            var agg: [Song] = []
+            for kind in [JBSou.Kind.kuwo, .netease, .qq, .kugou] {
+                if let hits = try? await JBSou.search(kw, kind: kind) { agg.append(contentsOf: hits) }
+            }
+            var seen = Set<String>()
+            list = agg.filter { seen.insert($0.dedupeKey).inserted }
+        }
         return list
     }
 
@@ -343,19 +354,32 @@ enum SourceRegistry {
         // 一旦落盘到队列，下次启动就是死链，而且因为 url 非空会跳过重新取址。
         // 所以每一次播放都重新解析，靠 MusicEngine 的内存缓存兜住 10 分钟内的重复请求。
 
-        // 酷我自己最稳，不绕弯
-        if song.source == SourceID.kuwo {
-            return try await KuwoClient.resolve(rid: song.id)
+        // 酷我自己最稳，不绕弯（失败才去聚合站按名重搜）
+        if song.source == SourceID.kuwo, !song.id.hasPrefix(JBSou.mark) {
+            if let u = try? await KuwoClient.resolve(rid: song.id) { return u }
+            if let u = await JBSou.pick(song) { return u }
+            throw HTTPError.empty
+        }
+
+        // 聚合站给的结果自带 sign，直接跟随 302 最快；过期了再按名重搜
+        if song.id.hasPrefix(JBSou.mark) {
+            if let u = try? await JBSou.resolve(song.id) { return u }
+            if let u = await JBSou.pick(song) { return u }
+            if let u = try? await MiguClient.resolve(song) { return u }
+            return try await fallbackToKuwo(song)
         }
 
         do {
             switch song.source {
             case SourceID.qq: return try await QQClient.resolve(mid: song.id)
             case SourceID.netease: return try await NeteaseClient.resolve(id: song.id)
+            case SourceID.migu: return try await MiguClient.resolve(song)
             default: throw HTTPError.empty
             }
         } catch {
-            // 咪咕优先：一次请求直接回直链，是眼下最稳的一条
+            // 聚合站先上：QQ 官方 purl 已经恒空，它是目前唯一能出 QQ 直链的通道
+            if let u = await JBSou.pick(song) { return u }
+            // 咪咕其次：一次请求直接回直链
             if let u = try? await MiguClient.resolve(song) { return u }
             // 再退酷我：按「歌名 歌手」搜回来取址
             return try await fallbackToKuwo(song)
