@@ -12,6 +12,14 @@
       "tintColor": "#FA2D48",
       "versions": [
         {
+          "version": "9.5.0",
+          "date": "2026-12-08T08:58:00-08:00",
+          "localizedDescription": "9.5.0｜修复横滑抢手势导致滑不动；顶部留白收敛；播放条常驻（空态可随机起播）；底栏通栏",
+          "downloadURL": "https://aka.doubaocdn.com/s/FYUdRG5GV7",
+          "size": 3833181,
+          "minOSVersion": "16.0"
+        },
+        {
           "version": "9.4.0",
           "date": "2026-12-08T08:45:00-08:00",
           "localizedDescription": "9.4.0｜播放页改封面放大转场；搜索防抖；歌词不再张冠李戴；双击±15s；音量+AirPlay；下拉刷新；封面渐显；横滑切页",
@@ -35,8 +43,8 @@
           "minOSVersion": "16.0"
         }
       ],
-      "version": "9.4.0",
-      "versionDate": "2026-12-08T08:45:00-08:00"
+      "version": "9.5.0",
+      "versionDate": "2026-12-08T08:58:00-08:00"
     }
   ]
 }
