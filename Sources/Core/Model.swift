@@ -8,6 +8,7 @@ enum SourceID {
     static let netease = "netease"
     static let qq = "qq"
     static let kugou = "kugou"
+    static let migu = "migu"
     static let apple = "apple"
     static let script = "script"
 }

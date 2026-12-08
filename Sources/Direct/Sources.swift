@@ -229,6 +229,74 @@ enum NeteaseClient {
     }
 }
 
+// MARK: - 咪咕
+// 2026-12 实测：官方 v3 / MIGUM2.0 两个接口都已失效（一个回 HTML，一个回 870001），
+// GDStudio 回 503。目前唯一还能用的一次性通道是 oiapi 的 MiGu 聚合——
+// 一次请求直接给回歌名/歌手/封面/时长/直链/LRC，没有 songmid 中转，最省事也最稳。
+
+enum MiguClient {
+    struct Hit {
+        var id: String
+        var name: String
+        var artist: String
+        var cover: String
+        var duration: TimeInterval
+        var url: String
+        var lyric: String
+    }
+
+    /// 只返回一条最匹配结果，这是该接口的固有限制（n 参数无效，实测 1/3/5 都是单条）
+    static func query(_ keyword: String, br: Int = 320) async throws -> Hit {
+        let u = "https://oiapi.net/api/MiGu_Music?msg=\(HTTP.escape(keyword))&br=\(br)&n=1"
+        let root = try await HTTP.json(u)
+        guard let d = J.dict(J.dict(root)?["data"]) else { throw HTTPError.empty }
+
+        let name = Entities.decode(J.string(d["song"]))
+        let raw = J.string(d["url"])
+        guard !name.isEmpty, raw.hasPrefix("http") else { throw HTTPError.empty }
+
+        let cid = J.string(d["copyrightId"])
+        return Hit(
+            id: cid.isEmpty ? name : cid,
+            name: name,
+            artist: Entities.decode(J.string(d["singer"])),
+            cover: J.string(d["picture"]),
+            duration: clock(J.string(d["time"])),
+            // 直链路径里带中文，不编码的话 URL(string:) 直接返回 nil
+            url: URLSafe.encode(raw),
+            lyric: J.string(d["lrcUrl"])
+        )
+    }
+
+    /// 作为「补位源」参与搜索：只有别的源全军覆没时才会被调用，所以一条也够
+    static func search(_ keyword: String) async -> [Song] {
+        guard let hit = try? await query(keyword) else { return [] }
+        return [Song(
+            id: hit.id, name: hit.name, artist: hit.artist, album: "咪咕",
+            cover: hit.cover, duration: hit.duration, source: SourceID.migu,
+            url: hit.url
+        )]
+    }
+
+    /// 按「歌名 歌手」重新问一次，靠 copyrightId 或同名判定是不是同一首
+    static func resolve(_ song: Song) async throws -> String {
+        let q = song.artist.isEmpty ? song.name : "\(song.name) \(song.artist)"
+        let hit = try await query(q)
+        guard hit.name == song.name || hit.name.contains(song.name) || song.name.contains(hit.name) else {
+            throw HTTPError.empty
+        }
+        return hit.url
+    }
+
+    /// "00:04:30" -> 270
+    private static func clock(_ s: String) -> TimeInterval {
+        let parts = s.split(separator: ":").compactMap { Double($0) }
+        guard parts.count == 2 || parts.count == 3 else { return 0 }
+        if parts.count == 2 { return parts[0] * 60 + parts[1] }
+        return parts[0] * 3600 + parts[1] * 60 + parts[2]
+    }
+}
+
 // MARK: - 统一入口
 
 enum SourceRegistry {
@@ -237,13 +305,14 @@ enum SourceRegistry {
         let kw = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !kw.isEmpty else { return [] }
 
-        return await withTaskGroup(of: [Song].self) { group in
+        var list: [Song] = await withTaskGroup(of: [Song].self) { group in
             for src in sources {
                 group.addTask {
                     switch src {
                     case SourceID.kuwo: return (try? await KuwoClient.search(kw)) ?? []
                     case SourceID.qq: return (try? await QQClient.search(kw)) ?? []
                     case SourceID.netease: return (try? await NeteaseClient.search(kw)) ?? []
+                    case SourceID.migu: return await MiguClient.search(kw)
                     default: return []
                     }
                 }
@@ -260,10 +329,20 @@ enum SourceRegistry {
             }
             return out
         }
+
+        // 所有源都没结果时最后问一次咪咕：只有一条，但经常恰好在
+        if list.isEmpty {
+            list = await MiguClient.search(kw)
+        }
+        return list
     }
 
     /// 播放地址按源解析。失败会向上抛，由播放器决定跳过还是换源
     static func resolve(_ song: Song) async throws -> String {
+        // 注意：不要用 song.url 直接播。咪咕这类直链带时间戳、
+        // 一旦落盘到队列，下次启动就是死链，而且因为 url 非空会跳过重新取址。
+        // 所以每一次播放都重新解析，靠 MusicEngine 的内存缓存兜住 10 分钟内的重复请求。
+
         // 酷我自己最稳，不绕弯
         if song.source == SourceID.kuwo {
             return try await KuwoClient.resolve(rid: song.id)
@@ -276,7 +355,9 @@ enum SourceRegistry {
             default: throw HTTPError.empty
             }
         } catch {
-            // 本源取不到就退回酷我：按「歌名 歌手」再搜一次，命中即播
+            // 咪咕优先：一次请求直接回直链，是眼下最稳的一条
+            if let u = try? await MiguClient.resolve(song) { return u }
+            // 再退酷我：按「歌名 歌手」搜回来取址
             return try await fallbackToKuwo(song)
         }
     }

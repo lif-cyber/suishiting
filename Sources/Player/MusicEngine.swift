@@ -260,42 +260,49 @@ final class MusicEngine: NSObject, ObservableObject {
     private func loadCurrent(autoPlay: Bool) {
         guard let song = current else { return }
 
+        // 只用内存缓存里的直链（10 分钟内有效）；
+        // 不用歌对象自带的 url —— 它可能来自上次启动，早就过期了
+        if let direct = cachedURL(for: song), let url = URLSafe.url(direct) {
+            startPlayback(url: url, autoPlay: autoPlay)
+            return
+        }
+
         // 队列里的歌只有源内 id，直链要在播放前现取。
         // 这样搜索可以极快出列表，取址失败也只影响这一首。
-        if song.url.isEmpty {
-            isLoading = true
-            errorText = nil
-            Task { [weak self] in
-                guard let self else { return }
-                do {
-                    let raw = try await SourceRegistry.resolve(song)
-                    guard self.current?.id == song.id else { return }   // 解析期间用户已切歌
-                    self.updateURL(raw, for: song)
-                    guard let url = URL(string: raw) else { throw HTTPError.badURL }
-                    self.startPlayback(url: url, autoPlay: autoPlay)
-                } catch {
-                    guard self.current?.id == song.id else { return }
-                    self.isLoading = false
-                    self.errorText = "《\(song.name)》取址失败，已跳过"
-                    self.advanceAfterFailure()
-                }
+        isLoading = true
+        errorText = nil
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                let raw = try await SourceRegistry.resolve(song)
+                guard self.current?.id == song.id else { return }   // 解析期间用户已切歌
+                self.cacheURL(raw, for: song)
+                guard let url = URLSafe.url(raw) else { throw HTTPError.badURL }
+                self.startPlayback(url: url, autoPlay: autoPlay)
+            } catch {
+                guard self.current?.id == song.id else { return }
+                self.isLoading = false
+                self.errorText = "《\(song.name)》取址失败，已跳过"
+                self.advanceAfterFailure()
             }
-            return
         }
-
-        guard let url = URL(string: song.url) else {
-            errorText = "《\(song.name)》播放地址不合法"
-            advanceAfterFailure()
-            return
-        }
-        startPlayback(url: url, autoPlay: autoPlay)
     }
 
-    /// 解析出的直链写回队列，避免同一首歌反复取址
-    private func updateURL(_ url: String, for song: Song) {
-        guard let i = queue.firstIndex(where: { $0.id == song.id && $0.source == song.source }) else { return }
-        queue[i].url = url
-        persist()
+    /// 解析出的直链只缓存在内存里，10 分钟过期。
+    /// 不能写回队列落盘：咪咕、网易这些地址带 Tim/Key 时间戳，
+    /// 存到第二天就是死链，而且因为 url 非空就再也不会重新取址。
+    private var urlCache: [String: (url: String, at: Date)] = [:]
+
+    private func cacheKey(_ song: Song) -> String { song.source + ":" + song.id }
+
+    private func cacheURL(_ url: String, for song: Song) {
+        urlCache[cacheKey(song)] = (url, Date())
+    }
+
+    private func cachedURL(for song: Song) -> String? {
+        guard let e = urlCache[cacheKey(song)],
+              Date().timeIntervalSince(e.at) < 600 else { return nil }
+        return e.url
     }
 
     private func startPlayback(url: URL, autoPlay: Bool) {

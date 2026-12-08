@@ -104,6 +104,28 @@ enum HTTP {
     }
 }
 
+// MARK: - URL 安全编码
+// 部分源（如咪咕）返回的直链路径里直接带中文，例如 /2009年06月26日…/，
+// URL(string:) 碰到非 ASCII 会返回 nil，播放器就静默失败。这里只编码非 ASCII，
+// 保留 ://?#&= 这些结构字符，避免把本来就正确的地址改坏。
+enum URLSafe {
+    private static let allowed: CharacterSet = {
+        var cs = CharacterSet()
+        cs.insert(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")
+        cs.insert(charactersIn: "-._~:/?#[]@!$&'()*+,;=%")
+        return cs
+    }()
+
+    static func encode(_ raw: String) -> String {
+        raw.addingPercentEncoding(withAllowedCharacters: allowed) ?? raw
+    }
+
+    static func url(_ raw: String) -> URL? {
+        if let u = URL(string: raw) { return u }
+        return URL(string: encode(raw))
+    }
+}
+
 // MARK: - JSONP 剥壳
 enum JSONP {
     static func strip(_ text: String) -> String {
