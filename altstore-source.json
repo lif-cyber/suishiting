@@ -1,0 +1,24 @@
+{
+  "name": "随身听",
+  "identifier": "com.doubao.suishiting.source",
+  "apps": [
+    {
+      "name": "随身听",
+      "bundleIdentifier": "com.doubao.suishiting.native",
+      "developerName": "lif-cyber",
+      "subtitle": "自定义音源音乐播放器",
+      "localizedDescription": "SwiftUI 重构版随身听，支持 QQ/网易/酷我/酷狗音源脚本、歌词、榜单与下载。",
+      "iconURL": "https://raw.githubusercontent.com/lif-cyber/suishiting/main/icon.png",
+      "tintColor": "#FA2D48",
+      "versions": [
+        {
+          "version": "9.1.0",
+          "date": "2026-12-08T07:50:00Z",
+          "size": 3771099,
+          "downloadURL": "https://aka.doubaocdn.com/s/qe3bCdArrT",
+          "minOSVersion": "16.0"
+        }
+      ]
+    }
+  ]
+}
