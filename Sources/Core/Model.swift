@@ -122,6 +122,18 @@ struct Prefs: Codable {
     var playMode: PlayMode = .sequential
     var rate: Double = 1.0
     var volume: Double = 1.0
+
+    // MARK: 锁屏 / 灵动岛
+    /// 总开关：关闭后立刻收掉锁屏卡片
+    var liveActivity: Bool = true
+    /// 锁屏卡片上显示当前歌词行
+    var lockLyrics: Bool = true
+    /// 灵动岛里的律动条
+    var islandBars: Bool = true
+    /// 用封面主色做界面强调色
+    var dynamicAccent: Bool = true
+    /// 播放页点封面切歌词
+    var lyricsOnTap: Bool = true
 }
 
 // MARK: - 落盘

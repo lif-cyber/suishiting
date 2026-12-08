@@ -2,7 +2,9 @@ name: Suishiting
 options:
   bundleIdPrefix: com.suishiting
   deploymentTarget:
-    iOS: "16.0"
+    # 17.0：Live Activity（锁屏歌词/灵动岛）需要 16.1+，而 ActivityContent 那套
+    # 新 API 和交互按钮是 17 才有。与其到处 if #available，不如直接抬到 17。
+    iOS: "17.0"
   createIntermediateGroups: true
   developmentLanguage: zh-Hans
 
@@ -18,14 +20,37 @@ settings:
     DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
 
 targets:
+  # MARK: 灵动岛 / 锁屏实时活动  SuishitingWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Sources/Shared
+      - path: Sources/Widget
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.suishiting.app.widget
+        PRODUCT_NAME: SuishitingWidget
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        INFOPLIST_FILE: Resources/WidgetInfo.plist
+
   Suishiting:
     type: application
     platform: iOS
     sources:
       - path: Sources
+        excludes:
+          - "Widget"
       - path: Resources
         excludes:
           - "Info.plist"
+          - "WidgetInfo.plist"
+    dependencies:
+      - target: SuishitingWidget
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.suishiting.app
@@ -43,6 +68,9 @@ targets:
         CFBundleVersion: "1"
         UIBackgroundModes:
           - audio
+        # 锁屏卡片 + 灵动岛
+        NSSupportsLiveActivities: true
+        NSSupportsLiveActivitiesFrequentUpdates: true
         UIRequiresFullScreen: true
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
@@ -54,3 +82,16 @@ targets:
           NSAllowsArbitraryLoads: true
           NSAllowsArbitraryLoadsInWebContent: true
           NSAllowsLocalNetworking: true
+
+# 显式声明 scheme：CI 里直接 xcodebuild -scheme Suishiting，
+# 不能指望 Xcode 打开工程时自动生成（命令行不会）
+schemes:
+  Suishiting:
+    build:
+      targets:
+        Suishiting: all
+        SuishitingWidget: all
+    run:
+      config: Debug
+    archive:
+      config: Release

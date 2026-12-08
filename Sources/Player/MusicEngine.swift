@@ -25,6 +25,14 @@ final class MusicEngine: NSObject, ObservableObject {
     @Published private(set) var errorText: String?
     @Published private(set) var artwork: UIImage?
 
+    // MARK: 歌词 / 视觉
+
+    @Published private(set) var lyricLines: [LyricLine] = []
+    /// 当前行下标，-1 表示还在前奏
+    @Published private(set) var lineIndex: Int = -1
+    /// 封面主色，取不到就是品牌红
+    @Published private(set) var accentHex: String = AccentPalette.fallback
+
     @Published var mode: PlayMode = .sequential {
         didSet { persist(); notifyNowPlaying() }
     }
@@ -99,8 +107,72 @@ final class MusicEngine: NSObject, ObservableObject {
                 if let d = self.player.currentItem?.duration.seconds, d.isFinite, d > 0 {
                     self.duration = d
                 }
+                self.refreshLyricLine()
+                self.pushLiveActivity()
             }
         }
+    }
+
+    // MARK: - 歌词与实时活动
+
+    private func refreshLyricLine() {
+        guard !lyricLines.isEmpty else { return }
+        let idx = Lyrics.index(at: time, in: lyricLines)
+        if idx != lineIndex { lineIndex = idx }
+    }
+
+    /// 先用缓存秒开，再异步补一次网络。取不到词就保持空数组，界面自动退回封面视图
+    private func loadLyrics(_ song: Song) {
+        lyricLines = Lyrics.cached(song) ?? []
+        lineIndex = Lyrics.index(at: time, in: lyricLines)
+        guard lyricLines.isEmpty else { return }
+
+        Task { [weak self] in
+            let lines = await Lyrics.fetch(song)
+            guard let self else { return }
+            guard self.current?.id == song.id else { return }   // 解析期间已切歌
+            self.lyricLines = lines
+            self.lineIndex = Lyrics.index(at: self.time, in: lines)
+            self.pushLiveActivity()
+        }
+    }
+
+    /// 律动条。说明白：这不是真实频谱 —— AVPlayer 不给电平，
+    /// 这里是按播放时间算的双正弦包络，看起来在跟节奏跳而已。
+    /// 真频谱要 AVAudioEngine tap，而音频不经过我们，拿不到。
+    private static func bars(at t: Double, playing: Bool) -> [Double] {
+        guard playing else { return [0.16, 0.16, 0.16, 0.16] }
+        return (0..<4).map { i in
+            let speed = 2.6 + Double(i) * 1.45
+            let phase = Double(i) * 2.1
+            let a = sin(t * speed + phase)
+            let b = sin(t * speed * 0.47 + phase * 1.7)
+            return 0.28 + 0.72 * abs(a * 0.62 + b * 0.38)
+        }
+    }
+
+    private func pushLiveActivity() {
+        guard let song = current else {
+            NowPlayingActivity.shared.end()
+            return
+        }
+        // 冷启动恢复出来的队列还没真正载入播放器，这时候别平白弹一张锁屏卡片
+        guard isPlaying || player.currentItem != nil else { return }
+        let pair = Lyrics.pair(at: lineIndex, in: lyricLines)
+        let state = NowPlayingAttributes.ContentState(
+            title: song.name,
+            artist: song.artist,
+            lyric: pair.current,
+            nextLyric: pair.next,
+            progress: progress,
+            elapsed: time,
+            total: duration > 0 ? duration : song.duration,
+            isPlaying: isPlaying,
+            bars: Self.bars(at: time, playing: isPlaying),
+            accent: Library.shared.prefs.dynamicAccent ? accentHex : AccentPalette.fallback
+        )
+        // 桥内部按 0.9 秒节流，这里 0.25 秒调一次没关系
+        NowPlayingActivity.shared.sync(state, songKey: song.dedupeKey)
     }
 
     private func configureSession() {
@@ -207,6 +279,7 @@ final class MusicEngine: NSObject, ObservableObject {
 
     private func loadArtwork(_ song: Song) {
         artwork = nil
+        accentHex = AccentPalette.fallback
         guard let url = URL(string: song.cover), !song.cover.isEmpty else { return }
         Task { [weak self] in
             guard let self else { return }
@@ -214,7 +287,10 @@ final class MusicEngine: NSObject, ObservableObject {
             guard let image else { return }
             guard self.current?.id == song.id else { return }   // 切歌后丢弃旧封面
             self.artwork = image
+            // 主色在这里顺手算掉：12×12 缩略图取最饱和的一格，代价可以忽略
+            self.accentHex = AccentPalette.hex(from: image) ?? AccentPalette.fallback
             self.notifyNowPlaying()
+            self.pushLiveActivity()
         }
     }
 
@@ -344,9 +420,11 @@ final class MusicEngine: NSObject, ObservableObject {
         player.replaceCurrentItem(with: item)
 
         loadArtwork(song)
+        loadLyrics(song)
         Library.shared.pushRecent(song)
         persist()
         notifyNowPlaying()
+        pushLiveActivity()
     }
 
     private var cancellables = Set<AnyCancellable>()
@@ -375,12 +453,15 @@ final class MusicEngine: NSObject, ObservableObject {
         player.rate = Float(rate)
         isPlaying = true
         notifyNowPlaying()
+        pushLiveActivity()
     }
 
     func pause() {
         player.pause()
         isPlaying = false
         notifyNowPlaying()
+        // 暂停后 periodic observer 不再触发，卡片上的律动条要主动拍一次才肯停
+        pushLiveActivity()
         persist()
     }
 
@@ -475,7 +556,10 @@ final class MusicEngine: NSObject, ObservableObject {
         isPlaying = false
         time = 0
         duration = 0
+        lyricLines = []
+        lineIndex = -1
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        NowPlayingActivity.shared.end()
         persist()
     }
 
@@ -546,6 +630,7 @@ final class MusicEngine: NSObject, ObservableObject {
         duration = current?.duration ?? 0
         guard let song = current else { return }
         loadArtwork(song)
+        loadLyrics(song)
         notifyNowPlaying()
     }
 

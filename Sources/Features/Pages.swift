@@ -325,12 +325,105 @@ struct MineView: View {
                 }
 
                 Section {
-                    Label("设置", systemImage: "gearshape.fill")
+                    NavigationLink {
+                        SettingsView()
+                    } label: {
+                        Label("设置", systemImage: "gearshape.fill")
+                    }
                     Label("关于随身听", systemImage: "info.circle.fill")
                 }
             }
             .navigationTitle("我的")
             .navigationBarTitleDisplayMode(.large)
         }
+    }
+}
+
+// MARK: - 设置
+
+/// 所有开关都直接写 Library.prefs，改动即落盘（onChange 里 flush）。
+/// 音源开关走的是同一份 enabledSources，搜索时 SourceRegistry 会照着跑。
+struct SettingsView: View {
+    @ObservedObject private var library = Library.shared
+
+    private let sources: [(id: String, name: String, note: String)] = [
+        (SourceID.kuwo, "酷我", "最稳，直连"),
+        (SourceID.netease, "网易云", "靠聚合站，音质 320k"),
+        (SourceID.qq, "QQ音乐", "靠聚合站，官方接口已失效"),
+        (SourceID.kugou, "酷狗", "经聚合站，常有无损 FLAC"),
+        (SourceID.migu, "咪咕", "补位源，只回一条")
+    ]
+
+    var body: some View {
+        List {
+            Section {
+                Toggle("实时活动", isOn: $library.prefs.liveActivity)
+                Toggle("锁屏显示歌词", isOn: $library.prefs.lockLyrics)
+                    .disabled(!library.prefs.liveActivity)
+                Toggle("灵动岛律动条", isOn: $library.prefs.islandBars)
+                    .disabled(!library.prefs.liveActivity)
+            } header: {
+                Text("锁屏与灵动岛")
+            } footer: {
+                Text("锁屏卡片和灵动岛靠系统「实时活动」实现，所以必须允许「设置 › 随身听 › 实时活动」。律动条是按节拍算出来的，不是真实频谱——系统不给第三方读音频电平。")
+            }
+
+            Section {
+                Toggle("封面取色", isOn: $library.prefs.dynamicAccent)
+                Toggle("点封面看歌词", isOn: $library.prefs.lyricsOnTap)
+                Picker("外观", selection: $library.prefs.appearance) {
+                    Text("跟随系统").tag(Appearance.system)
+                    Text("浅色").tag(Appearance.light)
+                    Text("深色").tag(Appearance.dark)
+                }
+            } header: {
+                Text("外观")
+            } footer: {
+                Text("封面取色会从专辑图里挑最饱和的一块当强调色，灰度封面自动退回品牌红。")
+            }
+
+            Section {
+                ForEach(sources, id: \.id) { s in
+                    Toggle(isOn: binding(for: s.id)) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(s.name).font(.system(size: 15))
+                            Text(s.note).font(.system(size: 11)).foregroundStyle(Theme.label3)
+                        }
+                    }
+                }
+            } header: {
+                Text("音源")
+            } footer: {
+                Text("全关掉就搜不到任何东西。取址失败时仍会自动换源，不依赖这里的开关顺序。")
+            }
+        }
+        .navigationTitle("设置")
+        .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: library.prefs.liveActivity) { _, on in
+            library.flush()
+            if !on { NowPlayingActivity.shared.end() }
+        }
+        .onChange(of: library.prefs.lockLyrics) { _, _ in library.flush() }
+        .onChange(of: library.prefs.islandBars) { _, _ in library.flush() }
+        .onChange(of: library.prefs.dynamicAccent) { _, _ in library.flush() }
+        .onChange(of: library.prefs.lyricsOnTap) { _, _ in library.flush() }
+        .onChange(of: library.prefs.appearance) { _, _ in library.flush() }
+        .onDisappear { library.flush() }
+    }
+
+    private func binding(for id: String) -> Binding<Bool> {
+        Binding(
+            get: { library.prefs.enabledSources.contains(id) },
+            set: { on in
+                var set = library.prefs.enabledSources
+                if on {
+                    if !set.contains(id) { set.append(id) }
+                } else {
+                    set.removeAll { $0 == id }
+                }
+                library.prefs.enabledSources = set
+                library.flush()
+            }
+        )
     }
 }

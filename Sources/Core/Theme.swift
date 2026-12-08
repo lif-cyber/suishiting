@@ -42,3 +42,76 @@ extension UIColor {
         )
     }
 }
+
+// MARK: - 封面取色
+//
+// 不做 k-means（重且没必要）：把封面缩到 12×12，挑「饱和度×亮度」得分最高的
+// 那一格，再统一把饱和度和亮度抬到能当强调色的水平。
+// 结果是灰度封面（黑白专辑）直接返回 nil，界面退回品牌红，不会出现一片泥色。
+
+enum AccentPalette {
+    static let fallback = "FA2D48"
+
+    static func hex(from image: UIImage) -> String? {
+        guard let cg = image.cgImage else { return nil }
+
+        let side = 12
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        let space = CGColorSpaceCreateDeviceRGB()
+
+        guard let ctx = CGContext(
+            data: &pixels,
+            width: side, height: side,
+            bitsPerComponent: 8,
+            bytesPerRow: side * 4,
+            space: space,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+
+        ctx.interpolationQuality = .low
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: side, height: side))
+
+        var bestScore = -1.0
+        var best: (r: Double, g: Double, b: Double, sat: Double) = (0, 0, 0, 0)
+
+        for i in 0..<(side * side) {
+            let r = Double(pixels[i * 4]) / 255.0
+            let g = Double(pixels[i * 4 + 1]) / 255.0
+            let b = Double(pixels[i * 4 + 2]) / 255.0
+            let mx = max(r, max(g, b))
+            let mn = min(r, min(g, b))
+            // 太暗的边角（黑边）不参与评选
+            guard mx > 0.12 else { continue }
+            let sat = mx <= 0.0001 ? 0 : (mx - mn) / mx
+            let score = sat * 0.78 + mx * 0.22
+            if score > bestScore {
+                bestScore = score
+                best = (r, g, b, sat)
+            }
+        }
+
+        // 黑白/灰阶封面：别硬造一个颜色出来
+        guard bestScore >= 0, best.sat >= 0.22 else { return nil }
+
+        let base = UIColor(red: best.r, green: best.g, blue: best.b, alpha: 1)
+        var h: CGFloat = 0, s: CGFloat = 0, v: CGFloat = 0, a: CGFloat = 0
+        guard base.getHue(&h, saturation: &s, brightness: &v, alpha: &a) else { return nil }
+
+        // 当强调色用：饱和度够高才跳得出来，亮度压到 0.9 免得刺眼
+        let tuned = UIColor(
+            hue: h,
+            saturation: min(max(s, 0.62), 0.95),
+            brightness: min(max(v, 0.72), 0.95),
+            alpha: 1
+        )
+
+        var tr: CGFloat = 0, tg: CGFloat = 0, tb: CGFloat = 0, ta: CGFloat = 0
+        guard tuned.getRed(&tr, green: &tg, blue: &tb, alpha: &ta) else { return nil }
+        return String(
+            format: "%02X%02X%02X",
+            Int((tr * 255).rounded()),
+            Int((tg * 255).rounded()),
+            Int((tb * 255).rounded())
+        )
+    }
+}
