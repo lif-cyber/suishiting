@@ -87,6 +87,7 @@ struct RootView: View {
                         Spacer(minLength: 8)
                         if player.current != nil {
                             CompactMiniBar { showPlayer = true }
+                                .frame(maxWidth: .infinity)
                         }
                         Spacer(minLength: 8)
                         CircleTab(symbol: "music.note.list", on: tab == 2) { tab = 2 }
@@ -104,6 +105,7 @@ struct RootView: View {
                 }
             }
             .padding(.bottom, 6)
+            .background(Color.black.opacity(0.001).contentShape(Rectangle()).onTapGesture { })
             .opacity(nav.depth > 0 ? 0 : 1)
             .allowsHitTesting(nav.depth == 0)
             .animation(.spring(response: 0.36, dampingFraction: 0.86), value: barState.compact)
@@ -163,6 +165,7 @@ struct MiniBar: View {
         .padding(.horizontal, 12)
         .frame(maxWidth: .infinity)
         .frame(height: 58)
+        .contentShape(Rectangle())
         .glass(26)
         .overlay(alignment: .bottom) {
             GeometryReader { geo in
@@ -203,6 +206,7 @@ struct FloatingTab: View {
                     }
                     .foregroundStyle(selection == i ? SST.accent : SST.sub)
                     .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(Rectangle())
                     .background {
                         if selection == i {
                             Capsule().fill(SST.ink.opacity(0.09))
@@ -233,7 +237,8 @@ struct CircleTab: View {
             Image(systemName: symbol)
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(on ? SST.accent : SST.sub)
-                .frame(width: 52, height: 52)
+                .frame(width: 54, height: 54)
+                .contentShape(Circle())
                 .glass(26)
         }
         .buttonStyle(.plain)
@@ -255,7 +260,7 @@ struct CompactMiniBar: View {
                     .foregroundStyle(SST.ink)
             }
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 10)
         .frame(height: 52)
         .glass(26)
         .contentShape(Rectangle())

@@ -228,6 +228,8 @@ struct PlayerView: View {
     @AppStorage("sw_lyricShift") private var lyricShift: Double = 0
     @State private var showLyricSettings = false
 
+    static let lyricColors: [UInt32] = [0xFA2D48, 0xFFFFFF, 0xFF7AB6, 0x7AB8FF, 0xFFB259, 0x7BE58C]
+
     private var song: Song? { player.current }
 
     var body: some View {
@@ -281,6 +283,24 @@ struct PlayerView: View {
         .sheet(isPresented: $showLyricSettings) {
             NavigationStack {
                 Form {
+                    Section("歌词颜色") {
+                        HStack(spacing: 14) {
+                            ForEach(Self.lyricColors, id: \.self) { hex in
+                                Button {
+                                    library.lyricColorHex = hex
+                                } label: {
+                                    Circle().fill(Color(hex: hex))
+                                        .frame(width: 30, height: 30)
+                                        .overlay(Circle().strokeBorder(.white.opacity(library.lyricColorHex == hex ? 0.95 : 0),
+                                                                       lineWidth: 2))
+                                        .shadow(color: Color(hex: hex).opacity(0.4), radius: 5, y: 2)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            Spacer()
+                        }
+                        .padding(.vertical, 2)
+                    }
                     Section("歌词字号") {
                         Picker("字号", selection: $lyricScale) {
                             Text("小").tag(0.85); Text("标准").tag(1.0)
@@ -324,13 +344,13 @@ struct PlayerView: View {
             Text("正在播放").font(SST.font(13)).foregroundStyle(.white.opacity(0.6))
             Spacer()
             Menu {
-                ForEach([0.5, 1.0, 1.25, 1.5, 2.0], id: \.self) { r in
-                    Button(String(format: "播放倍速 %.2gx", r)) { player.setRate(Float(r)) }
+                Menu("播放速度") {
+                    ForEach([0.5, 1.0, 1.25, 1.5, 2.0], id: \.self) { r in
+                        Button(String(format: "%.2gx", r)) { player.setRate(Float(r)) }
+                    }
                 }
                 Button("歌词设置") { showLyricSettings = true }
                 if let s = song {
-                    Button("查看专辑") { target = .init(song: s, album: true) }
-                    Button("查看歌手") { target = .init(song: s, album: false) }
                     Button("下载到本地") { DownloadCenter.shared.enqueue(s) }
                 }
             } label: {
@@ -511,11 +531,8 @@ struct PlayerView: View {
                     .foregroundStyle(.white.opacity(0.62)).frame(width: 44, height: 40)
             }
             Spacer()
-            Button { showQueue = true } label: {
-                Image(systemName: "list.bullet").foregroundStyle(.white.opacity(0.62)).frame(width: 44, height: 40)
-            }
         }
-        .padding(.horizontal, 40)
+        .padding(.horizontal, 56)
         .padding(.top, 10)
     }
 
