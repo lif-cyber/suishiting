@@ -212,9 +212,13 @@ struct HomeView: View {
         .navigationBarTitleDisplayMode(.large)
         .sheet(isPresented: $showSearch) { SearchView() }
         .task {
-            daily = Array((await Source.qq.chart("26")).prefix(12))
+            var q = await Source.qq.chart("26")
+            if q.isEmpty { q = await Source.ne.chart("3778678") }
+            daily = Array(q.prefix(12))
             trending = await Source.ne.chart("3778678")
-            discover = await Source.qq.chart("62")
+            var d = await Source.qq.chart("62")
+            if d.isEmpty { d = await Source.ne.chart("19723756") }
+            discover = d
         }
     }
 
@@ -224,8 +228,7 @@ struct HomeView: View {
         ZStack(alignment: .bottomLeading) {
             CoverFill(url: heroSong?.cover ?? "")
                 .frame(height: 208)
-            LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .center, endPoint: .bottom)
-                .clipShape(RoundedRectangle(cornerRadius: SST.cardR, style: .continuous))
+            LinearGradient(colors: [.clear, .black.opacity(0.88)], startPoint: .center, endPoint: .bottom)
             VStack(alignment: .leading, spacing: 6) {
                 Text("每日推荐 · \(max(daily.count, 1)) 首")
                     .font(SST.font(11.5, .bold)).tracking(1.6).foregroundStyle(SST.accent2)
@@ -236,6 +239,7 @@ struct HomeView: View {
                 }
             }
             .padding(.horizontal, 16).padding(.bottom, 16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
 
             HStack {
                 Spacer()
@@ -255,8 +259,12 @@ struct HomeView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
         }
         .frame(height: 208)
-        .padding(.horizontal, SST.page)
         .clipShape(RoundedRectangle(cornerRadius: SST.cardR, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: SST.cardR, style: .continuous)
+            .strokeBorder(LinearGradient(colors: [.white.opacity(0.35), .clear],
+                                        startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.8))
+        .shadow(color: .black.opacity(0.30), radius: 26, y: 14)
+        .padding(.horizontal, SST.page)
     }
 
     private var dailyMixButton: some View {
@@ -295,7 +303,7 @@ struct HomeView: View {
                     .font(SST.mini).foregroundStyle(SST.sub).lineLimit(1)
             }
             if songs.isEmpty {
-                Text("加载中…").font(SST.mini).foregroundStyle(SST.sub)
+                Text("未取到 · 点「全部」换榜").font(SST.mini).foregroundStyle(SST.sub)
             }
             Spacer(minLength: 0)
         }

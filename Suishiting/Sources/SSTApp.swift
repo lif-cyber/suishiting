@@ -59,7 +59,9 @@ struct RootView: View {
     }
 
     var body: some View {
-        TabView(selection: $tab) {
+        ZStack {
+            AppBackdrop()
+            TabView(selection: $tab) {
             NavigationStack { HomeView() }
                 .toolbar(.hidden, for: .tabBar).tag(0)
             NavigationStack { ChartsView() }
@@ -67,9 +69,11 @@ struct RootView: View {
             NavigationStack { LibraryView() }
                 .toolbar(.hidden, for: .tabBar).tag(2)
         }
-        .background(SST.bg)
+        .background(Color.clear)
         .environmentObject(nav)
         .safeAreaInset(edge: .bottom) { Color.clear.frame(height: bottomInset) }
+        }
+        .preferredColorScheme(nil)
         .overlay(alignment: .bottom) {
             VStack(spacing: 10) {
                 if player.current != nil {

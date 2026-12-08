@@ -20,12 +20,14 @@ targets:
       - path: Suishiting/Sources
       - path: Suishiting/Assets.xcassets
         buildPhase: resources
+      - path: Suishiting/Resources/scripts
+        buildPhase: resources
     info:
       path: Suishiting/Info.plist
       properties:
         CFBundleDisplayName: 随身听
-        CFBundleShortVersionString: "8.4.0"
-        CFBundleVersion: "84"
+        CFBundleShortVersionString: "8.5.0"
+        CFBundleVersion: "85"
         UIDeviceFamily: [1]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIBackgroundModes: [audio]
@@ -37,8 +39,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.doubao.suishiting.native
-        MARKETING_VERSION: "8.4.0"
-        CURRENT_PROJECT_VERSION: "84"
+        MARKETING_VERSION: "8.5.0"
+        CURRENT_PROJECT_VERSION: "85"
         PRODUCT_NAME: Suishiting
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

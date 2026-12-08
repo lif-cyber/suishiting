@@ -124,6 +124,40 @@ enum Source: String, CaseIterable, Codable {
         }
     }
 
+    /// QQ 榜单备用通道：musicu 的 GetDetail，设备上 c.y.qq.com 常被拦，这条更稳
+    static func qqToplist(_ cid: String) async -> [Song]? {
+        guard let u = URL(string: "https://u.y.qq.com/cgi-bin/musicu.fcg") else { return nil }
+        var r = URLRequest(url: u, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+        r.httpMethod = "POST"
+        r.setValue("https://y.qq.com/", forHTTPHeaderField: "Referer")
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15", forHTTPHeaderField: "User-Agent")
+        let body: [String: Any] = [
+            "comm": ["ct": 24, "cv": 0],
+            "req_1": ["module": "musicToplist.ToplistInfoServer",
+                      "method": "GetDetail",
+                      "param": ["topId": Int(cid) ?? 26, "offset": 0, "num": 100, "period": "", "ct": 24]]
+        ]
+        guard let d = try? JSONSerialization.data(withJSONObject: body) else { return nil }
+        r.httpBody = d
+        guard let (data, _) = try? await session.data(for: r),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let req = root["req_1"] as? [String: Any],
+              let dataObj = req["data"] as? [String: Any],
+              let inner = dataObj["data"] as? [String: Any],
+              let list = inner["song"] as? [[String: Any]] else { return nil }
+        return list.compactMap { it -> Song? in
+            let name = clean((it["title"] as? String) ?? "")
+            guard !name.isEmpty else { return nil }
+            let sid = String(describing: it["songId"] ?? "")
+            guard !sid.isEmpty, sid != "Optional(0)" else { return nil }
+            return Song(sid: sid, src: "qq", name: name,
+                        artist: clean((it["singerName"] as? String) ?? ""),
+                        album: "",
+                        cover: clean((it["cover"] as? String) ?? ""))
+        }
+    }
+
     static func field(_ key: String, _ blob: String) -> String {
         guard let re = try? NSRegularExpression(pattern: "'\(key)':'([^']*)'") else { return "" }
         let ns = blob as NSString
@@ -135,6 +169,7 @@ enum Source: String, CaseIterable, Codable {
     func chart(_ cid: String) async -> [Song] {
         switch self {
         case .qq:
+            if let songs = await Self.qqToplist(cid), !songs.isEmpty { return songs }
             let t = await Net.text("https://c.y.qq.com/v8/fcg-bin/fcg_v8_toplist_cp.fcg?topid=\(cid)&format=json&inCharset=utf8&outCharset=utf-8&platform=yqq&needNewCode=1",
                                    referer: "https://y.qq.com/", timeout: 20)
             guard let d = t.data(using: .utf8),

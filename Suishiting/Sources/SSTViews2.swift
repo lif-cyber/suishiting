@@ -18,6 +18,7 @@ struct SongListView: View {
     @State private var showNewList = false
     @State private var newListName = ""
     @State private var target: DetailTarget?
+    @State private var failed = false
 
     private var shown: [Song] { songs.isEmpty && keywordForLoad != nil ? loaded : songs }
 
@@ -27,6 +28,24 @@ struct SongListView: View {
                 header
                     .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 12, trailing: 20))
                     .listRowBackground(Color.clear)
+            }
+            if shown.isEmpty, keywordForLoad != nil {
+                Section {
+                    VStack(spacing: 10) {
+                        Image(systemName: failed ? "wifi.exclamationmark" : "hourglass")
+                            .font(.system(size: 26, weight: .semibold)).foregroundStyle(SST.sub)
+                        Text(failed ? "这个榜单没取到歌" : "正在拉取榜单…")
+                            .font(SST.key).foregroundStyle(SST.ink)
+                        Text(failed ? "接口在手机上被拦了，会自动换备用通道再试" : "")
+                            .font(SST.mini).foregroundStyle(SST.sub).multilineTextAlignment(.center)
+                        Button("重新加载") { Task { await loadSongs() } }
+                            .font(SST.font(14, .semibold)).foregroundStyle(SST.accent)
+                            .padding(.top, 2)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 40)
+                    .listRowBackground(Color.clear)
+                }
             }
             Section {
                 ForEach(shown) { s in
@@ -87,12 +106,7 @@ struct SongListView: View {
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { target = nil } } }
             }
         }
-        .task {
-            if songs.isEmpty, let key = keywordForLoad,
-               let entry = ChartCatalog.all.first(where: { $0.id == key }) {
-                loaded = await entry.plat.chart(entry.cid)
-            }
-        }
+        .task { if shown.isEmpty { await loadSongs() } }
         .alert("加入歌单", isPresented: $showNewList) {
             TextField("歌单名", text: $newListName)
             Button("取消", role: .cancel) { newListName = "" }
@@ -104,6 +118,16 @@ struct SongListView: View {
                 }
             }
         } message: { Text("会新建歌单并把选中歌曲放进去") }
+    }
+
+    private func loadSongs() async {
+        guard songs.isEmpty, let key = keywordForLoad,
+              let entry = ChartCatalog.all.first(where: { $0.id == key }) else { return }
+        failed = false
+        let got = await entry.plat.chart(entry.cid)
+        loaded = got
+        failed = got.isEmpty
+        Trace.add("榜单加载 \(title) → \(got.count) 首")
     }
 
     private var header: some View {
@@ -199,6 +223,7 @@ struct PlayerView: View {
     @State private var showRate = false
     @State private var dragY: CGFloat = 0
     @State private var target: DetailTarget?
+    @State private var failed = false
 
     private var song: Song? { player.current }
 

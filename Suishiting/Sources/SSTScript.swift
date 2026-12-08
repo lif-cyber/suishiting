@@ -11,7 +11,10 @@ final class ScriptEngine: NSObject, ObservableObject {
 
     /// 远端音源清单：国内直连 GitHub raw 多数不通，所以先走 jsDelivr，再退 raw
     static let manifests = [
+        "https://gcore.jsdelivr.net/gh/lif-cyber/suishiting@main/sources.json",
+        "https://fastly.jsdelivr.net/gh/lif-cyber/suishiting@main/sources.json",
         "https://cdn.jsdelivr.net/gh/lif-cyber/suishiting@main/sources.json",
+        "https://raw.gitmirror.com/lif-cyber/suishiting/main/sources.json",
         "https://raw.githubusercontent.com/lif-cyber/suishiting/main/sources.json"
     ]
 
@@ -24,7 +27,9 @@ final class ScriptEngine: NSObject, ObservableObject {
             if parts.count >= 4 {
                 let owner = parts[0], repo = parts[1], branch = parts[2]
                 let path = parts.dropFirst(3).joined(separator: "/")
+                out.append("https://gcore.jsdelivr.net/gh/\(owner)/\(repo)@\(branch)/\(path)")
                 out.append("https://cdn.jsdelivr.net/gh/\(owner)/\(repo)@\(branch)/\(path)")
+                out.append("https://raw.gitmirror.com/\(owner)/\(repo)/\(branch)/\(path)")
             }
         }
         out.append(url)
@@ -74,6 +79,7 @@ final class ScriptEngine: NSObject, ObservableObject {
 
     // MARK: - 生命周期
     func bootstrap() async {
+        seedBundled()
         loadPacksFromDisk()
         reload()
         if statuses.isEmpty || packs.isEmpty {
@@ -83,6 +89,22 @@ final class ScriptEngine: NSObject, ObservableObject {
             return
         } else {
             await refresh(force: false)
+        }
+    }
+
+    /// 把打进 App 包里的脚本铺到沙盒，第一次启动不依赖网络也能有音源
+    private func seedBundled() {
+        let map = ["长青": "changqing", "fish": "fish", "非常刀": "feichangdao"]
+        for pack in Self.fallbackPacks {
+            let f = fileURL(pack)
+            if FileManager.default.fileExists(atPath: f.path) { continue }
+            guard let name = map[pack.name] else { continue }
+            let bundled = Bundle.main.url(forResource: name, withExtension: "js")
+                ?? Bundle.main.url(forResource: name, withExtension: "js", subdirectory: "scripts")
+            guard let bundled, let code = try? String(contentsOf: bundled, encoding: .utf8), code.count > 500 else { continue }
+            try? code.write(to: f, atomically: true, encoding: .utf8)
+            defaults.set(pack.version, forKey: "sw_ver_" + key(pack.url))
+            Trace.add("已铺入内置脚本：\(pack.name)")
         }
     }
 

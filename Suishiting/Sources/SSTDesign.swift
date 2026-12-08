@@ -10,7 +10,8 @@ enum SST {
     static let inlineR: CGFloat = 8
     static let page: CGFloat = 20
 
-    static var bg: Color       { Color(UIColor.sstBG) }
+    static var canvas: Color   { Color(UIColor.sstBG) }
+    static var bg: Color       { .clear }
     static var card: Color     { Color(UIColor.sstCard) }
     static var ink: Color      { Color(UIColor.sstInk) }
     static var sub: Color      { Color(UIColor.sstSub) }
@@ -54,13 +55,46 @@ struct Glass: ViewModifier {
     var radius: CGFloat = SST.cardR
     var tint: Double = 0
     func body(content: Content) -> some View {
-        content
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(Color.white.opacity(tint > 0 ? 0.18 : 0.10), lineWidth: 0.5)
-            )
-            .shadow(color: .black.opacity(0.28), radius: 18, x: 0, y: 8)
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return content
+            .background { shape.fill(.ultraThinMaterial) }
+            .background {
+                shape.fill(LinearGradient(colors: [Color.white.opacity(0.10 + tint * 0.08),
+                                                   Color.white.opacity(0.02)],
+                                          startPoint: .topLeading, endPoint: .bottomTrailing))
+            }
+            .overlay {
+                shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.42), .white.opacity(0.06)],
+                                                  startPoint: .topLeading, endPoint: .bottomTrailing),
+                                   lineWidth: 0.8)
+            }
+            .overlay(alignment: .top) {
+                LinearGradient(colors: [.white.opacity(0.14), .clear],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: 1.2)
+                    .clipShape(shape)
+                    .allowsHitTesting(false)
+            }
+            .shadow(color: .black.opacity(0.20), radius: 26, x: 0, y: 12)
+            .shadow(color: .black.opacity(0.08), radius: 3, x: 0, y: 1)
+    }
+}
+
+/// 全局画布：一层很淡的色雾，玻璃才有东西可折射
+struct AppBackdrop: View {
+    var body: some View {
+        GeometryReader { geo in
+            ZStack {
+                SST.canvas
+                RadialGradient(colors: [SST.accent.opacity(0.30), .clear],
+                               center: .init(x: 0.12, y: 0.02),
+                               startRadius: 0, endRadius: geo.size.height * 0.55)
+                RadialGradient(colors: [SST.accent2.opacity(0.18), .clear],
+                               center: .init(x: 0.9, y: 0.42),
+                               startRadius: 0, endRadius: geo.size.height * 0.5)
+            }
+        }
+        .ignoresSafeArea()
     }
 }
 extension View {
