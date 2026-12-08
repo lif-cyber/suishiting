@@ -167,6 +167,13 @@ struct PlayerView: View {
     @ObservedObject private var library = Library.shared
     @Environment(\.dismiss) private var dismiss
 
+    var ns: Namespace.ID? = nil
+    var onClose: (() -> Void)? = nil
+
+    private func close() {
+        if let onClose = onClose { onClose() } else { dismiss() }
+    }
+
     @State private var showLyrics = false
     @State private var baseColor = Color(hex: 0x3A0E1A)
     @State private var showQueue = false
@@ -176,7 +183,7 @@ struct PlayerView: View {
 
     var body: some View {
         ZStack {
-            AuroraBackground(base: baseColor)
+            AuroraBackground(base: baseColor).ignoresSafeArea()
             VStack(spacing: 0) {
                 topBar
                 Spacer(minLength: 8)
@@ -203,7 +210,7 @@ struct PlayerView: View {
 
     private var topBar: some View {
         HStack {
-            Button { dismiss() } label: {
+            Button { close() } label: {
                 Image(systemName: "chevron.down").font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.white).frame(width: 44, height: 44)
             }
@@ -225,7 +232,8 @@ struct PlayerView: View {
     }
 
     private var coverView: some View {
-        CoverView(url: song?.cover ?? "", size: min(UIScreen.main.bounds.width - 76, 330))
+        CoverView(url: song?.cover ?? "", size: min(UIScreen.main.bounds.width - 76, 330), radius: 22)
+            .npMatch("npcover", ns, isSource: true)
             .shadow(color: .black.opacity(0.55), radius: 26, y: 14)
             .onTapGesture { withAnimation(.easeInOut(duration: 0.25)) { showLyrics.toggle() } }
     }

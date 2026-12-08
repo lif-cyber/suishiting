@@ -101,7 +101,19 @@ enum Source: String, CaseIterable, Codable {
                             duration: Double(Self.field("DURATION", blob)) ?? 0)
             }
         case .kg:
-            return []
+            guard let j = await Net.object("https://msearchcdn.kugou.com/api/v3/search/song?keyword=\(e)&page=1&pagesize=\(limit)&showtype=1&format=json",
+                                           referer: "https://m.kugou.com/") else { return [] }
+            let info = ((j["data"] as? [String: Any])?["info"] as? [[String: Any]]) ?? []
+            return info.compactMap { it -> Song? in
+                guard let hash = it["hash"] as? String, hash.count > 8 else { return nil }
+                let name = clean((it["songname"] as? String) ?? "")
+                guard !name.isEmpty else { return nil }
+                return Song(sid: hash, src: "kg", name: name,
+                            artist: clean((it["singername"] as? String) ?? ""),
+                            album: clean((it["album_name"] as? String) ?? ""),
+                            cover: "",
+                            duration: (it["duration"] as? NSNumber)?.doubleValue ?? 0)
+            }
         }
     }
 
@@ -162,7 +174,21 @@ enum Source: String, CaseIterable, Codable {
                             album: clean(it["album"] as? String ?? ""))
             }
         case .kg:
-            return []
+            let rid = cid.isEmpty ? "8888" : cid
+            guard let j = await Net.object("https://mobilecdn.kugou.com/api/v3/rank/song?rankid=\(rid)&page=1&pagesize=30&format=json") else { return [] }
+            let info = ((j["data"] as? [String: Any])?["info"] as? [[String: Any]]) ?? []
+            return info.compactMap { it -> Song? in
+                guard let hash = it["hash"] as? String, hash.count > 8 else { return nil }
+                let file = (it["filename"] as? String) ?? ""
+                let parts = file.components(separatedBy: " - ")
+                let artist = parts.count >= 2 ? clean(parts[0]) : ""
+                var title = parts.count >= 2 ? parts[1] : file
+                if let dot = title.range(of: ".", options: .backwards) { title = String(title[..<dot.lowerBound]) }
+                let name = clean(title)
+                guard !name.isEmpty else { return nil }
+                return Song(sid: hash, src: "kg", name: name, artist: artist, album: "",
+                            cover: "", duration: (it["duration"] as? NSNumber)?.doubleValue ?? 0)
+            }
         }
     }
 }
@@ -375,6 +401,8 @@ enum ChartCatalog {
         ChartEntry(plat: .qq, cid: "4", name: "新歌榜", subtitle: "QQ 音乐"),
         ChartEntry(plat: .ne, cid: "3778678", name: "热歌榜", subtitle: "网易云"),
         ChartEntry(plat: .ne, cid: "3779629", name: "新歌榜", subtitle: "网易云"),
-        ChartEntry(plat: .kw, cid: "93", name: "飙升榜", subtitle: "酷我")
+        ChartEntry(plat: .kw, cid: "93", name: "飙升榜", subtitle: "酷我"),
+        ChartEntry(plat: .kg, cid: "8888", name: "TOP500", subtitle: "酷狗"),
+        ChartEntry(plat: .kg, cid: "6666", name: "飙升榜", subtitle: "酷狗")
     ]
 }

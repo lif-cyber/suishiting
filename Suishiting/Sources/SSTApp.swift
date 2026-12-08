@@ -24,23 +24,24 @@ struct SuishitingApp: App {
 struct RootView: View {
     @ObservedObject private var library = Library.shared
     @ObservedObject private var player = Player.shared
+    @Namespace private var np
     @State private var tab = 0
     @State private var showPlayer = false
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            Group {
-                switch tab {
-                case 0: NavigationStack { HomeView() }
-                case 1: NavigationStack { ChartsView() }
-                default: NavigationStack { LibraryView() }
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-
+        TabView(selection: $tab) {
+            NavigationStack { HomeView() }
+                .toolbar(.hidden, for: .tabBar).tag(0)
+            NavigationStack { ChartsView() }
+                .toolbar(.hidden, for: .tabBar).tag(1)
+            NavigationStack { LibraryView() }
+                .toolbar(.hidden, for: .tabBar).tag(2)
+        }
+        .background(SST.bg)
+        .overlay(alignment: .bottom) {
             VStack(spacing: 8) {
                 if player.current != nil {
-                    MiniBar(open: { showPlayer = true })
+                    MiniBar(ns: np, expanded: showPlayer, open: { showPlayer = true })
                         .padding(.horizontal, 12)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
@@ -48,21 +49,40 @@ struct RootView: View {
             }
             .padding(.bottom, 8)
         }
-        .background(SST.bg)
-        .tint(SST.accent)
-        .fullScreenCover(isPresented: $showPlayer) { PlayerView() }
+        .overlay {
+            if showPlayer {
+                PlayerView(ns: np, onClose: { showPlayer = false })
+                    .transition(.opacity)
+                    .zIndex(3)
+            }
+        }
+        .animation(.spring(response: 0.52, dampingFraction: 0.88), value: showPlayer)
         .animation(.easeInOut(duration: 0.22), value: player.current?.id)
+    }
+}
+
+/// 没有命名空间时退化为普通视图，避免可选绑定到处写 if
+extension View {
+    @ViewBuilder func npMatch(_ id: String, _ ns: Namespace.ID?, isSource: Bool) -> some View {
+        if let ns = ns {
+            self.matchedGeometryEffect(id: id, in: ns, isSource: isSource)
+        } else {
+            self
+        }
     }
 }
 
 // MARK: - 迷你播放条
 struct MiniBar: View {
     @ObservedObject private var player = Player.shared
+    var ns: Namespace.ID?
+    var expanded: Bool
     var open: () -> Void
 
     var body: some View {
         HStack(spacing: 10) {
             CoverView(url: player.current?.cover ?? "", size: 44, radius: 10)
+                .npMatch("npcover", ns, isSource: !expanded)
             VStack(alignment: .leading, spacing: 2) {
                 Text(player.current?.name ?? "").font(SST.font(13.5, .bold))
                     .foregroundStyle(SST.ink).lineLimit(1)
