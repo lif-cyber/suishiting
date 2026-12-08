@@ -17,11 +17,19 @@ enum Entities {
             var out = ""
             var i = s.startIndex
             while i < s.endIndex {
-                if s[i] == "&", let semi = s[i...].firstIndex(of: ";"), s.distance(from: i, to: semi) <= 8,
-                   let code = Int(s[s.index(i, offsetBy: 2)..<semi].replacingOccurrences(of: "#", with: "")) {
-                    out.append(Character(UnicodeScalar(code) ?? " "))
-                    i = s.index(after: semi)
-                } else {
+                var consumed = false
+                if s[i] == "&", let semi = s[i...].firstIndex(of: ";") {
+                    let body = s[s.index(after: i)..<semi]
+                    let digits = body.dropFirst()
+                    if body.hasPrefix("#"), !digits.isEmpty, digits.count <= 7,
+                       let code = Int(digits),
+                       let scalar = UnicodeScalar(UInt16(clamping: code)) {
+                        out.unicodeScalars.append(scalar)
+                        i = s.index(after: semi)
+                        consumed = true
+                    }
+                }
+                if !consumed {
                     out.append(s[i])
                     i = s.index(after: i)
                 }

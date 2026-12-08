@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// 全屏播放页：封面 + 进度 + 传输控制 + 播放队列
 struct PlayerView: View {
@@ -297,7 +298,7 @@ struct QueueSheet: View {
             .navigationTitle("播放队列 (\(engine.queue.count))")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button("清空") { engine.clearQueue() }
                         .disabled(engine.queue.isEmpty)
                 }
