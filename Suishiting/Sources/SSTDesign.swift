@@ -51,10 +51,24 @@ extension UIColor {
 }
 
 // MARK: - 玻璃
+/// iOS 26 起交给系统液态玻璃，老系统退回材质近似
 struct Glass: ViewModifier {
     var radius: CGFloat = SST.cardR
     var tint: Double = 0
+
+    @ViewBuilder
     func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(
+                tint > 0 ? .regular.tint(SST.accent.opacity(0.12)) : .regular,
+                in: RoundedRectangle(cornerRadius: radius, style: .continuous)
+            )
+        } else {
+            fallback(content)
+        }
+    }
+
+    private func fallback(_ content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         return content
             .background { shape.fill(.ultraThinMaterial) }
@@ -186,5 +200,26 @@ struct AuroraBackground: View {
                            startPoint: .center, endPoint: .bottom)
         }
         .ignoresSafeArea()
+    }
+}
+
+
+/// 仿系统滚动边缘：内容到屏幕边有一点柔化
+struct EdgeBlur: View {
+    enum Side { case top, bottom }
+    var side: Side = .top
+    var height: CGFloat = 74
+
+    var body: some View {
+        Rectangle()
+            .fill(.ultraThinMaterial)
+            .mask(
+                LinearGradient(colors: side == .top
+                               ? [.black.opacity(0.85), .clear]
+                               : [.clear, .black.opacity(0.85)],
+                               startPoint: .top, endPoint: .bottom)
+            )
+            .frame(height: height)
+            .allowsHitTesting(false)
     }
 }

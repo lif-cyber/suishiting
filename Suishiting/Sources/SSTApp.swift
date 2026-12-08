@@ -74,6 +74,10 @@ struct RootView: View {
         .safeAreaInset(edge: .bottom) { Color.clear.frame(height: bottomInset) }
         }
         .preferredColorScheme(nil)
+        .overlay(alignment: .top) {
+            EdgeBlur(side: .top, height: 62)
+                .ignoresSafeArea(edges: .top)
+        }
         .overlay(alignment: .bottom) {
             VStack(spacing: 10) {
                 if player.current != nil {

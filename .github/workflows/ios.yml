@@ -6,9 +6,17 @@ on:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
+
+      - name: Pick Xcode 26
+        run: |
+          ls /Applications | grep Xcode
+          for v in Xcode_26.6.app Xcode_26.5.app Xcode_26.4.app Xcode_26.3.app Xcode_26.2.app Xcode_26.1.app Xcode_26.0.app; do
+            if [ -d "/Applications/$v" ]; then sudo xcode-select -s "/Applications/$v"; break; fi
+          done
+          xcodebuild -version
 
       - name: Install XcodeGen
         run: brew install xcodegen

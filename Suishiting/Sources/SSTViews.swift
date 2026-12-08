@@ -154,6 +154,11 @@ struct HomeView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                Text("随身听")
+                    .font(SST.font(30, .bold))
+                    .foregroundStyle(SST.ink)
+                    .padding(.horizontal, SST.page)
+                    .padding(.top, 52)
                 HStack(spacing: 14) {
                     Button { showSearch = true } label: {
                         HStack(spacing: 8) {
@@ -216,8 +221,8 @@ struct HomeView: View {
             .padding(.top, 8)
         }
         .background(AppBackdrop())
-        .navigationTitle("随身听")
-        .navigationBarTitleDisplayMode(.large)
+        .toolbar(.hidden, for: .navigationBar)
+        .ignoresSafeArea(edges: .top)
         .sheet(isPresented: $showSearch) { SearchView() }
         .sheet(isPresented: $showDiscoverAll) {
             NavigationStack {
