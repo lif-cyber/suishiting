@@ -1,0 +1,380 @@
+import Foundation
+import UIKit
+
+// MARK: - 网络
+enum Net {
+    static let session: URLSession = {
+        let cfg = URLSessionConfiguration.default
+        cfg.timeoutIntervalForRequest = 15
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: cfg)
+    }()
+
+    static func request(_ url: String, referer: String? = nil, timeout: TimeInterval = 15) -> URLRequest? {
+        guard let u = URL(string: url) else { return nil }
+        var r = URLRequest(url: u, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
+        r.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15", forHTTPHeaderField: "User-Agent")
+        if let referer { r.setValue(referer, forHTTPHeaderField: "Referer") }
+        return r
+    }
+
+    static func text(_ url: String, referer: String? = nil, timeout: TimeInterval = 15) async -> String {
+        guard let r = request(url, referer: referer, timeout: timeout) else { return "" }
+        do {
+            let (d, _) = try await session.data(for: r)
+            return String(data: d, encoding: .utf8) ?? ""
+        } catch { return "" }
+    }
+
+    static func object(_ url: String, referer: String? = nil, timeout: TimeInterval = 15) async -> [String: Any]? {
+        guard let r = request(url, referer: referer, timeout: timeout) else { return nil }
+        do {
+            let (d, _) = try await session.data(for: r)
+            return try JSONSerialization.jsonObject(with: d) as? [String: Any]
+        } catch { return nil }
+    }
+
+    static func head(_ url: String) async -> (code: Int, bytes: Int64) {
+        guard let r = request(url, timeout: 10) else { return (0, 0) }
+        var req = r
+        req.httpMethod = "HEAD"
+        do {
+            let (_, resp) = try await session.data(for: req)
+            guard let http = resp as? HTTPURLResponse else { return (0, 0) }
+            return (http.statusCode, http.expectedContentLength)
+        } catch { return (0, 0) }
+    }
+
+    static func download(_ url: URL, to path: String) async throws {
+        let (tmp, _) = try await session.download(from: url)
+        let fm = FileManager.default
+        if fm.fileExists(atPath: path) { try? fm.removeItem(atPath: path) }
+        try fm.moveItem(at: tmp, to: URL(fileURLWithPath: path))
+    }
+}
+
+// MARK: - 音源驱动（Primuse 那套：源是可注册的数据，不是 if-else 分支）
+enum Source: String, CaseIterable, Codable {
+    case qq, ne, kw, kg
+
+    var name: String {
+        switch self {
+        case .qq: return "QQ 音乐"
+        case .ne: return "网易云"
+        case .kw: return "酷我"
+        case .kg: return "酷狗"
+        }
+    }
+
+    var supportsSearch: Bool { true }
+
+    /// 搜索
+    func search(_ keyword: String, limit: Int = 20) async -> [Song] {
+        let e = keyword.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? keyword
+        switch self {
+        case .qq, .ne:
+            let host = self == .qq ? "tencent" : "netease"
+            let j = await Net.object("https://api.vkeys.cn/v2/music/\(host)?word=\(e)&num=\(limit)")
+            guard let arr = j?["data"] as? [[String: Any]] else { return [] }
+            return arr.compactMap { it in
+                let sid = String(describing: it[self == .qq ? "mid" : "id"] ?? "")
+                guard !sid.isEmpty, sid != "Optional(0)", let name = it["song"] as? String, !name.isEmpty else { return nil }
+                return Song(sid: sid, src: self.rawValue, name: clean(name),
+                            artist: clean(it["singer"] as? String ?? ""),
+                            album: clean(it["album"] as? String ?? ""),
+                            cover: clean(it["cover"] as? String ?? ""))
+            }
+        case .kw:
+            let t = await Net.text("https://search.kuwo.cn/r.s?all=\(e)&ft=music&itemset=web_2013&client=kt&pn=0&rn=\(limit)&rformat=json&encoding=utf8",
+                                   referer: "http://www.kuwo.cn/")
+            guard let re = try? NSRegularExpression(pattern: "'MUSICRID':'MUSIC_([0-9]+)'") else { return [] }
+            let ns = t as NSString
+            return re.matches(in: t, range: NSRange(location: 0, length: ns.length)).compactMap { m in
+                let loc = m.range.location
+                let blob = ns.substring(with: NSRange(location: loc, length: min(1500, ns.length - loc)))
+                let name = Self.field("SONGNAME", blob).isEmpty ? Self.field("NAME", blob) : Self.field("SONGNAME", blob)
+                guard !name.isEmpty else { return nil }
+                let pic = Self.field("web_albumpic_short", blob)
+                return Song(sid: "MUSIC_" + ns.substring(with: m.range(at: 1)), src: "kw", name: name,
+                            artist: Self.field("ARTIST", blob), album: Self.field("ALBUM", blob),
+                            cover: pic.isEmpty ? "" : "https://img1.kuwo.cn/star/albumcover/\(pic)",
+                            duration: Double(Self.field("DURATION", blob)) ?? 0)
+            }
+        case .kg:
+            return []
+        }
+    }
+
+    static func field(_ key: String, _ blob: String) -> String {
+        guard let re = try? NSRegularExpression(pattern: "'\(key)':'([^']*)'") else { return "" }
+        let ns = blob as NSString
+        guard let m = re.firstMatch(in: blob, range: NSRange(location: 0, length: ns.length)) else { return "" }
+        return clean(ns.substring(with: m.range(at: 1)))
+    }
+
+    /// 榜单
+    func chart(_ cid: String) async -> [Song] {
+        switch self {
+        case .qq:
+            let t = await Net.text("https://c.y.qq.com/v8/fcg-bin/fcg_v8_toplist_cp.fcg?topid=\(cid)&format=json&inCharset=utf8&outCharset=utf-8&platform=yqq&needNewCode=1",
+                                   referer: "https://y.qq.com/", timeout: 20)
+            guard let d = t.data(using: .utf8),
+                  let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+                  let list = j["songlist"] as? [[String: Any]] else { return [] }
+            return list.compactMap { it in
+                guard let d0 = it["data"] as? [String: Any],
+                      let mid = String(describing: d0["mid"] ?? "").nilIfEmpty,
+                      let name = d0["songname"] as? String else { return nil }
+                let alb = d0["albummid"] as? String ?? ""
+                return Song(sid: mid, src: "qq", name: clean(name),
+                            artist: clean(d0["singername"] as? String ?? ""),
+                            album: clean(d0["albumname"] as? String ?? ""),
+                            cover: alb.isEmpty ? "" : "https://y.qq.com/music/photo_new/T002R500x500M000\(alb).jpg",
+                            duration: (d0["interval"] as? NSNumber)?.doubleValue ?? 0)
+            }
+        case .ne:
+            let t = await Net.text("https://music.163.com/api/playlist/detail?id=\(cid)", referer: "https://music.163.com/", timeout: 20)
+            guard let d = t.data(using: .utf8),
+                  let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+                  let res = j["result"] as? [String: Any],
+                  let tracks = res["tracks"] as? [[String: Any]] else { return [] }
+            return tracks.compactMap { it in
+                guard let sid = idString(it["id"]),
+                      let name = it["name"] as? String else { return nil }
+                var artist = "", album = "", cover = ""
+                if let ar = (it["ar"] as? [[String: Any]])?.first { artist = ar["name"] as? String ?? "" }
+                if let al = it["al"] as? [String: Any] {
+                    album = al["name"] as? String ?? ""
+                    cover = al["picUrl"] as? String ?? ""
+                }
+                return Song(sid: sid, src: "ne", name: clean(name), artist: clean(artist),
+                            album: clean(album), cover: clean(cover),
+                            duration: ((it["dt"] as? NSNumber)?.doubleValue ?? 0) / 1000)
+            }
+        case .kw:
+            let j = await Net.object("https://kbangserver.kuwo.cn/ksong.s?from=pc&fmt=json&pn=0&rn=50&type=bang&data=content&id=\(cid)", timeout: 20)
+            guard let list = j?["musiclist"] as? [[String: Any]] else { return [] }
+            return list.compactMap { it in
+                guard let name = it["name"] as? String else { return nil }
+                let sid = String(describing: it["id"] ?? "")
+                return Song(sid: "MUSIC_" + sid, src: "kw", name: clean(name),
+                            artist: clean(it["artist"] as? String ?? ""),
+                            album: clean(it["album"] as? String ?? ""))
+            }
+        case .kg:
+            return []
+        }
+    }
+}
+
+func clean(_ s: String) -> String {
+    var r = s
+    for (a, b) in [("&nbsp;", " "), ("&amp;", "&"), ("&quot;", "\""), ("<em>", ""), ("</em>", ""), ("http://", "https://")] {
+        r = r.replacingOccurrences(of: a, with: b)
+    }
+    return r.trimmingCharacters(in: .whitespacesAndNewlines)
+}
+
+extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
+}
+
+func idString(_ v: Any?) -> String? {
+    guard let v else { return nil }
+    if let n = v as? NSNumber { return String(n.int64Value) }
+    if let s = v as? String { return s.nilIfEmpty }
+    return nil
+}
+
+// MARK: - 统一取链（源注册 + 失败缓存 + 体积换时长校验）
+enum SourceError: LocalizedError {
+    case empty, fragment, http(Int), notFound
+    var errorDescription: String? {
+        switch self {
+        case .empty: return "取链失败"
+        case .fragment: return "返回试听片段"
+        case .http(let c): return "HTTP \(c)"
+        case .notFound: return "没找到音频"
+        }
+    }
+}
+
+struct Resolved {
+    var url: URL
+    var quality: String
+    var lyric: String?
+    var cover: String?
+}
+
+enum Sources {
+    /// 已确认无效的地址（key: src|sid），本进程内不再重试
+    private static var failures: [String: TimeInterval] = [:]
+    private static let lock = NSLock()
+
+    static func cachedFailure(_ s: Song) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return failures[s.id] != nil
+    }
+
+    private static func markFailure(_ s: Song) {
+        lock.lock(); failures[s.id] = Date().timeIntervalSince1970; lock.unlock()
+    }
+
+    /// 单源取链
+    private static func rawURL(_ song: Song) async -> (String?, String?, String?) {
+        switch song.src {
+        case "qq":
+            let j = await Net.object("https://api.xunhuisi.store/API/QQMusic/Song.php?mid=\(song.sid)&type=json", timeout: 20)
+            if let mu = j?["music_url"] as? String, mu.count > 8 {
+                return (mu.replacingOccurrences(of: "http://", with: "https://"),
+                        j?["lyric"] as? String, j?["cover"] as? String)
+            }
+            return (nil, nil, nil)
+        case "ne":
+            return ("https://api.qijieya.cn/meting/?server=netease&type=url&id=\(song.sid)&br=320", nil, nil)
+        case "kg":
+            if let j = await Net.object("https://m.kugou.com/app/i/getSongInfo.php?cmd=playInfo&hash=\(song.sid)", timeout: 20),
+               let mu = j["url"] as? String, mu.count > 8 {
+                return (mu, nil, nil)
+            }
+            return (nil, nil, nil)
+        case "kw":
+            let t = await Net.text("https://antiserver.kuwo.cn/anti.s?type=convert_url&format=mp3&rid=\(song.sid)&response=url",
+                                   referer: "http://www.kuwo.cn/", timeout: 20)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return (t.hasPrefix("http") ? t.replacingOccurrences(of: "http://", with: "https://") : nil, nil, nil)
+        default:
+            return (nil, nil, nil)
+        }
+    }
+
+    /// 主入口
+    static func resolve(_ song: Song, force: Bool = false) async throws -> Resolved {
+        if song.src == "local", let u = URL(string: song.sid) { return Resolved(url: u, quality: "本机") }
+        if !force && cachedFailure(song) { throw SourceError.empty }
+
+        let raw = await rawURL(song)
+        var hit: String? = raw.0
+        var lyric: String? = raw.1
+        var cover: String? = raw.2
+
+        // 跨源兜底：QQ 用歌名 + 歌手再找一次
+        if hit == nil, !song.name.isEmpty, let e = "\(song.name) \(song.artist)".addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
+            if let j = await Net.object("https://api.vkeys.cn/v2/music/tencent?word=\(e)&num=5"),
+               let arr = j["data"] as? [[String: Any]] {
+                for it in arr {
+                    guard let nm = it["song"] as? String else { continue }
+                    if !nm.contains(song.name) && !song.name.contains(nm) { continue }
+                    guard let mid = String(describing: it["mid"] ?? "").nilIfEmpty else { continue }
+                    if let j2 = await Net.object("https://api.xunhuisi.store/API/QQMusic/Song.php?mid=\(mid)&type=json", timeout: 15),
+                       let mu = j2["music_url"] as? String, mu.count > 8 {
+                        hit = mu.replacingOccurrences(of: "http://", with: "https://")
+                        if (lyric ?? "").isEmpty { lyric = j2["lyric"] as? String }
+                        break
+                    }
+                }
+            }
+        }
+
+        guard let urlString = hit, let url = URL(string: urlString) else {
+            markFailure(song); throw SourceError.empty
+        }
+
+        // 实测：体积换时长，试听片段判无效
+        let (code, bytes) = await Net.head(urlString)
+        if code >= 400 { markFailure(song); throw SourceError.http(code) }
+        if bytes > 0 && bytes < 110_000 { markFailure(song); throw SourceError.fragment }
+
+        var quality = "流式"
+        let lower = urlString.lowercased()
+        if lower.contains(".flac") { quality = "FLAC 无损" }
+        else if lower.contains(".m4a") { quality = "M4A 320k" }
+        else if bytes > 0, song.duration > 5 {
+            let kbps = Double(bytes) * 8 / song.duration / 1000
+            quality = kbps >= 240 ? "MP3 320k" : (kbps >= 100 ? "MP3 128k" : "码率偏低")
+        }
+        return Resolved(url: url, quality: quality, lyric: lyric, cover: cover)
+    }
+
+    // MARK: 体检
+    struct Probe {
+        var verdict: String
+        var host: String
+        var bytes: Int64
+        var secs: Double
+        var code: Int
+    }
+
+    static func probe(_ song: Song) async -> Probe {
+        guard let r = try? await resolve(song, force: true) else {
+            return Probe(verdict: "取链失败", host: "-", bytes: 0, secs: 0, code: 0)
+        }
+        let (code, bytes) = await Net.head(r.url.absoluteString)
+        let secs = bytes > 0 ? Double(bytes) * 8 / 320_000 : 0
+        var verdict = "HTTP \(code)"
+        if (200..<400).contains(code) && bytes > 0 {
+            verdict = secs >= 120 ? "整首可用" : "片段（判无效）"
+        } else if (200..<400).contains(code) {
+            verdict = "已返回音频（体积未知）"
+        }
+        return Probe(verdict: verdict, host: r.url.host ?? "-", bytes: bytes, secs: secs, code: code)
+    }
+
+    // MARK: 歌词
+    static func lyric(_ song: Song) async -> String {
+        if song.lyric.count > 10 { return song.lyric }
+        if song.src == "qq", let j = await Net.object("https://api.xunhuisi.store/API/QQMusic/Song.php?mid=\(song.sid)&type=json", timeout: 20),
+           let l = j["lyric"] as? String, l.count > 10 { return l }
+        if song.src == "ne",
+           let t = await Net.text("https://music.163.com/api/song/lyric?id=\(song.sid)&lv=1&kv=1&tv=-1", referer: "https://music.163.com/", timeout: 15).data(using: .utf8),
+           let j = try? JSONSerialization.jsonObject(with: t) as? [String: Any],
+           let lrc = j["lrc"] as? [String: Any], let l = lrc["lyric"] as? String { return l }
+        // 兜底
+        guard !song.name.isEmpty,
+              let e = "\(song.name) \(song.artist)".addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+              let j = await Net.object("https://api.vkeys.cn/v2/music/tencent?word=\(e)&num=3"),
+              let arr = j["data"] as? [[String: Any]] else { return "" }
+        for it in arr {
+            guard let mid = String(describing: it["mid"] ?? "").nilIfEmpty,
+                  let j2 = await Net.object("https://api.xunhuisi.store/API/QQMusic/Song.php?mid=\(mid)&type=json", timeout: 15),
+                  let l = j2["lyric"] as? String, l.count > 10 else { continue }
+            return l
+        }
+        return ""
+    }
+
+    // MARK: 封面（NSCache，解决列表滚动重复拉图）
+    private static let imageCache = NSCache<NSString, UIImage>()
+
+    static func image(_ url: String) async -> UIImage? {
+        guard !url.isEmpty else { return nil }
+        if let hit = imageCache.object(forKey: url as NSString) { return hit }
+        guard let r = Net.request(url, timeout: 12) else { return nil }
+        guard let (d, _) = try? await sessionData(r), let img = UIImage(data: d) else { return nil }
+        imageCache.setObject(img, forKey: url as NSString)
+        return img
+    }
+
+    private static func sessionData(_ r: URLRequest) async throws -> (Data, URLResponse) {
+        try await URLSession.shared.data(for: r)
+    }
+}
+
+// MARK: - 榜单目录
+struct ChartEntry: Identifiable, Hashable {
+    var id: String { plat.rawValue + cid }
+    var plat: Source
+    var cid: String
+    var name: String
+    var subtitle: String
+}
+
+enum ChartCatalog {
+    static let all: [ChartEntry] = [
+        ChartEntry(plat: .qq, cid: "26", name: "热歌榜", subtitle: "QQ 音乐"),
+        ChartEntry(plat: .qq, cid: "4", name: "新歌榜", subtitle: "QQ 音乐"),
+        ChartEntry(plat: .ne, cid: "3778678", name: "热歌榜", subtitle: "网易云"),
+        ChartEntry(plat: .ne, cid: "3779629", name: "新歌榜", subtitle: "网易云"),
+        ChartEntry(plat: .kw, cid: "93", name: "飙升榜", subtitle: "酷我")
+    ]
+}

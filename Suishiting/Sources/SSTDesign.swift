@@ -1,0 +1,156 @@
+import SwiftUI
+import UIKit
+
+// MARK: - 设计令牌（与 UIKit 版同一套色值）
+enum SST {
+    static let accent  = Color(red: 0.980, green: 0.176, blue: 0.282)   // #FA2D48
+    static let accent2 = Color(red: 1.000, green: 0.384, blue: 0.455)   // #FF6274
+    static let cardR: CGFloat = 18
+    static let coverR: CGFloat = 14
+    static let inlineR: CGFloat = 8
+    static let page: CGFloat = 20
+
+    static var bg: Color       { Color(UIColor.sstBG) }
+    static var card: Color     { Color(UIColor.sstCard) }
+    static var ink: Color      { Color(UIColor.sstInk) }
+    static var sub: Color      { Color(UIColor.sstSub) }
+    static var tertiary: Color { Color(UIColor.sstTertiary) }
+    static var hair: Color     { Color(UIColor.sstHair) }
+
+    static func font(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
+        .system(size: size, weight: weight)
+    }
+    static let hero  = font(34, .bold)
+    static let pageT = font(22, .bold)
+    static let cardT = font(20, .semibold)
+    static let key   = font(17, .semibold)
+    static let base  = font(15)
+    static let mini  = font(11.5)
+}
+
+extension UIColor {
+    static let sstBG = UIColor { t in
+        t.userInterfaceStyle == .dark ? UIColor(white: 0.024, alpha: 1) : UIColor(white: 0.976, alpha: 1)
+    }
+    static let sstCard = UIColor { t in
+        t.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.06) : UIColor(white: 0, alpha: 0.05)
+    }
+    static let sstInk = UIColor { t in
+        t.userInterfaceStyle == .dark ? UIColor(white: 0.98, alpha: 1) : UIColor(white: 0.04, alpha: 1)
+    }
+    static let sstSub = UIColor { t in
+        t.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.62) : UIColor(white: 0, alpha: 0.60)
+    }
+    static let sstTertiary = UIColor { t in
+        UIColor(white: t.userInterfaceStyle == .dark ? 1 : 0, alpha: 0.32)
+    }
+    static let sstHair = UIColor { t in
+        UIColor(white: t.userInterfaceStyle == .dark ? 1 : 0, alpha: 0.10)
+    }
+}
+
+// MARK: - 玻璃
+struct Glass: ViewModifier {
+    var radius: CGFloat = SST.cardR
+    var tint: Double = 0
+    func body(content: Content) -> some View {
+        content
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .strokeBorder(Color.white.opacity(tint > 0 ? 0.18 : 0.10), lineWidth: 0.5)
+            )
+            .shadow(color: .black.opacity(0.28), radius: 18, x: 0, y: 8)
+    }
+}
+extension View {
+    func glass(_ radius: CGFloat = SST.cardR, tint: Double = 0) -> some View {
+        modifier(Glass(radius: radius, tint: tint))
+    }
+}
+
+// MARK: - 色彩工具（Alger 那套：主色取平均 → 三段渐变 → 亮暗自动反转字色）
+extension Color {
+    init(hex: UInt32) {
+        self.init(
+            .sRGB,
+            red: Double((hex >> 16) & 0xFF) / 255,
+            green: Double((hex >> 8) & 0xFF) / 255,
+            blue: Double(hex & 0xFF) / 255,
+            opacity: 1
+        )
+    }
+    var ui: UIColor { UIColor(self) }
+
+    func lightened(_ amount: CGFloat) -> Color {
+        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        ui.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
+        return Color(uiColor: UIColor(hue: h, saturation: max(0, s - amount * 0.25),
+                                     brightness: min(1, b + amount), alpha: a))
+    }
+    func darkened(_ amount: CGFloat) -> Color {
+        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        ui.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
+        return Color(uiColor: UIColor(hue: h, saturation: min(1, s + amount * 0.15),
+                                     brightness: max(0, b - amount), alpha: a))
+    }
+}
+
+func luminosity(_ c: UIColor) -> CGFloat {
+    var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+    c.getRed(&r, green: &g, blue: &b, alpha: &a)
+    func f(_ v: CGFloat) -> CGFloat { v <= 0.03928 ? v / 12.92 : pow((v + 0.052) / 0.336, 2.4) }
+    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
+}
+
+func contrastRatio(_ a: UIColor, _ b: UIColor) -> CGFloat {
+    let l1 = luminosity(a), l2 = luminosity(b)
+    let hi = max(l1, l2), lo = min(l1, l2)
+    return (hi + 0.05) / (lo + 0.05)
+}
+
+/// 封面平均色（1x1 重绘取像素）
+func averageColor(_ image: UIImage) -> UIColor {
+    guard let cg = image.cgImage else { return .gray }
+    let space = CGColorSpaceCreateDeviceRGB()
+    var px = [UInt8](repeating: 0, count: 4)
+    guard let ctx = CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8,
+                              bytesPerRow: 4, space: space,
+                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return .gray }
+    ctx.draw(cg, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+    return UIColor(red: CGFloat(px[0]) / 255, green: CGFloat(px[1]) / 255,
+                   blue: CGFloat(px[2]) / 255, alpha: 1)
+}
+
+/// 歌词高亮色：对比度不足就逐步提亮（WCAG 4.5）
+func readable(_ color: Color, on background: UIColor = .black, min ratio: CGFloat = 4.5) -> Color {
+    var result = color
+    if contrastRatio(color.ui, background) < ratio {
+        for step in stride(from: 0.08, through: 0.72, by: 0.08) {
+            result = color.lightened(CGFloat(step))
+            if contrastRatio(result.ui, background) >= ratio { return result }
+        }
+    }
+    return result
+}
+
+/// 封面主色雾（提亮 / 压暗 / 黑 三段）
+struct AuroraBackground: View {
+    var base: Color
+    var body: some View {
+        ZStack {
+            base.darkened(0.65)
+            LinearGradient(
+                stops: [
+                    .init(color: base.lightened(0.30), location: 0),
+                    .init(color: base, location: 0.44),
+                    .init(color: .black, location: 1)
+                ],
+                startPoint: .topLeading, endPoint: .bottomTrailing
+            )
+            LinearGradient(colors: [.clear, .black.opacity(0.9)],
+                           startPoint: .center, endPoint: .bottom)
+        }
+        .ignoresSafeArea()
+    }
+}
