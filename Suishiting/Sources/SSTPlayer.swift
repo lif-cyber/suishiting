@@ -434,6 +434,25 @@ final class Player: ObservableObject {
         defaults.set(mode.rawValue, forKey: K.mode)
     }
 
+    /// 没有在播时点播放条：从缓存榜单里随机起一首，缓存空再去拉一次热歌
+    func startSomething() {
+        guard current == nil else { return }
+        Task {
+            var pool: [Song] = []
+            for (src, cid) in [("qq", "26"), ("ne", "3778678"), ("qq", "62")] {
+                guard let s = Source(rawValue: src) else { continue }
+                let cached = s.cachedChart(cid)
+                if !cached.isEmpty { pool += cached }
+            }
+            if pool.isEmpty {
+                let fresh = await Source.qq.chart("26")
+                if !fresh.isEmpty { pool = fresh }
+            }
+            guard let first = pool.randomElement() else { return }
+            await play(first, in: pool)
+        }
+    }
+
     func restore() {
         if let d = defaults.data(forKey: K.queue), let q = try? JSONDecoder().decode([Song].self, from: d) {
             queue = q

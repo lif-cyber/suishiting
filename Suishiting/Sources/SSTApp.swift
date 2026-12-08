@@ -56,7 +56,7 @@ struct RootView: View {
 
     private var bottomInset: CGFloat {
         if nav.depth > 0 { return 0 }
-        return player.current == nil ? 68 : 132
+        return 132
     }
 
     var body: some View {
@@ -70,7 +70,6 @@ struct RootView: View {
             NavigationStack { LibraryView() }
                 .toolbar(.hidden, for: .tabBar).tag(2)
         }
-        .tabViewStyle(.page(indexDisplayMode: .never))
         .scaleEffect(showPlayer ? 0.94 : 1, anchor: .center)
         .clipShape(RoundedRectangle(cornerRadius: showPlayer ? 24 : 0, style: .continuous))
         .brightness(showPlayer ? -0.05 : 0)
@@ -79,40 +78,29 @@ struct RootView: View {
         .safeAreaInset(edge: .bottom) { Color.clear.frame(height: bottomInset) }
         }
         .preferredColorScheme(nil)
-        .overlay(alignment: .top) {
-            EdgeBlur(side: .top, height: 62)
-                .ignoresSafeArea(edges: .top)
-        }
         .overlay(alignment: .bottom) {
             Group {
                 if barState.compact {
                     HStack(spacing: 10) {
                         CircleTab(symbol: "house.fill", on: tab == 0) { tab = 0 }
                         Spacer(minLength: 8)
-                        if player.current != nil {
-                            CompactMiniBar(ns: np, expanded: showPlayer) { showPlayer = true }
-                                .frame(maxWidth: .infinity)
-                        }
+                        CompactMiniBar(ns: np, expanded: showPlayer) { showPlayer = true }
+                            .frame(maxWidth: .infinity)
                         Spacer(minLength: 8)
                         CircleTab(symbol: "music.note.list", on: tab == 2) { tab = 2 }
                     }
                     .padding(.horizontal, 18)
                 } else {
                     VStack(spacing: 10) {
-                        if player.current != nil {
-                            MiniBar(ns: np, expanded: showPlayer, open: { showPlayer = true })
-                                .opacity(showPlayer ? 0 : 1)
-                                .allowsHitTesting(!showPlayer)
-                                .transition(.move(edge: .bottom).combined(with: .opacity))
-                        }
+                        MiniBar(ns: np, expanded: showPlayer, open: { showPlayer = true })
+                            .opacity(showPlayer ? 0 : 1)
+                            .allowsHitTesting(!showPlayer)
+                            .padding(.horizontal, 12)
                         FloatingTab(selection: $tab)
                     }
-                    .padding(.horizontal, 12)
                 }
             }
-            .padding(.bottom, 4)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-            .ignoresSafeArea(.container, edges: .bottom)
             .background(Color.black.opacity(0.001).contentShape(Rectangle()).onTapGesture { })
             .opacity(nav.depth > 0 ? 0 : 1)
             .allowsHitTesting(nav.depth == 0)
@@ -150,24 +138,37 @@ struct MiniBar: View {
     var expanded: Bool
     var open: () -> Void
 
+    private var song: Song? { player.current }
+
     var body: some View {
         HStack(spacing: 10) {
-            CoverView(url: player.current?.cover ?? "", size: 44, radius: 10, letter: String((player.current?.name ?? "").prefix(1)))
+            CoverView(url: song?.cover ?? "", size: 44, radius: 10, letter: String((song?.name ?? "").prefix(1)))
                 .npMatch("npcover", ns, isSource: !expanded)
             VStack(alignment: .leading, spacing: 2) {
-                Text(player.current?.name ?? "").font(SST.font(13.5, .bold))
-                    .foregroundStyle(SST.ink).lineLimit(1)
-                Text(player.status.isEmpty ? (player.current?.artist ?? "") : player.status)
+                Text(song?.name ?? "未在播放").font(SST.font(13.5, .bold))
+                    .foregroundStyle(song == nil ? SST.sub : SST.ink).lineLimit(1)
+                Text(song == nil ? "点右边随机放一首，或去主页挑"
+                     : (player.status.isEmpty ? (song?.artist ?? "") : player.status))
                     .font(SST.font(11)).foregroundStyle(SST.sub).lineLimit(1)
             }
             Spacer(minLength: 6)
-            Button { player.toggle() } label: {
-                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                    .foregroundStyle(SST.ink).frame(width: 30, height: 30)
-            }
-            Button { player.next() } label: {
-                Image(systemName: "forward.fill")
-                    .foregroundStyle(SST.sub).frame(width: 30, height: 30)
+            if song == nil {
+                Button { player.startSomething() } label: {
+                    Image(systemName: "play.fill")
+                        .foregroundStyle(SST.accent).frame(width: 34, height: 30)
+                }
+                .buttonStyle(.plain)
+            } else {
+                Button { player.toggle() } label: {
+                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                        .foregroundStyle(SST.ink).frame(width: 30, height: 30)
+                }
+                .buttonStyle(.plain)
+                Button { player.next() } label: {
+                    Image(systemName: "forward.fill")
+                        .foregroundStyle(SST.sub).frame(width: 30, height: 30)
+                }
+                .buttonStyle(.plain)
             }
         }
         .padding(.horizontal, 12)
@@ -176,15 +177,19 @@ struct MiniBar: View {
         .contentShape(Rectangle())
         .glass(26)
         .overlay(alignment: .bottom) {
-            GeometryReader { geo in
-                let w = geo.size.width - 28
-                Capsule().fill(SST.accent.opacity(0.9))
-                    .frame(width: max(0, w * progress), height: 2)
-                    .offset(x: 14, y: geo.size.height - 2)
+            if song != nil {
+                GeometryReader { geo in
+                    let w = geo.size.width - 28
+                    Capsule().fill(SST.accent.opacity(0.9))
+                        .frame(width: max(0, w * progress), height: 2)
+                        .offset(x: 14, y: geo.size.height - 2)
+                }
             }
         }
         .contentShape(Rectangle())
-        .onTapGesture(perform: open)
+        .onTapGesture {
+            if song == nil { player.startSomething() } else { open() }
+        }
     }
 
     private var progress: CGFloat {
@@ -215,21 +220,20 @@ struct FloatingTab: View {
                     .foregroundStyle(selection == i ? SST.accent : SST.sub)
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .contentShape(Rectangle())
-                    .background {
-                        if selection == i {
-                            Capsule().fill(SST.ink.opacity(0.09))
-                                .matchedGeometryEffect(id: "selpill", in: pill)
-                        }
-                    }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(items[i].1)
             }
         }
-        .padding(.horizontal, 6)
         .frame(maxWidth: .infinity)
-        .frame(height: 58)
-        .glass(26, tint: 1)
+        .frame(height: 56)
+        .background {
+            Rectangle().fill(.ultraThinMaterial)
+                .overlay(alignment: .top) {
+                    Rectangle().fill(SST.ink.opacity(0.06)).frame(height: 0.5)
+                }
+                .ignoresSafeArea(.container, edges: .bottom)
+        }
     }
 }
 
@@ -265,16 +269,26 @@ struct CompactMiniBar: View {
             CoverView(url: player.current?.cover ?? "", size: 34, radius: 8,
                       letter: String((player.current?.name ?? "").prefix(1)))
                 .npMatch("npcover", ns, isSource: !expanded)
-            Button { player.toggle() } label: {
-                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+            if let song_ = player.current {
+                Text(song_.name).font(SST.font(11.5, .semibold)).foregroundStyle(SST.ink)
+                    .lineLimit(1).layoutPriority(0)
+            } else {
+                Text("未在播放").font(SST.font(11)).foregroundStyle(SST.sub).lineLimit(1)
+            }
+            Button {
+                if player.current == nil { player.startSomething() } else { player.toggle() }
+            } label: {
+                Image(systemName: player.current == nil ? "play.fill"
+                      : (player.isPlaying ? "pause.fill" : "play.fill"))
                     .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(SST.ink)
             }
+            .buttonStyle(.plain)
         }
         .padding(.horizontal, 10)
         .frame(height: 52)
         .glass(26)
         .contentShape(Rectangle())
-        .onTapGesture(perform: open)
+        .onTapGesture { if player.current == nil { player.startSomething() } else { open() } }
     }
 }
