@@ -1,73 +1,112 @@
 import SwiftUI
 import UIKit
 
-/// 底部迷你播放条：绑定真实播放内核
+/// 底部浮动容器：迷你播放条 + 胶囊 Tab 栏
+/// 尺寸对照原网页 .dockwrap / .tabbar / .mini：
+///   .dockwrap  左右各留 10px，底部 6px + 安全区
+///   .tabbar    浮动胶囊，高 64，圆角 999
+///   .mini 封面 46×46 圆角 9，标题 14.5 semibold，副标题 12，顶部进度线 2px
+struct DockBar: View {
+    @Binding var tab: AppTab
+    var onOpenPlayer: () -> Void
+
+    var body: some View {
+        VStack(spacing: 8) {
+            MiniBar(onTap: onOpenPlayer)
+            TabBar(selection: $tab)
+        }
+        .padding(.horizontal, 10)
+        .padding(.bottom, 6)
+    }
+}
+
+// MARK: - 迷你播放条
+
 struct MiniBar: View {
     @ObservedObject private var engine = MusicEngine.shared
     var onTap: () -> Void = {}
 
+    private let thumbSide: CGFloat = 46
+
     var body: some View {
-        VStack(spacing: 0) {
-            // 顶部细进度线，不占布局高度
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Rectangle().fill(Theme.sep)
-                    Rectangle()
-                        .fill(Theme.tint)
-                        .frame(width: max(0, geo.size.width * engine.progress))
-                }
+        HStack(spacing: 12) {
+            cover
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(engine.current?.name ?? "未播放")
+                    .font(.system(size: 14.5, weight: .semibold))
+                    .foregroundStyle(Theme.label)
+                    .lineLimit(1)
+
+                Text(subtitle)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.label2)
+                    .lineLimit(1)
             }
-            .frame(height: 1.5)
 
-            HStack(spacing: 12) {
-                cover
+            Spacer(minLength: 0)
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(engine.current?.name ?? "未播放")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Theme.label)
-                        .lineLimit(1)
-                    Text(engine.current.map { s in
-                        s.artist.isEmpty ? (engine.isLoading ? "加载中…" : "未知歌手") : s.artist
-                    } ?? "选择一首歌开始")
-                        .font(.system(size: 11))
-                        .foregroundStyle(Theme.label2)
-                        .lineLimit(1)
+            Button {
+                guard engine.current != nil else { return }
+                engine.toggle()
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            } label: {
+                Group {
+                    if engine.isLoading {
+                        ProgressView().tint(Theme.label)
+                    } else {
+                        Image(systemName: engine.isPlaying ? "pause.fill" : "play.fill")
+                            .font(.system(size: 17))
+                            .foregroundStyle(Theme.label)
+                    }
                 }
-
-                Spacer(minLength: 0)
-
-                Button {
-                    guard engine.current != nil else { return }
-                    engine.toggle()
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                } label: {
-                    Image(systemName: engine.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 19))
-                        .foregroundStyle(Theme.label)
-                        .frame(width: 40, height: 40)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(engine.current == nil)
+                .frame(width: 34, height: 34)
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 7)
+            .buttonStyle(.plain)
+            .disabled(engine.current == nil)
         }
-        .contentShape(Rectangle())
+        .padding(.horizontal, 7)
+        .padding(.vertical, 6)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(alignment: .top) {
+            progressLine
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .onTapGesture { if engine.current != nil { onTap() } }
     }
 
-    @ViewBuilder
+    private var subtitle: String {
+        guard let s = engine.current else { return "搜索一首歌开始" }
+        if !s.artist.isEmpty { return s.artist }
+        return engine.isLoading ? "加载中…" : "未知歌手"
+    }
+
+    /// 原网页是一整条 2px 的轨道 + tint 填充，贴在最顶部，被圆角裁掉
+    private var progressLine: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Rectangle().fill(Color.primary.opacity(0.06))
+                Rectangle()
+                    .fill(Theme.tint)
+                    .frame(width: max(0, geo.size.width * engine.progress))
+            }
+        }
+        .frame(height: 2)
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .allowsHitTesting(false)
+    }
+
     private var cover: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 9, style: .continuous)
                 .fill(Theme.fill)
                 .overlay(
-                    Text("♪")
-                        .font(.system(size: 18, weight: .medium))
+                    Image(systemName: "music.note")
+                        .font(.system(size: 16, weight: .medium))
                         .foregroundStyle(Theme.label3)
                 )
+
             if let art = engine.artwork {
                 Image(uiImage: art)
                     .resizable()
@@ -76,12 +115,13 @@ struct MiniBar: View {
                     .transition(.opacity)
             }
         }
-        .frame(width: 42, height: 42)
+        .frame(width: thumbSide, height: thumbSide)
         .animation(.easeOut(duration: 0.2), value: engine.artwork)
     }
 }
 
-/// 底部 Tab 栏
+// MARK: - 胶囊 Tab 栏
+
 struct TabBar: View {
     @Binding var selection: AppTab
 
@@ -95,23 +135,22 @@ struct TabBar: View {
                 } label: {
                     VStack(spacing: 3) {
                         Image(systemName: item.icon)
-                            .font(.system(size: 21, weight: .regular))
+                            .font(.system(size: 20, weight: .regular))
                         Text(item.title)
                             .font(.system(size: 10, weight: .medium))
                     }
                     .foregroundStyle(selection == item ? Theme.tint : Theme.label2)
                     .frame(maxWidth: .infinity)
+                    .frame(height: 64)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(.top, 6)
-        .padding(.bottom, 2)
-        .overlay(alignment: .top) {
-            Rectangle()
-                .fill(Theme.sep)
-                .frame(height: 0.5)
+        .background(.ultraThinMaterial, in: Capsule(style: .continuous))
+        .overlay {
+            Capsule(style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5)
         }
     }
 }

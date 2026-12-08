@@ -33,7 +33,7 @@ struct HomeView: View {
                                     MusicEngine.shared.play(results, startAt: i)
                                 }
                                 if i < results.count - 1 {
-                                    Divider().background(Theme.sep).padding(.leading, 62)
+                                    Divider().background(Theme.sep).padding(.leading, 70)
                                 }
                             }
                         }
@@ -219,7 +219,7 @@ struct SongRow: View {
                         .foregroundStyle(Theme.label3)
                 }
             }
-            .padding(.vertical, 8)
+            .padding(.vertical, 9)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

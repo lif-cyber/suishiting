@@ -31,11 +31,8 @@ struct RootView: View {
             content
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: 0) {
-                MiniBar { showPlayer = true }
-                TabBar(selection: $tab)
-            }
-            .background(.bar, ignoresSafeAreaEdges: .bottom)
+            // 原网页底部是不带底的浮动层，内容能从胶囊两侧透出来，所以这里不能加背景
+            DockBar(tab: $tab, onOpenPlayer: { showPlayer = true })
         }
         .fullScreenCover(isPresented: $showPlayer) {
             PlayerView()
