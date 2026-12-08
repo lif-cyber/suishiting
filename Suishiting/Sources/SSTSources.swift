@@ -140,7 +140,7 @@ enum Source: String, CaseIterable, Codable {
         ]
         guard let d = try? JSONSerialization.data(withJSONObject: body) else { return nil }
         r.httpBody = d
-        guard let (data, _) = try? await session.data(for: r),
+        guard let (data, _) = try? await URLSession.shared.data(for: r),
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let req = root["req_1"] as? [String: Any],
               let dataObj = req["data"] as? [String: Any],
