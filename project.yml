@@ -18,12 +18,28 @@ targets:
     platform: iOS
     sources:
       - path: Suishiting/Sources
+      - path: Suishiting/Assets.xcassets
+        buildPhase: resources
     info:
       path: Suishiting/Info.plist
+      properties:
+        CFBundleDisplayName: 随身听
+        CFBundleShortVersionString: "8.0.0"
+        CFBundleVersion: "80"
+        UIDeviceFamily: [1]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIBackgroundModes: [audio]
+        UILaunchScreen: {}
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        NSMicrophoneUsageDescription: 用于音频播放会话
+        ITSAppUsesNonExemptEncryption: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.doubao.suishiting.native
         MARKETING_VERSION: "8.0.0"
         CURRENT_PROJECT_VERSION: "80"
         PRODUCT_NAME: Suishiting
-        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
