@@ -152,6 +152,7 @@ struct HomeView: View {
     @State private var showChartsAll = false
     @State private var loadFailed = false
     @State private var reloadToken = 0
+    @State private var quick: QuickChart?
 
     var body: some View {
         ScrollView {
@@ -239,8 +240,12 @@ struct HomeView: View {
 
                 SectionHeader(title: "排行榜", trailing: "全部") { showChartsAll = true }
                 HStack(spacing: 12) {
-                    chartCard(title: "QQ 热歌榜", songs: daily)
-                    chartCard(title: "网易热歌榜", songs: trending)
+                    chartCard(title: "QQ 热歌榜", songs: daily) {
+                        quick = QuickChart(title: "QQ 音乐热歌榜", sub: "巅峰榜 · 站内热度前 300", songs: daily)
+                    }
+                    chartCard(title: "网易热歌榜", songs: trending) {
+                        quick = QuickChart(title: "网易云热歌榜", sub: "云音乐热歌榜", songs: trending)
+                    }
                 }
                 .padding(.horizontal, SST.page)
 
@@ -258,6 +263,12 @@ struct HomeView: View {
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { showDiscoverAll = false } } }
             }
         }
+        .sheet(item: $quick) { q in
+            NavigationStack {
+                SongListView(title: q.title, subtitle: q.sub, songs: q.songs)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { quick = nil } } }
+            }
+        }
         .sheet(isPresented: $showChartsAll) {
             NavigationStack {
                 ChartsView()
@@ -270,18 +281,22 @@ struct HomeView: View {
             if discover.isEmpty { discover = Source.qq.cachedChart("62") }
             if trending.isEmpty { trending = Source.ne.cachedChart("3778678") }
             loadFailed = daily.isEmpty
-            var q = await Source.qq.chart("26")
-            if q.isEmpty { q = await Source.ne.chart("3778678") }
+            async let qq26 = Source.qq.chart("26")
+            async let neHot = Source.ne.chart("3778678")
+            async let qq62 = Source.qq.chart("62")
+            async let qq27 = Source.qq.chart("27")
+            let (rawQ, rawT, rawD, rawN) = await (qq26, neHot, qq62, qq27)
+
+            var q = rawQ
+            if q.isEmpty { q = rawT }
             daily = Array(q.prefix(12))
-            trending = await Source.ne.chart("3778678")
-            var d = await Source.qq.chart("62")
+            trending = rawT
+            var d = rawD
             if d.isEmpty { d = await Source.ne.chart("19723756") }
             discover = d
             rising = d
-            var h = await Source.qq.chart("26")
-            if h.isEmpty { h = await Source.ne.chart("3778678") }
-            hot = h
-            var n = await Source.qq.chart("27")
+            hot = q
+            var n = rawN
             if n.isEmpty { n = await Source.ne.chart("3779629") }
             fresh = n
             loadFailed = daily.isEmpty && hot.isEmpty && trending.isEmpty
@@ -398,20 +413,24 @@ struct HomeView: View {
         .padding(.horizontal, SST.page)
     }
 
-    private func chartCard(title: String, songs: [Song]) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(SST.font(15, .bold)).foregroundStyle(SST.ink)
-            ForEach(songs.prefix(3)) { s in
-                Text("· \(s.name) · \(s.artist)")
-                    .font(SST.mini).foregroundStyle(SST.sub).lineLimit(1)
+    private func chartCard(title: String, songs: [Song], action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title).font(SST.font(15, .bold)).foregroundStyle(SST.ink)
+                ForEach(songs.prefix(3)) { s in
+                    Text("· \(s.name) · \(s.artist)")
+                        .font(SST.mini).foregroundStyle(SST.sub).lineLimit(1)
+                }
+                if songs.isEmpty {
+                    Text("未取到 · 点这里看全部榜").font(SST.mini).foregroundStyle(SST.sub)
+                }
+                Spacer(minLength: 0)
             }
-            if songs.isEmpty {
-                Text("未取到 · 点「全部」换榜").font(SST.mini).foregroundStyle(SST.sub)
-            }
-            Spacer(minLength: 0)
+            .padding(12)
+            .frame(maxWidth: .infinity, minHeight: 84, alignment: .topLeading)
+            .contentShape(Rectangle())
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, minHeight: 84, alignment: .topLeading)
+        .buttonStyle(.plain)
         .glass()
     }
 }
@@ -685,4 +704,12 @@ struct SearchView: View {
             loading = false
         }
     }
+}
+
+
+struct QuickChart: Identifiable {
+    var id = UUID()
+    var title: String
+    var sub: String
+    var songs: [Song]
 }

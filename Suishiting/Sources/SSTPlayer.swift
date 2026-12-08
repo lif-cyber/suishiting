@@ -47,6 +47,14 @@ final class Player: ObservableObject {
     private var retried: Set<String> = []
     private var warmed: Set<String> = []
     private var lastPosSave: Date = .distantPast
+    private var artwork: UIImage?
+    private var lastNowPlaying: Date = .distantPast
+    private var playbackRate: Float = 1
+    private var extending = false
+    var autoContinue: Bool {
+        get { defaults.object(forKey: "sw_autoplay") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "sw_autoplay") }
+    }
 
     private init() {
         configureRemoteCommands()
@@ -71,9 +79,11 @@ final class Player: ObservableObject {
         do {
             let r = try await Sources.resolve(song)
             quality = r.quality
-            if let l = r.lyric, l.count > 10 { lyrics = LRC.parse(l) } else {
-                let raw = await Sources.lyric(song)
-                lyrics = LRC.parse(raw)
+            if let l = r.lyric, l.count > 10 {
+                lyrics = LRC.parse(l)
+            } else {
+                let pair = await Sources.lyricPair(song)
+                lyrics = LRC.parse(pair.0, translation: pair.1)
             }
             attach(url: r.url, for: song)
             status = song.artist
@@ -104,6 +114,7 @@ final class Player: ObservableObject {
         player = p
         setSession()
         addObservers(p)
+        touchNowPlaying(true)
         let saved = defaults.double(forKey: "sw_pos_" + song.id)
         if saved > 3, saved < max(1, song.duration - 2) {
             p.seek(to: CMTime(seconds: saved, preferredTimescale: 600))
@@ -133,6 +144,7 @@ final class Player: ObservableObject {
             }
             self.prefetchIfNeeded()
             self.savePositionIfNeeded()
+            self.touchNowPlaying()
         }
         NotificationCenter.default.addObserver(
             forName: .AVPlayerItemFailedToPlayToEndTime, object: p.currentItem, queue: .main
@@ -213,6 +225,7 @@ final class Player: ObservableObject {
         } else {
             p.play(); isPlaying = true
         }
+        touchNowPlaying(true)
         updateNowPlayingRate()
     }
 
@@ -229,6 +242,10 @@ final class Player: ObservableObject {
 
     private func advance(auto: Bool) {
         guard !queue.isEmpty else { return }
+        if mode == .repeatAll, index + 1 >= queue.count, autoContinue {
+            Task { await extendThenAdvance() }
+            return
+        }
         if mode == .shuffle, queue.count > 1 {
             var r = Int.random(in: 0..<queue.count)
             if r == index { r = (r + 1) % queue.count }
@@ -238,6 +255,27 @@ final class Player: ObservableObject {
         }
         saveState()
         Task { await loadCurrent() }
+    }
+
+    /// 队列到头：先补几首同歌手/同风格，再继续播
+    private func extendThenAdvance() async {
+        if let s = current {
+            extending = true
+            defer { extending = false }
+            let src = Source(rawValue: s.src) ?? .ne
+            let hits = await src.search(s.artist.isEmpty ? s.name : s.artist, limit: 8)
+            let fresh = hits.filter { h in
+                h.id != s.id && !queue.contains(where: { $0.id == h.id })
+            }.prefix(4)
+            if !fresh.isEmpty {
+                queue.append(contentsOf: fresh)
+                Trace.add("队列续播 \(fresh.count) 首（\(s.artist)）")
+            }
+        }
+        guard !queue.isEmpty else { return }
+        index = min(index + 1, queue.count - 1)
+        saveState()
+        await loadCurrent()
     }
 
     func prev() {
@@ -256,7 +294,12 @@ final class Player: ObservableObject {
         currentTime = seconds
     }
 
-    func setRate(_ rate: Float) { player?.rate = rate; player?.defaultRate = rate }
+    func setRate(_ rate: Float) {
+        playbackRate = rate
+        player?.rate = rate
+        player?.defaultRate = rate
+        touchNowPlaying(true)
+    }
     func clearQueue() { detach(); queue = []; index = 0; isPlaying = false; saveState() }
 
     func move(from: IndexSet, to: Int) {
@@ -318,6 +361,38 @@ final class Player: ObservableObject {
         center.togglePlayPauseCommand.addTarget { [weak self] _ in self?.toggle(); return .success }
         center.nextTrackCommand.addTarget { [weak self] _ in self?.next(); return .success }
         center.previousTrackCommand.addTarget { [weak self] _ in self?.prev(); return .success }
+        center.changePlaybackPositionCommand.addTarget { [weak self] e in
+            guard let ev = e as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
+            self?.seek(ev.positionTime)
+            return .success
+        }
+    }
+
+    // MARK: - 锁屏 / 控制中心
+    func updateNowPlaying() {
+        guard let song = current else {
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+            return
+        }
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: song.name,
+            MPMediaItemPropertyArtist: song.artist,
+            MPMediaItemPropertyAlbumTitle: song.album,
+            MPMediaItemPropertyPlaybackDuration: duration > 0 ? duration : song.duration,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: currentTime,
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? playbackRate : 0
+        ]
+        if let art = artwork {
+            info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: art.size) { _ in art }
+        }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    }
+
+    private func touchNowPlaying(_ force: Bool = false) {
+        let now = Date()
+        guard force || now.timeIntervalSince(lastNowPlaying) > 1 else { return }
+        lastNowPlaying = now
+        updateNowPlaying()
     }
 
     private func updateNowPlaying(_ song: Song) {
@@ -339,10 +414,8 @@ final class Player: ObservableObject {
 
     private func loadArtwork(_ url: String) async {
         guard let img = await Sources.image(url) else { return }
-        let art = MPMediaItemArtwork(boundsSize: img.size) { _ in img }
-        var info = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:]
-        info[MPMediaItemPropertyArtwork] = art
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        artwork = img
+        updateNowPlaying()
     }
 
     private func updateNowPlayingRate() {

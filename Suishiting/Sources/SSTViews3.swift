@@ -34,6 +34,11 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section("播放") {
+                Toggle("自动续播（队列放完接着推）", isOn: Binding(
+                    get: { Player.shared.autoContinue },
+                    set: { Player.shared.autoContinue = $0 }
+                ))
+                .tint(SST.accent)
                 NavigationLink("播放倍速") { rateList }
                 NavigationLink("睡眠定时") { sleepList }
                 LabeledContent("后台播放", value: "已开启")

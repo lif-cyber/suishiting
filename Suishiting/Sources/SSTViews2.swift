@@ -19,6 +19,7 @@ struct SongListView: View {
     @State private var newListName = ""
     @State private var target: DetailTarget?
     @State private var failed = false
+    @State private var moreLoading = false
 
     private var shown: [Song] { songs.isEmpty && keywordForLoad != nil ? loaded : songs }
 
@@ -82,6 +83,22 @@ struct SongListView: View {
                         Button(role: .destructive) { remove(s) } label: { Label("删除", systemImage: "trash") }
                     }
                 }
+                if keywordForLoad != nil, !shown.isEmpty, shown.count >= 30 {
+                    Button {
+                        Task { await loadMore() }
+                    } label: {
+                        HStack {
+                            Spacer()
+                            if moreLoading { ProgressView().scaleEffect(0.8) }
+                            Text(moreLoading ? "加载中…" : "加载更多").font(SST.font(13, .semibold))
+                            Spacer()
+                        }
+                        .foregroundStyle(SST.accent)
+                        .frame(height: 46)
+                    }
+                    .buttonStyle(.plain)
+                    .listRowBackground(Color.clear)
+                }
             }
         }
         .listStyle(.plain)
@@ -118,6 +135,21 @@ struct SongListView: View {
                 }
             }
         } message: { Text("会新建歌单并把选中歌曲放进去") }
+    }
+
+    private func loadMore() async {
+        guard !moreLoading, let key = keywordForLoad,
+              let entry = ChartCatalog.all.first(where: { $0.id == key }) else { return }
+        moreLoading = true
+        defer { moreLoading = false }
+        let page = await entry.plat.chartMore(entry.cid, offset: loaded.count)
+        if page.isEmpty {
+            failed = loaded.isEmpty
+        } else {
+            let existing = Set(loaded.map(\.id))
+            loaded.append(contentsOf: page.filter { !existing.contains($0.id) })
+            Trace.add("榜单更多 \(title) + \(page.count) 首")
+        }
     }
 
     private func loadSongs() async {
@@ -226,10 +258,12 @@ struct PlayerView: View {
     @State private var dragY: CGFloat = 0
     @State private var target: DetailTarget?
     @State private var failed = false
+    @State private var moreLoading = false
     @AppStorage("sw_lyricScale") private var lyricScale: Double = 1.0
     @AppStorage("sw_lyricShift") private var lyricShift: Double = 0
     @State private var showLyricSettings = false
     @State private var fallbackBusy = false
+    @State private var dragTime: Double? = nil
 
     static let lyricColors: [UInt32] = [0xFA2D48, 0xFFFFFF, 0xFF7AB6, 0x7AB8FF, 0xFFB259, 0x7BE58C]
 
@@ -422,7 +456,8 @@ struct PlayerView: View {
     private var activeIndex: Int {
         guard !player.lyrics.isEmpty else { return -1 }
         var idx = -1
-        for (i, l) in player.lyrics.enumerated() where l.time <= player.currentTime + 0.2 + lyricShift { idx = i }
+        let now = dragTime ?? player.currentTime
+        for (i, l) in player.lyrics.enumerated() where l.time <= now + 0.2 + lyricShift { idx = i }
         return idx
     }
 
@@ -431,7 +466,8 @@ struct PlayerView: View {
         let highlight = readable(Color(hex: library.lyricColorHex), on: .black, min: 4.5)
         let nextTime = nextTime(after: line)
         let span = max(1.2, nextTime - line.time)
-        let progress = active ? max(0, min(1, (player.currentTime - line.time) / span)) : 0
+        let now = dragTime ?? player.currentTime
+        let progress = active ? max(0, min(1, (now - line.time) / span)) : 0
         let full = line.text
         let cut = active ? Int((Double(full.count) * progress).rounded()) : 0
 
@@ -444,9 +480,23 @@ struct PlayerView: View {
         } else {
             attr.foregroundColor = Color.white.opacity(0.34)
         }
-        return Text(attr)
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, 28)
+        return VStack(spacing: 4) {
+            Text(attr)
+                .multilineTextAlignment(.center)
+            if !line.translation.isEmpty {
+                Text(line.translation)
+                    .font(SST.font(12.5 * lyricScale))
+                    .foregroundStyle(.white.opacity(active ? 0.55 : 0.26))
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .padding(.horizontal, 28)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            dragTime = nil
+            player.seek(max(0, line.time - 0.15))
+            if !player.isPlaying { player.toggle() }
+        }
     }
 
     /// 当前源取不到链时，按歌名+歌手去其它源找同曲直接放
@@ -507,9 +557,17 @@ struct PlayerView: View {
 
     private var progressBlock: some View {
         VStack(spacing: 6) {
-            Slider(value: Binding(get: { player.currentTime },
-                                  set: { player.seek($0) }),
-                   in: 0...max(player.duration, 1))
+            Slider(value: Binding(get: { dragTime ?? player.currentTime },
+                                  set: { dragTime = $0 }),
+                   in: 0...max(player.duration, 1),
+                   onEditingChanged: { editing in
+                       if !editing, let t = dragTime {
+                           player.seek(t)
+                           dragTime = nil
+                       } else if editing, dragTime == nil {
+                           dragTime = player.currentTime
+                       }
+                   })
                 .tint(.white.opacity(0.9))
             HStack {
                 Text(timeText(player.currentTime))

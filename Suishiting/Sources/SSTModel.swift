@@ -268,9 +268,24 @@ struct LyricLine: Identifiable, Hashable {
     var id = UUID()
     var time: Double
     var text: String
+    var translation: String = ""
 }
 
 enum LRC {
+    /// 原文 + 翻译对齐成一轨
+    static func parse(_ raw: String, translation: String = "") -> [LyricLine] {
+        var lines = parse(raw)
+        guard !translation.isEmpty else { return lines }
+        let tr = parse(translation)
+        guard !tr.isEmpty else { return lines }
+        var bucket: [Int: String] = [:]
+        for t in tr { bucket[Int((t.time * 10).rounded())] = t.text }
+        for i in lines.indices {
+            if let hit = bucket[Int((lines[i].time * 10).rounded())] { lines[i].translation = hit }
+        }
+        return lines
+    }
+
     static func parse(_ raw: String) -> [LyricLine] {
         guard !raw.isEmpty else { return [] }
         var lines: [LyricLine] = []

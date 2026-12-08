@@ -135,7 +135,7 @@ enum Source: String, CaseIterable, Codable {
     }
 
     /// QQ 榜单备用通道：musicu 的 GetDetail，设备上 c.y.qq.com 常被拦，这条更稳
-    static func qqToplist(_ cid: String) async -> [Song]? {
+    static func qqToplist(_ cid: String, offset: Int = 0, num: Int = 100) async -> [Song]? {
         guard let u = URL(string: "https://u.y.qq.com/cgi-bin/musicu.fcg") else { return nil }
         var r = URLRequest(url: u, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         r.httpMethod = "POST"
@@ -146,7 +146,7 @@ enum Source: String, CaseIterable, Codable {
             "comm": ["ct": 24, "cv": 0],
             "req_1": ["module": "musicToplist.ToplistInfoServer",
                       "method": "GetDetail",
-                      "param": ["topId": Int(cid) ?? 26, "offset": 0, "num": 100, "period": "", "ct": 24]]
+                      "param": ["topId": Int(cid) ?? 26, "offset": offset, "num": num, "period": "", "ct": 24]]
         ]
         guard let d = try? JSONSerialization.data(withJSONObject: body) else { return nil }
         r.httpBody = d
@@ -165,6 +165,40 @@ enum Source: String, CaseIterable, Codable {
                         artist: clean((it["singerName"] as? String) ?? ""),
                         album: "",
                         cover: clean((it["cover"] as? String) ?? ""))
+        }
+    }
+
+    /// 榜单翻页（下一段）
+    func chartMore(_ cid: String, offset: Int) async -> [Song] {
+        switch self {
+        case .qq:
+            if let part = await Self.qqToplist(cid, offset: offset, num: 50), !part.isEmpty { return part }
+            return Array(cachedChart(cid).dropFirst(offset).prefix(50))
+        case .ne:
+            return Array(cachedChart(cid).dropFirst(offset).prefix(50))
+        case .kw:
+            let j = await Net.object("https://kbangserver.kuwo.cn/ksong.s?from=pc&fmt=json&pn=\(offset)&rn=50&type=bang&data=content&id=\(cid)", timeout: 20)
+            guard let list = j?["musiclist"] as? [[String: Any]] else { return [] }
+            let rows = list.compactMap { it -> Song? in
+                guard let name = it["name"] as? String else { return nil }
+                let sid = String(describing: it["id"] ?? "")
+                return Song(sid: "MUSIC_" + sid, src: "kw", name: clean(name),
+                            artist: clean(it["artist"] as? String ?? ""),
+                            album: clean(it["album"] as? String ?? ""))
+            }
+            return await Self.fillCovers(rows)
+        case .kg:
+            let page = offset / 30 + 1
+            guard let j = await Net.object("https://mobilecdn.kugou.com/api/v3/rank/song?rankid=\(cid.isEmpty ? "8888" : cid)&page=\(page)&pagesize=30&format=json") else { return [] }
+            let info = ((j["data"] as? [String: Any])?["info"] as? [[String: Any]]) ?? []
+            return info.compactMap { it -> Song? in
+                let hash = (it["hash"] as? String) ?? ""
+                let name = clean((it["songname"] as? String) ?? "")
+                guard !name.isEmpty else { return nil }
+                return Song(sid: hash, src: "kg", name: name,
+                            artist: clean((it["singername"] as? String) ?? ""),
+                            album: "", cover: "", duration: 0)
+            }
         }
     }
 
@@ -196,7 +230,10 @@ enum Source: String, CaseIterable, Codable {
 
     /// 榜单（带落盘缓存）
     func chart(_ cid: String) async -> [Song] {
-        let songs = await chartRaw(cid)
+        var songs = await chartRaw(cid)
+        if (self == .kw || self == .kg), songs.first(where: { $0.cover.isEmpty }) != nil {
+            songs = await Self.fillCovers(songs)
+        }
         if !songs.isEmpty {
             cacheChart(cid, songs)
             Trace.add("榜单 \(rawValue)/\(cid) → \(songs.count) 首")
@@ -464,6 +501,21 @@ enum Sources {
     }
 
     // MARK: 歌词
+    /// 歌词原文 + 翻译（网易走 tv 参数，其它源翻译留空）
+    static func lyricPair(_ song: Song) async -> (String, String) {
+        if song.src == "ne" {
+            let t = await Net.text("https://music.163.com/api/song/lyric?id=\(song.sid)&lv=1&kv=1&tv=-1",
+                                   referer: "https://music.163.com/", timeout: 15)
+            if let d = t.data(using: .utf8),
+               let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
+                let main = ((j["lrc"] as? [String: Any])?["lyric"] as? String) ?? ""
+                let tr = ((j["tlyric"] as? [String: Any])?["lyric"] as? String) ?? ""
+                if main.count > 10 { return (main, tr) }
+            }
+        }
+        return (await lyric(song), "")
+    }
+
     static func lyric(_ song: Song) async -> String {
         if song.lyric.count > 10 { return song.lyric }
         if song.src == "qq", let j = await Net.object("https://api.xunhuisi.store/API/QQMusic/Song.php?mid=\(song.sid)&type=json", timeout: 20),

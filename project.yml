@@ -26,8 +26,8 @@ targets:
       path: Suishiting/Info.plist
       properties:
         CFBundleDisplayName: 随身听
-        CFBundleShortVersionString: "9.1.0"
-        CFBundleVersion: "91"
+        CFBundleShortVersionString: "9.2.0"
+        CFBundleVersion: "92"
         UIDeviceFamily: [1]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIBackgroundModes: [audio]
@@ -39,8 +39,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.doubao.suishiting.native
-        MARKETING_VERSION: "9.1.0"
-        CURRENT_PROJECT_VERSION: "91"
+        MARKETING_VERSION: "9.2.0"
+        CURRENT_PROJECT_VERSION: "92"
         PRODUCT_NAME: Suishiting
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
