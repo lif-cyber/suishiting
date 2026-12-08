@@ -191,10 +191,10 @@ private struct Equalizer: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 1.8) {
-            ForEach(Array(bars.enumerated()), id: \.offset) { _, v in
+            ForEach(Array(bars.enumerated()), id: \.offset) { pair in
                 Capsule()
                     .fill(tint)
-                    .frame(width: 2.4, height: max(2.5, height * min(max(v, 0), 1)))
+                    .frame(width: 2.4, height: max(2.5, height * min(max(pair.element, 0), 1)))
             }
         }
         .frame(height: height, alignment: .center)

@@ -20,7 +20,8 @@ settings:
     DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
 
 targets:
-  # MARK: 灵动岛 / 锁屏实时活动  SuishitingWidget:
+  # MARK: 灵动岛 / 锁屏实时活动
+  SuishitingWidget:
     type: app-extension
     platform: iOS
     sources:
@@ -44,6 +45,7 @@ targets:
       - path: Sources
         excludes:
           - "Widget"
+          - "Widget/**"
       - path: Resources
         excludes:
           - "Info.plist"

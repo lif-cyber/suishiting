@@ -163,7 +163,9 @@ struct PlayerView: View {
         ScrollViewReader { proxy in
             ScrollView(showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: 15) {
-                    ForEach(Array(engine.lyricLines.enumerated()), id: \.element.id) { i, line in
+                    ForEach(Array(engine.lyricLines.enumerated()), id: \.element.id) { pair in
+                        let i = pair.offset
+                        let line = pair.element
                         Text(line.text.isEmpty ? "♪" : line.text)
                             .font(.system(size: i == engine.lineIndex ? 19 : 15,
                                           weight: i == engine.lineIndex ? .bold : .regular))
