@@ -34,6 +34,13 @@ enum Net {
         } catch { return nil }
     }
 
+    static func data(_ url: URL) async throws -> Data {
+        var r = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
+        r.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15", forHTTPHeaderField: "User-Agent")
+        let (d, _) = try await session.data(for: r)
+        return d
+    }
+
     static func head(_ url: String) async -> (code: Int, bytes: Int64) {
         guard let r = request(url, timeout: 10) else { return (0, 0) }
         var req = r
@@ -279,10 +286,16 @@ enum Sources {
         if song.src == "local", let u = URL(string: song.sid) { return Resolved(url: u, quality: "本机") }
         if !force && cachedFailure(song) { throw SourceError.empty }
 
-        let raw = await rawURL(song)
-        var hit: String? = raw.0
-        var lyric: String? = raw.1
-        var cover: String? = raw.2
+        // 先让洛雪脚本取链：签名、加密这些脏活交给脚本，脚本失效时再退回原生接口
+        var hit: String? = await ScriptEngine.shared.musicURL(source: song.src, song: song)
+        var lyric: String?
+        var cover: String?
+        if hit == nil {
+            let raw = await rawURL(song)
+            hit = raw.0
+            lyric = raw.1
+            cover = raw.2
+        }
 
         // 跨源兜底：QQ 用歌名 + 歌手再找一次
         if hit == nil, !song.name.isEmpty, let e = "\(song.name) \(song.artist)".addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
@@ -397,8 +410,40 @@ struct ChartEntry: Identifiable, Hashable {
 
 enum ChartCatalog {
     static let all: [ChartEntry] = [
-        ChartEntry(plat: .qq, cid: "26", name: "热歌榜", subtitle: "QQ 音乐"),
-        ChartEntry(plat: .qq, cid: "4", name: "新歌榜", subtitle: "QQ 音乐"),
+        // 巅峰榜
+        ChartEntry(plat: .qq, cid: "62", name: "飙升榜", subtitle: "巅峰榜 · 热度涨最快"),
+        ChartEntry(plat: .qq, cid: "26", name: "热歌榜", subtitle: "巅峰榜 · 站内热度前 300"),
+        ChartEntry(plat: .qq, cid: "27", name: "新歌榜", subtitle: "巅峰榜 · 新歌热度前 100"),
+        ChartEntry(plat: .qq, cid: "4", name: "流行指数榜", subtitle: "巅峰榜 · 播放涨幅"),
+        ChartEntry(plat: .qq, cid: "67", name: "听歌识曲榜", subtitle: "巅峰榜 · 大家搜得最多"),
+        // 地区榜
+        ChartEntry(plat: .qq, cid: "5", name: "内地榜", subtitle: "地区榜 · 内地热度"),
+        ChartEntry(plat: .qq, cid: "59", name: "香港地区榜", subtitle: "地区榜 · 港乐"),
+        ChartEntry(plat: .qq, cid: "61", name: "台湾地区榜", subtitle: "地区榜 · 台乐"),
+        ChartEntry(plat: .qq, cid: "3", name: "欧美榜", subtitle: "地区榜 · 欧美流行"),
+        ChartEntry(plat: .qq, cid: "16", name: "韩国榜", subtitle: "地区榜 · K-Pop"),
+        ChartEntry(plat: .qq, cid: "17", name: "日本榜", subtitle: "地区榜 · 日系"),
+        ChartEntry(plat: .qq, cid: "126", name: "JOOX 本地热播榜", subtitle: "地区榜 · 东南亚"),
+        ChartEntry(plat: .qq, cid: "130", name: "香港 TVB 劲歌金榜", subtitle: "地区榜 · 港乐周榜"),
+        ChartEntry(plat: .qq, cid: "127", name: "台湾 KKBOX 榜", subtitle: "地区榜 · 华语新歌周榜"),
+        // 特色榜
+        ChartEntry(plat: .qq, cid: "58", name: "说唱榜", subtitle: "特色榜 · 中文说唱"),
+        ChartEntry(plat: .qq, cid: "57", name: "电音榜", subtitle: "特色榜 · 电子音乐"),
+        ChartEntry(plat: .qq, cid: "73", name: "游戏音乐榜", subtitle: "特色榜 · 游戏原声"),
+        ChartEntry(plat: .qq, cid: "72", name: "动漫音乐榜", subtitle: "特色榜 · 动漫 ACG"),
+        ChartEntry(plat: .qq, cid: "29", name: "影视金曲榜", subtitle: "特色榜 · 剧集与电影"),
+        ChartEntry(plat: .qq, cid: "64", name: "综艺新歌榜", subtitle: "特色榜 · 综艺现场"),
+        ChartEntry(plat: .qq, cid: "65", name: "国风热歌榜", subtitle: "特色榜 · 国风古风"),
+        ChartEntry(plat: .qq, cid: "36", name: "K 歌金曲榜", subtitle: "特色榜 · K 歌必点"),
+        ChartEntry(plat: .qq, cid: "60", name: "抖音热歌榜", subtitle: "特色榜 · 短视频热歌"),
+        ChartEntry(plat: .qq, cid: "63", name: "DJ 舞曲榜", subtitle: "特色榜 · 舞曲与 DJ"),
+        ChartEntry(plat: .qq, cid: "28", name: "网络歌曲榜", subtitle: "特色榜 · 网络热播"),
+        // 全球榜
+        ChartEntry(plat: .qq, cid: "108", name: "美国公告牌榜", subtitle: "全球榜 · Billboard Hot 100"),
+        ChartEntry(plat: .qq, cid: "107", name: "英国 UK 榜", subtitle: "全球榜 · UK Singles"),
+        ChartEntry(plat: .qq, cid: "105", name: "日本公信榜", subtitle: "全球榜 · Oricon"),
+        ChartEntry(plat: .qq, cid: "129", name: "韩国 Melon 榜", subtitle: "全球榜 · Melon 周榜"),
+        // 其他平台
         ChartEntry(plat: .ne, cid: "3778678", name: "热歌榜", subtitle: "网易云"),
         ChartEntry(plat: .ne, cid: "3779629", name: "新歌榜", subtitle: "网易云"),
         ChartEntry(plat: .kw, cid: "93", name: "飙升榜", subtitle: "酷我"),

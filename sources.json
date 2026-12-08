@@ -1,0 +1,9 @@
+{
+ "updated": "2026-12-08",
+ "note": "随身听音源清单。App 启动会拉这份清单，按 version 对比本地脚本，有新版本就自动替换。",
+ "packs": [
+  {"name": "长青", "url": "https://raw.githubusercontent.com/pdone/lx-music-source/main/changqing/latest.js", "version": "1.3.0"},
+  {"name": "fish", "url": "https://raw.githubusercontent.com/pdone/lx-music-source/main/fish/latest.js", "version": "1.9.0"},
+  {"name": "非常刀", "url": "https://raw.githubusercontent.com/pdone/lx-music-source/main/feichangdao/latest.js", "version": "4.0.0"}
+ ]
+}

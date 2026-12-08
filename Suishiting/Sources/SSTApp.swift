@@ -8,7 +8,10 @@ struct SuishitingApp: App {
         WindowGroup {
             RootView()
                 .preferredColorScheme(colorScheme)
-                .onAppear { Player.shared.restore() }
+                .onAppear {
+                    Player.shared.restore()
+                    Task { await ScriptEngine.shared.bootstrap() }
+                }
         }
     }
 

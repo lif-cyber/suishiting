@@ -63,6 +63,7 @@ struct SettingsView: View {
                     ))
                     .tint(SST.accent)
                 }
+                NavigationLink("音源引擎") { ScriptsView() }
                 Button("音源体检") { showHealth = true }
                     .foregroundStyle(SST.accent)
             }
@@ -316,6 +317,77 @@ struct HealthView: View {
         case .ne: return Song(sid: "2668397359", src: "ne", name: "晴天", artist: "周杰伦", duration: 269)
         case .kw: return Song(sid: "MUSIC_228627", src: "kw", name: "晴天", artist: "周杰伦", duration: 269)
         case .kg: return Song(sid: "b3a52a7a958bf0aed0ebfba2e9a818b7", src: "kg", name: "晴天", artist: "周杰伦", duration: 269)
+        }
+    }
+}
+
+
+// MARK: - 音源引擎（洛雪脚本 / 在线更新）
+struct ScriptsView: View {
+    @ObservedObject private var engine = ScriptEngine.shared
+    @State private var manual = ""
+    @State private var showAdd = false
+
+    private var alive: Int { engine.statuses.filter { $0.alive }.count }
+
+    var body: some View {
+        List {
+            Section {
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("已装 \(alive) / \(engine.statuses.count) 个音源包")
+                            .font(SST.font(15, .semibold))
+                        Text(engine.message.isEmpty ? "脚本只负责取链，搜索与榜单仍走原生" : engine.message)
+                            .font(SST.mini).foregroundStyle(SST.sub)
+                    }
+                    Spacer()
+                    if engine.busy { ProgressView().scaleEffect(0.8) }
+                }
+                Button("检查更新") { Task { await engine.refresh(force: true) } }
+                Button("添加自定义脚本") { showAdd = true }
+            }
+
+            Section("脚本") {
+                if engine.statuses.isEmpty {
+                    EmptyHint(title: "还没有音源包", symbol: "square.stack.3d.up",
+                              note: "点「检查更新」从远端清单拉取")
+                }
+                ForEach(engine.statuses) { st in
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Text(st.name).font(SST.font(15, .semibold)).foregroundStyle(SST.ink)
+                            Text(st.version).font(SST.mini).foregroundStyle(SST.tertiary)
+                            Spacer()
+                            Text(st.alive ? "可用" : "不可用")
+                                .font(SST.font(11, .semibold))
+                                .foregroundStyle(st.alive ? Color.green : SST.sub)
+                        }
+                        if !st.sources.isEmpty {
+                            Text("支持：" + st.sources.joined(separator: " / "))
+                                .font(SST.mini).foregroundStyle(SST.sub)
+                        } else if !st.note.isEmpty {
+                            Text(st.note).font(SST.mini).foregroundStyle(SST.sub)
+                        }
+                    }
+                    .swipeActions {
+                        Button("删除", role: .destructive) { engine.remove(Pack(name: st.name, url: st.url, version: st.version)) }
+                    }
+                }
+            }
+
+            Section("说明") {
+                Text("音源包来自洛雪生态，脚本自身会随作者更新；App 每次启动会拉远端清单，发现版本变化自动替换。脚本在本地沙箱里运行，只能通过 App 代理发请求。")
+                    .font(SST.mini).foregroundStyle(SST.sub)
+            }
+        }
+        .navigationTitle("音源引擎")
+        .alert("添加脚本地址", isPresented: $showAdd) {
+            TextField("https://...js", text: $manual)
+            Button("取消", role: .cancel) { manual = "" }
+            Button("添加") {
+                let u = manual; manual = ""
+                Task { await engine.addPack(url: u) }
+            }
         }
     }
 }
