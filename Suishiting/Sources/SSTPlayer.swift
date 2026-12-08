@@ -13,7 +13,7 @@ final class Player: ObservableObject {
     @Published private(set) var isPlaying = false
     @Published private(set) var currentTime: Double = 0
     @Published private(set) var duration: Double = 0
-    @Published private(set) var status = ""
+    @Published var status = ""
     @Published private(set) var quality = ""
     @Published private(set) var lyrics: [LyricLine] = []
     @Published var mode: PlayMode = .repeatAll

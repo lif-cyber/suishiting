@@ -100,6 +100,8 @@ struct RootView: View {
                     VStack(spacing: 10) {
                         if player.current != nil {
                             MiniBar(ns: np, expanded: showPlayer, open: { showPlayer = true })
+                                .opacity(showPlayer ? 0 : 1)
+                                .allowsHitTesting(!showPlayer)
                                 .transition(.move(edge: .bottom).combined(with: .opacity))
                         }
                         FloatingTab(selection: $tab)

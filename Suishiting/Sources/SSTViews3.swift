@@ -80,8 +80,8 @@ struct SettingsView: View {
             }
 
             Section("关于") {
-                LabeledContent("版本", value: "8.0.0")
-                LabeledContent("构建", value: "80 · SwiftUI")
+                LabeledContent("版本", value: (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "—")
+                LabeledContent("构建", value: ((Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? "—") + " · SwiftUI")
                 LabeledContent("许可", value: "MIT")
             }
         }

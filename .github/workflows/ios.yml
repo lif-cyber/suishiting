@@ -4,6 +4,10 @@ on:
   push:
     branches: [ main ]
 
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: macos-26
@@ -30,11 +34,13 @@ jobs:
 
       - name: Package IPA
         run: |
+          VER=$(grep -m1 'CFBundleShortVersionString' project.yml | cut -d'"' -f2)
+          echo "VER=$VER" >> $GITHUB_ENV
           mkdir -p out/Payload
           cp -R build/Build/Products/Release-iphoneos/Suishiting.app out/Payload/
-          cd out && zip -qry Suishiting-8.0.0-unsigned.ipa Payload
+          cd out && zip -qry "Suishiting-${VER}-unsigned.ipa" Payload
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Suishiting-8.0.0-unsigned
-          path: out/Suishiting-8.0.0-unsigned.ipa
+          name: Suishiting-${{ env.VER }}-unsigned
+          path: out/Suishiting-${{ env.VER }}-unsigned.ipa

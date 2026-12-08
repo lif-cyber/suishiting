@@ -150,6 +150,8 @@ struct HomeView: View {
     @State private var rising: [Song] = []
     @State private var showDiscoverAll = false
     @State private var showChartsAll = false
+    @State private var loadFailed = false
+    @State private var reloadToken = 0
 
     var body: some View {
         ScrollView {
@@ -187,6 +189,22 @@ struct HomeView: View {
                     }
                 }
                 .padding(.horizontal, SST.page)
+
+                if loadFailed {
+                    Button { reloadToken += 1 } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "wifi.exclamationmark")
+                            Text("数据没取到，点这里重试").font(SST.font(13, .semibold))
+                            Spacer()
+                            Image(systemName: "arrow.clockwise")
+                        }
+                        .foregroundStyle(SST.accent)
+                        .padding(.horizontal, 14).frame(height: 40)
+                        .background(Capsule().fill(SST.card))
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, SST.page)
+                }
 
                 heroCard
 
@@ -246,7 +264,12 @@ struct HomeView: View {
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { showChartsAll = false } } }
             }
         }
-        .task {
+        .task(id: reloadToken) {
+            if daily.isEmpty { daily = Source.qq.cachedChart("26") }
+            if daily.isEmpty { daily = Source.ne.cachedChart("3778678") }
+            if discover.isEmpty { discover = Source.qq.cachedChart("62") }
+            if trending.isEmpty { trending = Source.ne.cachedChart("3778678") }
+            loadFailed = daily.isEmpty
             var q = await Source.qq.chart("26")
             if q.isEmpty { q = await Source.ne.chart("3778678") }
             daily = Array(q.prefix(12))
@@ -261,6 +284,7 @@ struct HomeView: View {
             var n = await Source.qq.chart("27")
             if n.isEmpty { n = await Source.ne.chart("3779629") }
             fresh = n
+            loadFailed = daily.isEmpty && hot.isEmpty && trending.isEmpty
         }
     }
 
@@ -275,6 +299,21 @@ struct HomeView: View {
 
     private var heroSong: Song? { moodSongs.first }
 
+    private var moodColor: Color {
+        switch mood {
+        case "热歌": return Color(hex: 0x6C7BFF)
+        case "新歌": return Color(hex: 0x2ED9C3)
+        case "飙升": return Color(hex: 0xFF8A3D)
+        default: return SST.accent
+        }
+    }
+
+    private var moodWash: some View {
+        LinearGradient(colors: [moodColor.opacity(0.50), moodColor.opacity(0.08), .clear],
+                       startPoint: .topLeading, endPoint: .bottomTrailing)
+            .animation(.easeInOut(duration: 0.3), value: mood)
+    }
+
     private var heroTitle: String {
         switch mood {
         case "热歌": return "全网都在听"
@@ -288,6 +327,7 @@ struct HomeView: View {
         ZStack(alignment: .bottomLeading) {
             CoverFill(url: heroSong?.cover ?? "")
                 .frame(height: 208)
+            moodWash
             LinearGradient(colors: [.clear, .black.opacity(0.88)], startPoint: .center, endPoint: .bottom)
             VStack(alignment: .leading, spacing: 6) {
                 Text("\(mood) · \(max(moodSongs.count, 1)) 首")
@@ -428,7 +468,14 @@ struct ChartsView: View {
                     }
                     .buttonStyle(.plain)
                     .padding(.horizontal, SST.page)
-                    .task { if cache[e.id] == nil { cache[e.id] = await e.plat.chart(e.cid) } }
+                    .task {
+                        guard cache[e.id] == nil else { return }
+                        let disk = e.plat.cachedChart(e.cid)
+                        if !disk.isEmpty { cache[e.id] = disk }
+                        let fresh = await e.plat.chart(e.cid)
+                        if !fresh.isEmpty { cache[e.id] = fresh }
+                        else if disk.isEmpty { cache[e.id] = [] }
+                    }
                 }
                 Spacer(minLength: 120)
             }

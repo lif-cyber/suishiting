@@ -246,3 +246,64 @@ extension View {
         }
     }
 }
+
+
+// MARK: - 网络请求日志（诊断用）
+struct NetEntry: Identifiable {
+    let id = UUID()
+    var time = Date()
+    var url: String
+    var status: Int
+    var ms: Int
+    var err: String = ""
+}
+
+enum NetLog {
+    private static var items: [NetEntry] = []
+    private static let lock = NSLock()
+
+    static func record(_ url: String, status: Int, ms: Int, err: String = "") {
+        lock.lock(); defer { lock.unlock() }
+        var e = NetEntry(url: url, status: status, ms: ms)
+        e.err = err
+        items.append(e)
+        if items.count > 120 { items.removeFirst(items.count - 120) }
+    }
+
+    static func dump() -> String {
+        lock.lock(); defer { lock.unlock() }
+        let f = DateFormatter(); f.dateFormat = "HH:mm:ss"
+        var out = "最近 \(items.count) 次网络请求（新的在下）：\n"
+        for e in items.suffix(60) {
+            let path = e.url
+                .replacingOccurrences(of: "https://", with: "")
+                .prefix(70)
+            out += "\(f.string(from: e.time)) [\(e.status)] \(e.ms)ms \(path)"
+            if !e.err.isEmpty { out += "  ⚠️ \(e.err.prefix(48))" }
+            out += "\n"
+        }
+        if items.isEmpty { out += "（无）\n" }
+        return out
+    }
+
+    static func clear() {
+        lock.lock(); defer { lock.unlock() }
+        items.removeAll()
+    }
+}
+
+
+extension UIImage {
+    /// 等比缩到最长边 max 以内，省内存
+    func downscaled(max: CGFloat) -> UIImage? {
+        let w = size.width, h = size.height
+        guard w > 0, h > 0, Swift.max(w, h) > max else { return self }
+        let scale = max / Swift.max(w, h)
+        let target = CGSize(width: w * scale, height: h * scale)
+        let fmt = UIGraphicsImageRendererFormat.default()
+        fmt.scale = 1
+        return UIGraphicsImageRenderer(size: target, format: fmt).image { _ in
+            draw(in: CGRect(origin: .zero, size: target))
+        }
+    }
+}

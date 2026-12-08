@@ -124,9 +124,11 @@ struct SongListView: View {
         guard songs.isEmpty, let key = keywordForLoad,
               let entry = ChartCatalog.all.first(where: { $0.id == key }) else { return }
         failed = false
+        let disk = entry.plat.cachedChart(entry.cid)
+        if !disk.isEmpty { loaded = disk }
         let got = await entry.plat.chart(entry.cid)
-        loaded = got
-        failed = got.isEmpty
+        if !got.isEmpty { loaded = got }
+        failed = loaded.isEmpty
         Trace.add("榜单加载 \(title) → \(got.count) 首")
     }
 
@@ -227,6 +229,7 @@ struct PlayerView: View {
     @AppStorage("sw_lyricScale") private var lyricScale: Double = 1.0
     @AppStorage("sw_lyricShift") private var lyricShift: Double = 0
     @State private var showLyricSettings = false
+    @State private var fallbackBusy = false
 
     static let lyricColors: [UInt32] = [0xFA2D48, 0xFFFFFF, 0xFF7AB6, 0x7AB8FF, 0xFFB259, 0x7BE58C]
 
@@ -234,7 +237,16 @@ struct PlayerView: View {
 
     var body: some View {
         ZStack {
-            AuroraBackground(base: baseColor).ignoresSafeArea()
+            if let cover = song?.cover, !cover.isEmpty {
+                CoverFill(url: cover)
+                    .blur(radius: 46)
+                    .scaleEffect(1.35)
+                    .opacity(0.96)
+                    .overlay(Color.black.opacity(0.42))
+                    .ignoresSafeArea()
+                    .animation(.easeInOut(duration: 0.5), value: cover)
+            }
+            AuroraBackground(base: baseColor).opacity(0.55).ignoresSafeArea()
             VStack(spacing: 0) {
                 topBar
                 Spacer(minLength: 8)
@@ -437,9 +449,29 @@ struct PlayerView: View {
             .padding(.horizontal, 28)
     }
 
+    /// 当前源取不到链时，按歌名+歌手去其它源找同曲直接放
+    private func playFallback() async {
+        guard let s = song, !fallbackBusy else { return }
+        fallbackBusy = true
+        defer { fallbackBusy = false }
+        for src in [Source.ne, Source.kg, Source.kw, Source.qq] where src.rawValue != s.src {
+            let hits = await src.search("\(s.name) \(s.artist)", limit: 6)
+            if let hit = hits.first(where: { $0.name.contains(s.name) || s.name.contains($0.name) }) {
+                Trace.add("换源播放：\(s.name) → \(src.name)")
+                await player.play(hit, in: [hit], at: 0)
+                return
+            }
+        }
+        player.status = "换源也没找到，换一首吧"
+    }
+
     private func nextTime(after line: LyricLine) -> Double {
         guard let i = player.lyrics.firstIndex(of: line), i + 1 < player.lyrics.count else { return line.time + 4 }
         return player.lyrics[i + 1].time
+    }
+
+    private var playFailed: Bool {
+        player.status.contains("失败") || player.status.contains("取不到") || player.status.contains("停一下")
     }
 
     private var metaBlock: some View {
@@ -452,6 +484,22 @@ struct PlayerView: View {
                     .font(SST.font(10, .bold)).foregroundStyle(.white)
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(RoundedRectangle(cornerRadius: 4).fill(.white.opacity(0.14)))
+            }
+            if playFailed {
+                Button {
+                    Task { await playFallback() }
+                } label: {
+                    HStack(spacing: 6) {
+                        if fallbackBusy { ProgressView().tint(.white).scaleEffect(0.8) }
+                        else { Image(systemName: "arrow.triangle.2.circlepath") }
+                        Text(fallbackBusy ? "正在换源…" : "换源播放").font(SST.font(12, .semibold))
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12).frame(height: 30)
+                    .background(Capsule().fill(SST.accent.opacity(0.85)))
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 2)
             }
         }
         .padding(.horizontal, 24)

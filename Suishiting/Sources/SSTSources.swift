@@ -18,26 +18,36 @@ enum Net {
         return r
     }
 
+    private static func run(_ r: URLRequest) async throws -> (Data, URLResponse) {
+        let t0 = Date()
+        do {
+            let out = try await session.data(for: r)
+            NetLog.record(r.url?.absoluteString ?? "", status: (out.1 as? HTTPURLResponse)?.statusCode ?? 0,
+                          ms: Int(Date().timeIntervalSince(t0) * 1000))
+            return out
+        } catch {
+            NetLog.record(r.url?.absoluteString ?? "", status: 0,
+                          ms: Int(Date().timeIntervalSince(t0) * 1000), err: error.localizedDescription)
+            throw error
+        }
+    }
+
     static func text(_ url: String, referer: String? = nil, timeout: TimeInterval = 15) async -> String {
         guard let r = request(url, referer: referer, timeout: timeout) else { return "" }
-        do {
-            let (d, _) = try await session.data(for: r)
-            return String(data: d, encoding: .utf8) ?? ""
-        } catch { return "" }
+        guard let (d, _) = try? await run(r) else { return "" }
+        return String(data: d, encoding: .utf8) ?? ""
     }
 
     static func object(_ url: String, referer: String? = nil, timeout: TimeInterval = 15) async -> [String: Any]? {
         guard let r = request(url, referer: referer, timeout: timeout) else { return nil }
-        do {
-            let (d, _) = try await session.data(for: r)
-            return try JSONSerialization.jsonObject(with: d) as? [String: Any]
-        } catch { return nil }
+        guard let (d, _) = try? await run(r) else { return nil }
+        return try? JSONSerialization.jsonObject(with: d) as? [String: Any]
     }
 
     static func data(_ url: URL) async throws -> Data {
         var r = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
         r.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15", forHTTPHeaderField: "User-Agent")
-        let (d, _) = try await session.data(for: r)
+        let (d, _) = try await run(r)
         return d
     }
 
@@ -46,7 +56,7 @@ enum Net {
         var req = r
         req.httpMethod = "HEAD"
         do {
-            let (_, resp) = try await session.data(for: req)
+            let (_, resp) = try await run(req)
             guard let http = resp as? HTTPURLResponse else { return (0, 0) }
             return (http.statusCode, http.expectedContentLength)
         } catch { return (0, 0) }
@@ -158,6 +168,25 @@ enum Source: String, CaseIterable, Codable {
         }
     }
 
+    // MARK: 榜单落盘缓存
+    private static func chartFile(_ key: String) -> URL {
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("charts", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent(key + ".json")
+    }
+
+    func cachedChart(_ cid: String) -> [Song] {
+        guard let d = try? Data(contentsOf: Self.chartFile(rawValue + "_" + cid)),
+              let arr = try? JSONDecoder().decode([Song].self, from: d) else { return [] }
+        return arr
+    }
+
+    func cacheChart(_ cid: String, _ songs: [Song]) {
+        guard !songs.isEmpty, let d = try? JSONEncoder().encode(songs) else { return }
+        try? d.write(to: Self.chartFile(rawValue + "_" + cid))
+    }
+
     static func field(_ key: String, _ blob: String) -> String {
         guard let re = try? NSRegularExpression(pattern: "'\(key)':'([^']*)'") else { return "" }
         let ns = blob as NSString
@@ -165,8 +194,19 @@ enum Source: String, CaseIterable, Codable {
         return clean(ns.substring(with: m.range(at: 1)))
     }
 
-    /// 榜单
+    /// 榜单（带落盘缓存）
     func chart(_ cid: String) async -> [Song] {
+        let songs = await chartRaw(cid)
+        if !songs.isEmpty {
+            cacheChart(cid, songs)
+            Trace.add("榜单 \(rawValue)/\(cid) → \(songs.count) 首")
+        } else {
+            Trace.add("榜单 \(rawValue)/\(cid) 取到 0 首")
+        }
+        return songs
+    }
+
+    private func chartRaw(_ cid: String) async -> [Song] {
         switch self {
         case .qq:
             if let songs = await Self.qqToplist(cid), !songs.isEmpty { return songs }
@@ -449,12 +489,29 @@ enum Sources {
     // MARK: 封面（NSCache，解决列表滚动重复拉图）
     private static let imageCache = NSCache<NSString, UIImage>()
 
+    private static func coverCacheFile(_ url: String) -> URL? {
+        var hash: UInt64 = 1469598103934665603
+        for ch in url.utf8 { hash = (hash ^ UInt64(ch)) &* 1099511628211 }
+        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("covers", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("\(hash).img")
+    }
+
     static func image(_ url: String) async -> UIImage? {
         guard !url.isEmpty else { return nil }
         if let hit = imageCache.object(forKey: url as NSString) { return hit }
+        if let f = coverCacheFile(url), let d = try? Data(contentsOf: f), let img = UIImage(data: d) {
+            imageCache.setObject(img, forKey: url as NSString)
+            return img
+        }
         guard let r = Net.request(url, timeout: 12) else { return nil }
         guard let (d, _) = try? await sessionData(r), let img = UIImage(data: d) else { return nil }
         imageCache.setObject(img, forKey: url as NSString)
+        if let f = coverCacheFile(url), let small = img.downscaled(max: 900),
+           let jpg = small.jpegData(compressionQuality: 0.8) {
+            try? jpg.write(to: f)
+        }
         return img
     }
 
