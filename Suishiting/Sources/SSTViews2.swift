@@ -511,8 +511,8 @@ struct PlayerView: View {
                     .foregroundStyle(.white.opacity(0.62)).frame(width: 44, height: 40)
             }
             Spacer()
-            Button { showRate = true } label: {
-                Image(systemName: "slider.horizontal.3").foregroundStyle(.white.opacity(0.62)).frame(width: 44, height: 40)
+            Button { showQueue = true } label: {
+                Image(systemName: "list.bullet").foregroundStyle(.white.opacity(0.62)).frame(width: 44, height: 40)
             }
         }
         .padding(.horizontal, 40)

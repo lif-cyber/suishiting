@@ -197,13 +197,22 @@ struct HomeView: View {
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 12) {
-                        ForEach(discover.prefix(6)) { s in
-                            VStack(alignment: .leading, spacing: 8) {
-                                CoverView(url: s.cover, size: 120, radius: SST.coverR)
-                                    .frame(width: 120, height: 168)
-                                Text(s.name).font(SST.font(12.5, .semibold))
-                                    .foregroundStyle(SST.ink).lineLimit(1).frame(width: 120, alignment: .leading)
+                        ForEach(Array(discover.prefix(6).enumerated()), id: \.element.id) { i, song in
+                            Button {
+                                Task { await player.play(song, in: discover, at: i) }
+                            } label: {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    CoverView(url: song.cover, size: 120, radius: SST.coverR)
+                                        .frame(width: 120, height: 168)
+                                        .shadow(color: .black.opacity(0.18), radius: 10, y: 6)
+                                    Text(song.name).font(SST.font(12.5, .semibold))
+                                        .foregroundStyle(SST.ink).lineLimit(1)
+                                        .frame(width: 120, alignment: .leading)
+                                    Text(song.artist).font(SST.font(11)).foregroundStyle(SST.sub)
+                                        .lineLimit(1).frame(width: 120, alignment: .leading)
+                                }
                             }
+                            .buttonStyle(.plain)
                         }
                     }
                     .padding(.horizontal, SST.page)
@@ -223,6 +232,7 @@ struct HomeView: View {
         .background(AppBackdrop())
         .toolbar(.hidden, for: .navigationBar)
         .ignoresSafeArea(edges: .top)
+        .compactOnScroll()
         .sheet(isPresented: $showSearch) { SearchView() }
         .sheet(isPresented: $showDiscoverAll) {
             NavigationStack {
@@ -378,6 +388,13 @@ struct ChartsView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 12) {
+                Text("排行榜")
+                    .font(SST.font(30, .bold)).foregroundStyle(SST.ink)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, SST.page)
+                    .padding(.top, 52)
+                    .padding(.bottom, 4)
+
                 HStack(spacing: 8) {
                     Chip(title: "全部", isOn: filter == nil) { filter = nil }
                     ForEach(Source.allCases, id: \.self) { s in
@@ -417,7 +434,9 @@ struct ChartsView: View {
             .padding(.top, 8)
         }
         .background(AppBackdrop())
-        .navigationTitle("排行榜")
+        .toolbar(.hidden, for: .navigationBar)
+        .ignoresSafeArea(edges: .top)
+        .compactOnScroll()
     }
 }
 
@@ -429,6 +448,10 @@ struct LibraryView: View {
 
     var body: some View {
         List {
+            Text("我的音乐")
+                .font(SST.font(30, .bold)).foregroundStyle(SST.ink)
+                .listRowInsets(EdgeInsets(top: 52, leading: 20, bottom: 4, trailing: 20))
+                .listRowBackground(Color.clear)
             Section("资料库") {
                 row("收藏", "heart.fill", "\(library.favorites.count)") { FavoritesView() }
                 row("本地音乐", "folder.fill", "\(library.localFiles.count)") { LocalView() }
@@ -468,7 +491,9 @@ struct LibraryView: View {
         }
         .scrollContentBackground(.hidden)
         .background(AppBackdrop())
-        .navigationTitle("我的音乐")
+        .toolbar(.hidden, for: .navigationBar)
+        .ignoresSafeArea(edges: .top)
+        .compactOnScroll()
         .alert("新建歌单", isPresented: $showNewList) {
             TextField("歌单名", text: $newList)
             Button("取消", role: .cancel) { newList = "" }

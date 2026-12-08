@@ -60,7 +60,7 @@ struct Glass: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
             content.glassEffect(
-                tint > 0 ? .regular.tint(SST.accent.opacity(0.12)) : .regular,
+                .regular,
                 in: RoundedRectangle(cornerRadius: radius, style: .continuous)
             )
         } else {
@@ -73,8 +73,8 @@ struct Glass: ViewModifier {
         return content
             .background { shape.fill(.ultraThinMaterial) }
             .background {
-                shape.fill(LinearGradient(colors: [Color.white.opacity(0.10 + tint * 0.08),
-                                                   Color.white.opacity(0.02)],
+                shape.fill(LinearGradient(colors: [Color.white.opacity(0.12),
+                                                   Color.white.opacity(0.03)],
                                           startPoint: .topLeading, endPoint: .bottomTrailing))
             }
             .overlay {
@@ -221,5 +221,28 @@ struct EdgeBlur: View {
             )
             .frame(height: height)
             .allowsHitTesting(false)
+    }
+}
+
+
+/// 滚动时收起底部两条的信号
+final class BarState: ObservableObject {
+    static let shared = BarState()
+    @Published var compact = false
+}
+
+extension View {
+    /// iOS 18+ 才有滚动几何回调；老系统保持展开
+    @ViewBuilder func compactOnScroll() -> some View {
+        if #available(iOS 18.0, *) {
+            self.onScrollGeometryChange(for: CGFloat.self) { geo in
+                geo.contentOffset.y
+            } action: { old, new in
+                if new > old + 10 { BarState.shared.compact = true }
+                else if new < old - 10 { BarState.shared.compact = false }
+            }
+        } else {
+            self
+        }
     }
 }

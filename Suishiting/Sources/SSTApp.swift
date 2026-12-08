@@ -48,6 +48,7 @@ extension View {
 struct RootView: View {
     @ObservedObject private var library = Library.shared
     @ObservedObject private var player = Player.shared
+    @ObservedObject private var barState = BarState.shared
     @StateObject private var nav = NavDepth()
     @Namespace private var np
     @State private var tab = 0
@@ -79,24 +80,40 @@ struct RootView: View {
                 .ignoresSafeArea(edges: .top)
         }
         .overlay(alignment: .bottom) {
-            VStack(spacing: 10) {
-                if player.current != nil {
-                    MiniBar(ns: np, expanded: showPlayer, open: { showPlayer = true })
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+            Group {
+                if barState.compact {
+                    HStack(spacing: 10) {
+                        CircleTab(symbol: "house.fill", on: tab == 0) { tab = 0 }
+                        Spacer(minLength: 8)
+                        if player.current != nil {
+                            CompactMiniBar { showPlayer = true }
+                        }
+                        Spacer(minLength: 8)
+                        CircleTab(symbol: "music.note.list", on: tab == 2) { tab = 2 }
+                    }
+                    .padding(.horizontal, 18)
+                } else {
+                    VStack(spacing: 10) {
+                        if player.current != nil {
+                            MiniBar(ns: np, expanded: showPlayer, open: { showPlayer = true })
+                                .transition(.move(edge: .bottom).combined(with: .opacity))
+                        }
+                        FloatingTab(selection: $tab)
+                    }
+                    .padding(.horizontal, 12)
                 }
-                FloatingTab(selection: $tab)
             }
-            .padding(.horizontal, 12)
             .padding(.bottom, 6)
             .opacity(nav.depth > 0 ? 0 : 1)
             .allowsHitTesting(nav.depth == 0)
+            .animation(.spring(response: 0.36, dampingFraction: 0.86), value: barState.compact)
             .animation(.easeInOut(duration: 0.22), value: player.current?.id)
             .animation(.easeInOut(duration: 0.2), value: nav.depth)
         }
         .overlay {
             if showPlayer {
                 PlayerView(ns: np, onClose: { showPlayer = false })
-                    .transition(.opacity)
+                    .transition(.move(edge: .bottom))
                     .zIndex(3)
             }
         }
@@ -146,7 +163,7 @@ struct MiniBar: View {
         .padding(.horizontal, 12)
         .frame(maxWidth: .infinity)
         .frame(height: 58)
-        .glass(26, tint: 1)
+        .glass(26)
         .overlay(alignment: .bottom) {
             GeometryReader { geo in
                 let w = geo.size.width - 28
@@ -188,7 +205,7 @@ struct FloatingTab: View {
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .background {
                         if selection == i {
-                            Capsule().fill(SST.accent.opacity(0.13))
+                            Capsule().fill(SST.ink.opacity(0.09))
                                 .matchedGeometryEffect(id: "selpill", in: pill)
                         }
                     }
@@ -201,5 +218,47 @@ struct FloatingTab: View {
         .frame(maxWidth: .infinity)
         .frame(height: 58)
         .glass(26, tint: 1)
+    }
+}
+
+
+/// 收起态：两侧圆形按钮
+struct CircleTab: View {
+    var symbol: String
+    var on: Bool
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(on ? SST.accent : SST.sub)
+                .frame(width: 52, height: 52)
+                .glass(26)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// 收起态：中间一条很窄的播放胶囊
+struct CompactMiniBar: View {
+    @ObservedObject private var player = Player.shared
+    var open: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            CoverView(url: player.current?.cover ?? "", size: 34, radius: 8,
+                      letter: String((player.current?.name ?? "").prefix(1)))
+            Button { player.toggle() } label: {
+                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(SST.ink)
+            }
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 52)
+        .glass(26)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: open)
     }
 }
