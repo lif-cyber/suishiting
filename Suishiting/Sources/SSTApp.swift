@@ -70,6 +70,9 @@ struct RootView: View {
             NavigationStack { LibraryView() }
                 .toolbar(.hidden, for: .tabBar).tag(2)
         }
+        .scaleEffect(showPlayer ? 0.94 : 1, anchor: .center)
+        .clipShape(RoundedRectangle(cornerRadius: showPlayer ? 24 : 0, style: .continuous))
+        .brightness(showPlayer ? -0.05 : 0)
         .background(Color.clear)
         .environmentObject(nav)
         .safeAreaInset(edge: .bottom) { Color.clear.frame(height: bottomInset) }
@@ -119,7 +122,7 @@ struct RootView: View {
                     .zIndex(3)
             }
         }
-        .animation(.spring(response: 0.52, dampingFraction: 0.88), value: showPlayer)
+        .animation(.spring(response: 0.46, dampingFraction: 0.86), value: showPlayer)
         .onChange(of: tab) { _ in nav.reset() }
     }
 }
