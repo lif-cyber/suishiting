@@ -64,8 +64,14 @@ struct SettingsView: View {
                     .tint(SST.accent)
                 }
                 NavigationLink("音源引擎") { ScriptsView() }
+                NavigationLink("音源优先级") { SourceOrderView() }
                 Button("音源体检") { showHealth = true }
                     .foregroundStyle(SST.accent)
+            }
+
+            Section("下载与排查") {
+                NavigationLink("下载中心") { DownloadCenterView() }
+                NavigationLink("诊断日志") { DiagnosticsView() }
             }
 
             Section("数据") {

@@ -72,6 +72,8 @@ final class Library: ObservableObject {
     @Published var appearance: AppearanceMode = .system
     @Published var lyricColorHex: UInt32 = 0xFA2D48
     @Published var enabledSources: [String: Bool] = ["qq": true, "ne": true, "kw": true, "kg": true]
+    @Published var sourceOrder: [String] = ["qq", "ne", "kw", "kg"]
+    @Published var recentSearch: [String] = []
 
     struct DownloadItem: Codable, Hashable, Identifiable {
         var id: String { path }
@@ -93,6 +95,7 @@ final class Library: ObservableObject {
         static let favs = "sw_favs", lists = "sw_playlists", hist = "sw_history"
         static let heat = "sw_heat", dl = "sw_dl", local = "sw_local"
         static let appearance = "sw_appearance", lyric = "sw_lyric", srcs = "sw_srcs"
+        static let order = "sw_order", recent = "sw_recent"
     }
 
     private init() { load(); observe() }
@@ -126,6 +129,45 @@ final class Library: ObservableObject {
     }
 
     // MARK: 历史 / 足迹
+    func rememberSearch(_ word: String) {
+        let w = word.trimmingCharacters(in: .whitespaces)
+        guard w.count > 0 else { return }
+        recentSearch.removeAll { $0 == w }
+        recentSearch.insert(w, at: 0)
+        if recentSearch.count > 12 { recentSearch = Array(recentSearch.prefix(12)) }
+    }
+
+    func clearRecentSearch() { recentSearch = [] }
+
+    // MARK: 歌单编辑
+    func renamePlaylist(_ old: String, to new: String) {
+        guard let i = playlists.firstIndex(where: { $0.name == old }), !new.isEmpty else { return }
+        playlists[i].name = new
+    }
+
+    func deletePlaylist(_ name: String) {
+        playlists.removeAll { $0.name == name }
+    }
+
+    func moveSong(in listName: String, from: IndexSet, to: Int) {
+        guard let i = playlists.firstIndex(where: { $0.name == listName }) else { return }
+        playlists[i].songs.move(fromOffsets: from, toOffset: to)
+    }
+
+    func removeSong(in listName: String, at offsets: IndexSet) {
+        guard let i = playlists.firstIndex(where: { $0.name == listName }) else { return }
+        playlists[i].songs.remove(atOffsets: offsets)
+    }
+
+    /// 按用户排序返回已启用的音源（搜索、榜单都用这个顺序）
+    var orderedSources: [Source] {
+        sourceOrder.compactMap { Source(rawValue: $0) }.filter { isOn($0.rawValue) }
+    }
+
+    func orderIndex(of raw: String) -> Int {
+        sourceOrder.firstIndex(of: raw) ?? 99
+    }
+
     func logPlay(_ s: Song) {
         history.removeAll { $0.id == s.id }
         history.insert(s, at: 0)
@@ -179,6 +221,8 @@ final class Library: ObservableObject {
         $appearance.sink { [weak self] v in self?.save(v.rawValue, Key.appearance) }.store(in: &bag)
         $lyricColorHex.sink { [weak self] v in self?.save(Int(v), Key.lyric) }.store(in: &bag)
         $enabledSources.sink { [weak self] v in self?.save(v, Key.srcs) }.store(in: &bag)
+        $sourceOrder.sink { [weak self] v in self?.save(v, Key.order) }.store(in: &bag)
+        $recentSearch.sink { [weak self] v in self?.save(v, Key.recent) }.store(in: &bag)
     }
 
     private func save<T: Encodable>(_ value: T, _ key: String) {
@@ -201,6 +245,10 @@ final class Library: ObservableObject {
         if let raw = read(Int.self, Key.appearance) { appearance = AppearanceMode(rawValue: raw) ?? .system }
         if let raw = read(Int.self, Key.lyric) { lyricColorHex = UInt32(raw) }
         enabledSources = read([String: Bool].self, Key.srcs) ?? ["qq": true, "ne": true, "kw": true, "kg": true]
+        let savedOrder = read([String].self, Key.order) ?? []
+        let known = Source.allCases.map { $0.rawValue }
+        sourceOrder = savedOrder.filter { known.contains($0) } + known.filter { !savedOrder.contains($0) }
+        recentSearch = read([String].self, Key.recent) ?? []
     }
 
     func clearHistory() {

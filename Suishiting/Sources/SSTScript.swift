@@ -209,7 +209,7 @@ final class ScriptEngine: NSObject, ObservableObject {
 
     func musicURL(source: String, song: Song) async -> String? {
         guard let id = Self.scriptID(source) else { return nil }
-        for q in ["320k", "128k", "flac"] {
+        for q in ["320k", "128k"] {
             for r in runners where r.sources.contains(id) {
                 if let u = await r.musicURL(src: id, song: song, quality: q) {
                     if u.hasPrefix("http") { return u }
@@ -363,9 +363,10 @@ final class Runner {
         })();
         """
         ctx.evaluateScript(call)
-        for _ in 0..<220 {
+        // 最多等 5 秒；等待是协程式让出，不会占住主线程的空转
+        for _ in 0..<42 {
             if ctx.evaluateScript("globalThis.__sstDone === true")?.toBool() == true { break }
-            try? await Task.sleep(nanoseconds: 60_000_000)
+            try? await Task.sleep(nanoseconds: 120_000_000)
         }
         guard let v = ctx.evaluateScript("globalThis.__sstOut"), !v.isUndefined, !v.isNull else { return nil }
         let s = v.toString() ?? ""

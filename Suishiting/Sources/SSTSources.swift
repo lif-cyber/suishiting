@@ -281,8 +281,35 @@ enum Sources {
         }
     }
 
+    // MARK: 解析结果缓存（同一首歌 20 分钟内不重复取链）
+    private static var cache: [String: (res: Resolved, at: Date)] = [:]
+    private static let cacheLock = NSLock()
+
+    static func cacheKey(_ song: Song) -> String { song.src + "|" + song.sid }
+
+    static func cached(_ song: Song) -> Resolved? {
+        cacheLock.lock(); defer { cacheLock.unlock() }
+        guard let hit = cache[cacheKey(song)], Date().timeIntervalSince(hit.at) < 1200 else { return nil }
+        return hit.res
+    }
+
+    private static func store(_ song: Song, _ res: Resolved) {
+        cacheLock.lock(); defer { cacheLock.unlock() }
+        if cache.count > 240 { cache.removeAll() }
+        cache[cacheKey(song)] = (res, Date())
+    }
+
+    /// 预热下一首：播到一半时后台把链取好，点下一首几乎不用等
+    static func warm(_ song: Song) {
+        guard song.src != "local", cached(song) == nil else { return }
+        Task.detached(priority: .utility) {
+            _ = try? await resolve(song, force: false)
+        }
+    }
+
     /// 主入口
     static func resolve(_ song: Song, force: Bool = false) async throws -> Resolved {
+        if !force, let hit = cached(song) { return hit }
         if song.src == "local", let u = URL(string: song.sid) { return Resolved(url: u, quality: "本机") }
         if !force && cachedFailure(song) { throw SourceError.empty }
 
@@ -332,7 +359,9 @@ enum Sources {
             let kbps = Double(bytes) * 8 / song.duration / 1000
             quality = kbps >= 240 ? "MP3 320k" : (kbps >= 100 ? "MP3 128k" : "码率偏低")
         }
-        return Resolved(url: url, quality: quality, lyric: lyric, cover: cover)
+        let res = Resolved(url: url, quality: quality, lyric: lyric, cover: cover)
+        store(song, res)
+        return res
     }
 
     // MARK: 体检

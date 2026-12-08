@@ -366,13 +366,13 @@ struct LibraryView: View {
                 row("本地音乐", "folder.fill", "\(library.localFiles.count)") { LocalView() }
                 row("最近播放", "clock.fill", "\(library.history.count)") { HistoryView() }
                 row("已下载", "arrow.down.circle.fill", "\(library.downloads.count)") { DownloadsView() }
+                row("下载队列", "arrow.down.to.line", "") { DownloadCenterView() }
                 row("听歌足迹", "calendar", "") { HeatmapView() }
             }
             Section("歌单") {
                 ForEach(library.playlists) { pl in
                     NavigationLink {
-                        SongListView(title: pl.name, subtitle: "\(pl.songs.count) 首",
-                                     songs: pl.songs, playlistName: pl.name)
+                        PlaylistDetailView(name: pl.name)
                     } label: {
                         HStack(spacing: 12) {
                             RoundedRectangle(cornerRadius: 8).fill(SST.accent.opacity(0.2))
@@ -446,11 +446,32 @@ struct SearchView: View {
     @State private var loading = false
     @State private var filter: Source? = nil
     private let hots = ["周杰伦", "林俊杰", "邓紫棋", "陈奕迅", "薛之谦"]
+    @ObservedObject private var library = Library.shared
 
     var body: some View {
         NavigationStack {
             List {
                 if keyword.isEmpty {
+                    if !library.recentSearch.isEmpty {
+                        Section {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 8) {
+                                    ForEach(library.recentSearch, id: \.self) { h in
+                                        Chip(title: h, isOn: false) { keyword = h; run() }
+                                    }
+                                }
+                            }
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
+                        } header: {
+                            HStack {
+                                Text("最近搜索")
+                                Spacer()
+                                Button("清空") { library.clearRecentSearch() }
+                                    .font(SST.mini)
+                            }
+                        }
+                    }
                     Section("热门") {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
@@ -512,8 +533,9 @@ struct SearchView: View {
         guard kw.count >= 1 else { results = []; return }
         loading = true
         Task {
+            Library.shared.rememberSearch(kw)
             var all: [Song] = []
-            for s in Source.allCases where s.supportsSearch && Library.shared.isOn(s.rawValue) {
+            for s in Library.shared.orderedSources where s.supportsSearch {
                 all += await s.search(kw)
             }
             var uniq: [Song] = []

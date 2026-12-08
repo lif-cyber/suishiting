@@ -43,6 +43,10 @@ final class Player: ObservableObject {
     private var endObserver: NSObjectProtocol?
     private var cancellables = Set<AnyCancellable>()
     private let defaults = UserDefaults.standard
+    private var failStreak = 0
+    private var retried: Set<String> = []
+    private var warmed: Set<String> = []
+    private var lastPosSave: Date = .distantPast
 
     private init() {
         configureRemoteCommands()
@@ -80,9 +84,14 @@ final class Player: ObservableObject {
             }
             await Library.shared.logPlay(song)
         } catch {
-            status = error.localizedDescription
             isPlaying = false
-            // 自动跳过打不开的源，最多试一轮
+            failStreak += 1
+            if failStreak >= min(max(queue.count, 1), 5) {
+                status = "这一队列都取不到链，停一下"
+                failStreak = 0
+                return
+            }
+            status = "取链失败，试下一首…"
             advance(auto: true)
         }
     }
@@ -95,8 +104,14 @@ final class Player: ObservableObject {
         player = p
         setSession()
         addObservers(p)
+        let saved = defaults.double(forKey: "sw_pos_" + song.id)
+        if saved > 3, saved < max(1, song.duration - 2) {
+            p.seek(to: CMTime(seconds: saved, preferredTimescale: 600))
+            currentTime = saved
+        }
         p.play()
         isPlaying = true
+        failStreak = 0
         updateNowPlaying(song)
         Task { @MainActor in
             for _ in 0..<40 {
@@ -116,6 +131,13 @@ final class Player: ObservableObject {
                 let d = p.currentItem?.duration.seconds ?? 0
                 if d.isFinite, d > 0 { self.duration = d }
             }
+            self.prefetchIfNeeded()
+            self.savePositionIfNeeded()
+        }
+        NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemFailedToPlayToEndTime, object: p.currentItem, queue: .main
+        ) { [weak self] _ in
+            self?.handlePlaybackFailure()
         }
         endObserver = NotificationCenter.default.addObserver(
             forName: .AVPlayerItemDidPlayToEndTime, object: p.currentItem, queue: .main
@@ -127,6 +149,52 @@ final class Player: ObservableObject {
             } else {
                 self.advance(auto: true)
             }
+        }
+    }
+
+    /// 播到一半就把下一首的链取好；点「下一首」几乎不用等
+    private func prefetchIfNeeded() {
+        guard duration > 3, currentTime > duration * 0.5,
+              let song = current else { return }
+        guard let nextSong = nextSong(), nextSong != song else { return }
+        if warmed.contains(nextSong.id) { return }
+        warmed.insert(nextSong.id)
+        Sources.warm(nextSong)
+    }
+
+    func nextSong() -> Song? {
+        guard !queue.isEmpty else { return nil }
+        if mode == .shuffle { return queue.randomElement() }
+        return queue[(index + 1) % queue.count]
+    }
+
+    /// 每 5 秒记一次进度，杀进程后能接着放
+    private func savePositionIfNeeded() {
+        guard let song = current, currentTime > 1 else { return }
+        if Date().timeIntervalSince(lastPosSave) < 5 { return }
+        lastPosSave = Date()
+        defaults.set(currentTime, forKey: "sw_pos_" + song.id)
+    }
+
+    /// 播放中出错（断流、链过期）：同一首允许强制重取一次，仍不行就跳下一首
+    private func handlePlaybackFailure() {
+        guard let song = current else { return }
+        status = "播放中断，正在重连…"
+        if !retried.contains(song.id) {
+            retried.insert(song.id)
+            Task { @MainActor in
+                do {
+                    let r = try await Sources.resolve(song, force: true)
+                    self.quality = r.quality
+                    self.attach(url: r.url, for: song)
+                    self.status = song.artist
+                } catch {
+                    self.status = "重连失败，跳下一首"
+                    self.advance(auto: true)
+                }
+            }
+        } else {
+            advance(auto: true)
         }
     }
 

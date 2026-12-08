@@ -17,6 +17,7 @@ struct SongListView: View {
     @State private var picked = Set<String>()
     @State private var showNewList = false
     @State private var newListName = ""
+    @State private var target: DetailTarget?
 
     private var shown: [Song] { songs.isEmpty && keywordForLoad != nil ? loaded : songs }
 
@@ -53,7 +54,10 @@ struct SongListView: View {
                             Label(library.isFavorite(s) ? "取消收藏" : "收藏",
                                   systemImage: library.isFavorite(s) ? "heart.slash" : "heart")
                         }
-                        Button { Task { await download(s) } } label: { Label("下载", systemImage: "arrow.down.circle") }
+                        Button { DownloadCenter.shared.enqueue(s) } label: { Label("下载", systemImage: "arrow.down.circle") }
+                        Divider()
+                        Button { target = .init(song: s, album: true) } label: { Label("查看专辑", systemImage: "square.stack") }
+                        Button { target = .init(song: s, album: false) } label: { Label("查看歌手", systemImage: "person.crop.circle") }
                     }
                     .swipeActions(edge: .trailing) {
                         Button(role: .destructive) { remove(s) } label: { Label("删除", systemImage: "trash") }
@@ -74,6 +78,15 @@ struct SongListView: View {
             }
         }
         .safeAreaInset(edge: .bottom) { if selecting { batchBar } }
+        .sheet(item: $target) { t in
+            NavigationStack {
+                Group {
+                    if t.album { AlbumView(song: t.song, pool: shown) }
+                    else { ArtistView(song: t.song, pool: shown) }
+                }
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { target = nil } } }
+            }
+        }
         .task {
             if songs.isEmpty, let key = keywordForLoad,
                let entry = ChartCatalog.all.first(where: { $0.id == key }) {
@@ -162,6 +175,12 @@ struct SongListView: View {
 }
 
 // MARK: - 播放页
+struct DetailTarget: Identifiable {
+    let id = UUID()
+    var song: Song
+    var album: Bool
+}
+
 struct PlayerView: View {
     @ObservedObject private var player = Player.shared
     @ObservedObject private var library = Library.shared
@@ -178,6 +197,8 @@ struct PlayerView: View {
     @State private var baseColor = Color(hex: 0x3A0E1A)
     @State private var showQueue = false
     @State private var showRate = false
+    @State private var dragY: CGFloat = 0
+    @State private var target: DetailTarget?
 
     private var song: Song? { player.current }
 
@@ -200,6 +221,34 @@ struct PlayerView: View {
             guard let url = song?.cover, !url.isEmpty, let img = await Sources.image(url) else { return }
             withAnimation(.easeInOut(duration: 0.45)) { baseColor = Color(uiColor: averageColor(img)) }
         }
+        .offset(y: dragY)
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 24).onChanged { v in
+                if v.translation.height > 0 { dragY = v.translation.height * 0.9 }
+            }.onEnded { v in
+                if dragY > 140 || v.predictedEndTranslation.height > 260 {
+                    close()
+                } else {
+                    withAnimation(.spring(response: 0.34, dampingFraction: 0.85)) { dragY = 0 }
+                }
+            }
+        )
+        .sheet(item: $target) { t in
+            NavigationStack {
+                Group {
+                    if t.album {
+                        AlbumView(song: t.song, pool: player.queue)
+                    } else {
+                        ArtistView(song: t.song, pool: player.queue)
+                    }
+                }
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("关闭") { target = nil }
+                    }
+                }
+            }
+        }
         .sheet(isPresented: $showQueue) { QueueView().presentationDetents([.medium, .large]) }
         .confirmationDialog("播放倍速", isPresented: $showRate, titleVisibility: .visible) {
             ForEach([0.5, 1.0, 1.25, 1.5, 2.0], id: \.self) { r in
@@ -221,7 +270,11 @@ struct PlayerView: View {
                 ForEach([0.5, 1.0, 1.25, 1.5, 2.0], id: \.self) { r in
                     Button(String(format: "播放倍速 %.2gx", r)) { player.setRate(Float(r)) }
                 }
-                Button("音源与体检") {}
+                if let s = song {
+                    Button("查看专辑") { target = .init(song: s, album: true) }
+                    Button("查看歌手") { target = .init(song: s, album: false) }
+                    Button("下载到本地") { DownloadCenter.shared.enqueue(s) }
+                }
             } label: {
                 Image(systemName: "ellipsis").foregroundStyle(.white.opacity(0.85))
                     .frame(width: 44, height: 44)
