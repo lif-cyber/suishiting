@@ -269,6 +269,14 @@ final class Player: ObservableObject {
         }
     }
 
+    private func loadArtwork(_ url: String) async {
+        guard let img = await Sources.image(url) else { return }
+        let art = MPMediaItemArtwork(boundsSize: img.size) { _ in img }
+        var info = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:]
+        info[MPMediaItemPropertyArtwork] = art
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    }
+
     private func updateNowPlayingRate() {
         guard var info = MPNowPlayingInfoCenter.default().nowPlayingInfo else { return }
         info[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying ? 1 : 0

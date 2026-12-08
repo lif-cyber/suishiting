@@ -1,6 +1,26 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// iOS 16 可用的空状态占位（ContentUnavailableView 要 iOS 17）
+struct EmptyHint: View {
+    var title: String
+    var symbol: String
+    var note: String
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: symbol)
+                .font(.system(size: 30, weight: .regular))
+                .foregroundStyle(SST.tertiary)
+            Text(title).font(SST.font(15, .semibold)).foregroundStyle(SST.ink)
+            Text(note).font(SST.mini).foregroundStyle(SST.sub).multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 32)
+        .listRowBackground(Color.clear)
+    }
+}
+
 // MARK: - 设置（五组）
 struct SettingsView: View {
     @ObservedObject private var library = Library.shared
@@ -95,9 +115,8 @@ struct LocalView: View {
     var body: some View {
         List {
             if library.localFiles.isEmpty {
-                ContentUnavailableView("还没有导入本地音乐",
-                                       systemImage: "folder",
-                                       description: Text("点右上角「导入」，同名 .lrc 会一起读"))
+                EmptyHint(title: "还没有导入本地音乐", symbol: "folder",
+                          note: "点右上角「导入」，同名 .lrc 会一起读")
             }
             ForEach(library.localFiles) { f in
                 Button {
@@ -147,8 +166,8 @@ struct DownloadsView: View {
     var body: some View {
         List {
             if library.downloads.isEmpty {
-                ContentUnavailableView("还没有下载", systemImage: "arrow.down.circle",
-                                       description: Text("播放页点「下载」，或列表长按 → 下载"))
+                EmptyHint(title: "还没有下载", symbol: "arrow.down.circle",
+                          note: "播放页点「下载」，或列表长按 → 下载")
             }
             ForEach(library.downloads) { d in
                 Button {
@@ -244,22 +263,13 @@ struct HeatmapView: View {
 
 // MARK: - 音源体检
 struct HealthView: View {
-    @State private var rows: [String: Sources.Probe] = [:]
+    @State private var rows: [Source: Sources.Probe] = [:]
 
     var body: some View {
         List {
             Section("免登录实测") {
                 ForEach(Source.allCases, id: \.self) { s in
-                    HStack {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(s.name).font(SST.font(15, .semibold)).foregroundStyle(SST.ink)
-                            Text(detail(s)).font(SST.mini).foregroundStyle(SST.sub)
-                        }
-                        Spacer()
-                        Text(rows[s]?.verdict ?? "排队中")
-                            .font(SST.font(12, .semibold))
-                            .foregroundStyle((rows[s]?.verdict ?? "").contains("整首") ? Color.green : SST.sub)
-                    }
+                    probeRow(s)
                 }
             }
             Section("判定口径") {
@@ -276,6 +286,22 @@ struct HealthView: View {
                 let probe = await Sources.probe(demo)
                 rows[s] = probe
             }
+        }
+    }
+
+    private func probeRow(_ s: Source) -> some View {
+        let probe = rows[s]
+        let verdict = probe?.verdict ?? "排队中"
+        let isGood = verdict.contains("整首")
+        return HStack {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(s.name).font(SST.font(15, .semibold)).foregroundStyle(SST.ink)
+                Text(detail(s)).font(SST.mini).foregroundStyle(SST.sub)
+            }
+            Spacer()
+            Text(verdict)
+                .font(SST.font(12, .semibold))
+                .foregroundStyle(isGood ? Color.green : SST.sub)
         }
     }
 
