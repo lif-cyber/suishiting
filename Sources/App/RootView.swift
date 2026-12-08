@@ -23,6 +23,7 @@ enum AppTab: String, CaseIterable, Identifiable {
 
 struct RootView: View {
     @State private var tab: AppTab = .home
+    @State private var showPlayer = false
 
     var body: some View {
         ZStack {
@@ -31,10 +32,13 @@ struct RootView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
-                MiniBar()
+                MiniBar { showPlayer = true }
                 TabBar(selection: $tab)
             }
             .background(.bar, ignoresSafeAreaEdges: .bottom)
+        }
+        .fullScreenCover(isPresented: $showPlayer) {
+            PlayerView()
         }
     }
 

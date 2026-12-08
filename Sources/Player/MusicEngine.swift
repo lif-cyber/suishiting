@@ -1,0 +1,553 @@
+import Foundation
+import AVFoundation
+import MediaPlayer
+import UIKit
+import Combine
+
+/// 播放内核：AVPlayer + 后台音频 + 锁屏/控制中心 + 队列
+/// 设计原则：
+/// 1. 所有状态变更都在主线程，UI 直接观察
+/// 2. 音频会话只在真正要出声时激活，避免抢占其他 App 的音频
+/// 3. 队列/模式/音量/倍速落盘，冷启动可恢复上次进度（但不自动播放）
+@MainActor
+final class MusicEngine: NSObject, ObservableObject {
+
+    static let shared = MusicEngine()
+
+    // MARK: - 对外状态
+
+    @Published private(set) var queue: [Song] = []
+    @Published private(set) var index: Int = -1
+    @Published private(set) var isPlaying = false
+    @Published private(set) var isLoading = false
+    @Published private(set) var time: Double = 0
+    @Published private(set) var duration: Double = 0
+    @Published private(set) var errorText: String?
+    @Published private(set) var artwork: UIImage?
+
+    @Published var mode: PlayMode = .sequential {
+        didSet { persist(); notifyNowPlaying() }
+    }
+
+    @Published var rate: Double = 1.0 {
+        didSet {
+            persist()
+            if isPlaying { player.rate = Float(rate) }
+        }
+    }
+
+    @Published var volume: Double = 1.0 {
+        didSet {
+            player.volume = Float(volume)
+            persist()
+        }
+    }
+
+    var current: Song? {
+        guard queue.indices.contains(index) else { return nil }
+        return queue[index]
+    }
+
+    /// 0…1，未知时长时返回 0
+    var progress: Double {
+        guard duration > 0 else { return 0 }
+        return min(max(time / duration, 0), 1)
+    }
+
+    // MARK: - 内部
+
+    private let player = AVPlayer()
+    private var timeObserver: Any?
+
+    /// 主动暂停时置 false，用于打断结束后判断是否该恢复
+    private var wasPlayingBeforeInterruption = false
+    /// 用户在加载失败后连续跳过的次数，防止整队列死循环
+    private var consecutiveFailures = 0
+
+    private let queueFile = "queue.json"
+    private let stateFile = "player-state.json"
+
+    private struct Snapshot: Codable {
+        var queue: [Song]
+        var index: Int
+        var time: Double
+        var mode: PlayMode
+        var rate: Double
+        var volume: Double
+    }
+
+    // MARK: - 生命周期
+
+    override init() {
+        super.init()
+        player.actionAtItemEnd = .pause
+        player.volume = Float(volume)
+        configureSession()
+        installObservers()
+        installRemoteCommands()
+        restore()
+        installTimeObserver()
+    }
+
+    private func installTimeObserver() {
+        // 0.25s 足够驱动歌词滚动，又不至于让主线程被刷屏
+        let interval = CMTime(seconds: 0.25, preferredTimescale: 600)
+        timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] t in
+            Task { @MainActor in
+                guard let self else { return }
+                self.time = t.seconds.isFinite ? t.seconds : 0
+                if let d = self.player.currentItem?.duration.seconds, d.isFinite, d > 0 {
+                    self.duration = d
+                }
+            }
+        }
+    }
+
+    private func configureSession() {
+        let s = AVAudioSession.sharedInstance()
+        do {
+            try s.setCategory(.playback, mode: .default, options: [])
+            try s.setActive(true)
+        } catch {
+            errorText = "音频会话初始化失败：\(error.localizedDescription)"
+        }
+    }
+
+    private func installObservers() {
+        let nc = NotificationCenter.default
+
+        nc.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime,
+            object: nil, queue: .main
+        ) { [weak self] note in
+            guard let item = note.object as? AVPlayerItem else { return }
+            Task { @MainActor in
+                guard let self else { return }
+                guard item === self.player.currentItem else { return }
+                self.handleTrackEnd()
+            }
+        }
+
+        nc.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: nil, queue: .main
+        ) { [weak self] note in
+            Task { @MainActor in
+                self?.handleInterruption(note)
+            }
+        }
+
+        nc.addObserver(
+            forName: AVAudioSession.routeChangeNotification,
+            object: nil, queue: .main
+        ) { [weak self] note in
+            let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+            Task { @MainActor in
+                guard let self else { return }
+                guard let raw,
+                      let reason = AVAudioSession.RouteChangeReason(rawValue: raw) else { return }
+                // 拔出耳机时立刻暂停，和系统音乐一致
+                if reason == .oldDeviceUnavailable {
+                    self.pause()
+                }
+            }
+        }
+    }
+
+    // MARK: - 控制中心 / 锁屏
+
+    private func installRemoteCommands() {
+        let c = MPRemoteCommandCenter.shared()
+
+        c.playCommand.addTarget { _ in
+            Task { @MainActor in MusicEngine.shared.resume() }
+            return .success
+        }
+        c.pauseCommand.addTarget { _ in
+            Task { @MainActor in MusicEngine.shared.pause() }
+            return .success
+        }
+        c.togglePlayPauseCommand.addTarget { _ in
+            Task { @MainActor in MusicEngine.shared.toggle() }
+            return .success
+        }
+        c.nextTrackCommand.addTarget { _ in
+            Task { @MainActor in MusicEngine.shared.next(userInitiated: true) }
+            return .success
+        }
+        c.previousTrackCommand.addTarget { _ in
+            Task { @MainActor in MusicEngine.shared.previous() }
+            return .success
+        }
+        c.changePlaybackPositionCommand.addTarget { event in
+            guard let e = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
+            Task { @MainActor in MusicEngine.shared.seek(to: e.positionTime) }
+            return .success
+        }
+    }
+
+    private func notifyNowPlaying() {
+        guard let song = current else {
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+            return
+        }
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: song.name,
+            MPMediaItemPropertyArtist: song.artist,
+            MPMediaItemPropertyAlbumTitle: song.album,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: time,
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? rate : 0,
+            MPMediaItemPropertyPlaybackDuration: duration > 0 ? duration : song.duration
+        ]
+        if let art = artwork {
+            info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: art.size) { _ in art }
+        }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    }
+
+    private func loadArtwork(_ song: Song) {
+        artwork = nil
+        guard let url = URL(string: song.cover), !song.cover.isEmpty else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            let image = await Self.fetchImage(url)
+            guard let image else { return }
+            guard self.current?.id == song.id else { return }   // 切歌后丢弃旧封面
+            self.artwork = image
+            self.notifyNowPlaying()
+        }
+    }
+
+    private static func fetchImage(_ url: URL) async -> UIImage? {
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 12
+        req.setValue("https://music.163.com/", forHTTPHeaderField: "Referer")
+        guard let (data, _) = try? await URLSession.shared.data(for: req) else { return nil }
+        return UIImage(data: data)
+    }
+
+    // MARK: - 播放入口
+
+    /// 载入整队列并从 start 开始播放
+    func play(_ songs: [Song], startAt start: Int = 0) {
+        guard !songs.isEmpty else { return }
+        queue = songs
+        index = min(max(start, 0), songs.count - 1)
+        consecutiveFailures = 0
+        loadCurrent(autoPlay: true)
+    }
+
+    /// 单曲播放（清空队列）
+    func play(_ song: Song) {
+        play([song], startAt: 0)
+    }
+
+    /// 把一首歌插到当前歌之后
+    func playNext(_ song: Song) {
+        guard !queue.isEmpty else { return play(song) }
+        queue.insert(song, at: min(index + 1, queue.count))
+        persist()
+    }
+
+    func append(_ songs: [Song]) {
+        let known = Set(queue.map { $0.dedupeKey })
+        let fresh = songs.filter { !known.contains($0.dedupeKey) }
+        guard !fresh.isEmpty else { return }
+        queue.append(contentsOf: fresh)
+        persist()
+    }
+
+    private func loadCurrent(autoPlay: Bool) {
+        guard let song = current else { return }
+
+        // 队列里的歌只有源内 id，直链要在播放前现取。
+        // 这样搜索可以极快出列表，取址失败也只影响这一首。
+        if song.url.isEmpty {
+            isLoading = true
+            errorText = nil
+            Task { [weak self] in
+                guard let self else { return }
+                do {
+                    let raw = try await SourceRegistry.resolve(song)
+                    guard self.current?.id == song.id else { return }   // 解析期间用户已切歌
+                    self.updateURL(raw, for: song)
+                    guard let url = URL(string: raw) else { throw HTTPError.badURL }
+                    self.startPlayback(url: url, autoPlay: autoPlay)
+                } catch {
+                    guard self.current?.id == song.id else { return }
+                    self.isLoading = false
+                    self.errorText = "《\(song.name)》取址失败，已跳过"
+                    self.advanceAfterFailure()
+                }
+            }
+            return
+        }
+
+        guard let url = URL(string: song.url) else {
+            errorText = "《\(song.name)》播放地址不合法"
+            advanceAfterFailure()
+            return
+        }
+        startPlayback(url: url, autoPlay: autoPlay)
+    }
+
+    /// 解析出的直链写回队列，避免同一首歌反复取址
+    private func updateURL(_ url: String, for song: Song) {
+        guard let i = queue.firstIndex(where: { $0.id == song.id && $0.source == song.source }) else { return }
+        queue[i].url = url
+        persist()
+    }
+
+    private func startPlayback(url: URL, autoPlay: Bool) {
+        guard let song = current else { return }
+
+        isLoading = true
+        errorText = nil
+        duration = song.duration
+        time = 0
+
+        let asset = AVURLAsset(url: url, options: [AVURLAssetHTTPHeaderFieldsKey: Self.playHeaders(for: song)])
+        let item = AVPlayerItem(asset: asset)
+        item.preferredForwardBufferDuration = 4
+
+        // 监听就绪/失败，只处理当前 item
+        item.publisher(for: \.status)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self, weak item] status in
+                let d = item?.duration.seconds
+                Task { @MainActor in
+                    guard let self, let item, item === self.player.currentItem else { return }
+                    switch status {
+                    case .readyToPlay:
+                        self.isLoading = false
+                        self.consecutiveFailures = 0
+                        if let d, d.isFinite, d > 0 { self.duration = d }
+                        if autoPlay { self.resume() } else { self.notifyNowPlaying() }
+                    case .failed:
+                        self.isLoading = false
+                        self.errorText = "《\(self.current?.name ?? "")》加载失败，正在换源"
+                        self.advanceAfterFailure()
+                    default:
+                        break
+                    }
+                }
+            }
+            .store(in: &cancellables)
+
+        player.replaceCurrentItem(with: item)
+
+        loadArtwork(song)
+        Library.shared.pushRecent(song)
+        persist()
+        notifyNowPlaying()
+    }
+
+    private var cancellables = Set<AnyCancellable>()
+
+    /// 各音源防盗链要求不同的 Referer，这里按源统一补齐
+    private static func playHeaders(for song: Song) -> [String: String] {
+        var h: [String: String] = [
+            "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
+        ]
+        switch song.source {
+        case SourceID.netease: h["Referer"] = "https://music.163.com/"
+        case SourceID.qq: h["Referer"] = "https://y.qq.com/"
+        case SourceID.kugou: h["Referer"] = "https://www.kugou.com/"
+        case SourceID.kuwo: h["Referer"] = "https://www.kuwo.cn/"
+        default: break
+        }
+        return h
+    }
+
+    // MARK: - 传输控制
+
+    func resume() {
+        guard current != nil else { return }
+        try? AVAudioSession.sharedInstance().setActive(true)
+        player.play()
+        player.rate = Float(rate)
+        isPlaying = true
+        notifyNowPlaying()
+    }
+
+    func pause() {
+        player.pause()
+        isPlaying = false
+        notifyNowPlaying()
+        persist()
+    }
+
+    func toggle() {
+        isPlaying ? pause() : resume()
+    }
+
+    func seek(to seconds: Double) {
+        guard seconds.isFinite else { return }
+        let clamped = max(0, min(seconds, duration > 0 ? duration : seconds))
+        player.seek(
+            to: CMTime(seconds: clamped, preferredTimescale: 600),
+            toleranceBefore: .zero, toleranceAfter: .zero
+        )
+        time = clamped
+        notifyNowPlaying()
+    }
+
+    func next(userInitiated: Bool = true) {
+        guard !queue.isEmpty else { return }
+        if userInitiated { consecutiveFailures = 0 }
+
+        switch mode {
+        case .single:
+            // 手动切歌时单曲循环不该原地重放，按列表顺序走
+            index = min(index + 1, queue.count - 1)
+        case .shuffle:
+            index = Self.randomIndex(count: queue.count, avoiding: index)
+        case .sequential, .loop:
+            if index + 1 < queue.count {
+                index += 1
+            } else if mode == .loop {
+                index = 0
+            } else {
+                pause()
+                seek(to: 0)
+                return
+            }
+        }
+        loadCurrent(autoPlay: isPlaying || userInitiated)
+    }
+
+    func previous() {
+        guard !queue.isEmpty else { return }
+        // 超过 3 秒先回到本曲开头，符合主流播放器习惯
+        if time > 3 {
+            seek(to: 0)
+            return
+        }
+        if index > 0 {
+            index -= 1
+        } else if mode == .loop {
+            index = queue.count - 1
+        } else {
+            seek(to: 0)
+            return
+        }
+        loadCurrent(autoPlay: true)
+    }
+
+    func jump(to i: Int) {
+        guard queue.indices.contains(i) else { return }
+        index = i
+        loadCurrent(autoPlay: true)
+    }
+
+    func remove(at offsets: IndexSet) {
+        let playingKey = current?.dedupeKey
+        for i in offsets.sorted(by: >) where queue.indices.contains(i) {
+            queue.remove(at: i)
+        }
+        if queue.isEmpty {
+            player.replaceCurrentItem(with: nil)
+            index = -1
+            isPlaying = false
+            time = 0
+            duration = 0
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        } else if let key = playingKey, let ni = queue.firstIndex(where: { $0.dedupeKey == key }) {
+            index = ni
+        } else {
+            index = min(index, queue.count - 1)
+        }
+        persist()
+    }
+
+    func clearQueue() {
+        player.pause()
+        player.replaceCurrentItem(with: nil)
+        queue = []
+        index = -1
+        isPlaying = false
+        time = 0
+        duration = 0
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        persist()
+    }
+
+    private func handleTrackEnd() {
+        switch mode {
+        case .single:
+            seek(to: 0)
+            resume()
+        default:
+            // 播完自动续播，不需要用户手势
+            next(userInitiated: false)
+        }
+    }
+
+    /// 加载失败自动跳过，最多连续跳 5 首，避免坏队列无限打转
+    private func advanceAfterFailure() {
+        consecutiveFailures += 1
+        guard consecutiveFailures <= 5, queue.count > 1 else {
+            consecutiveFailures = 0
+            pause()
+            return
+        }
+        next(userInitiated: false)
+    }
+
+    private func handleInterruption(_ note: Notification) {
+        guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+              let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+
+        switch type {
+        case .began:
+            wasPlayingBeforeInterruption = isPlaying
+            pause()
+        case .ended:
+            let optRaw = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+            let options = AVAudioSession.InterruptionOptions(rawValue: optRaw)
+            if wasPlayingBeforeInterruption, options.contains(.shouldResume) {
+                resume()
+            }
+            wasPlayingBeforeInterruption = false
+        @unknown default:
+            break
+        }
+    }
+
+    private static func randomIndex(count: Int, avoiding current: Int) -> Int {
+        guard count > 1 else { return 0 }
+        var i = Int.random(in: 0..<count)
+        if i == current { i = (i + 1) % count }
+        return i
+    }
+
+    // MARK: - 落盘
+
+    private func persist() {
+        let snap = Snapshot(queue: queue, index: index, time: time, mode: mode, rate: rate, volume: volume)
+        Store.save(snap, stateFile)
+    }
+
+    private func restore() {
+        guard let snap = Store.load(Snapshot.self, stateFile) else { return }
+        queue = snap.queue
+        index = snap.index
+        mode = snap.mode
+        rate = snap.rate
+        volume = snap.volume
+        time = snap.time
+        duration = current?.duration ?? 0
+        guard let song = current else { return }
+        loadArtwork(song)
+        notifyNowPlaying()
+    }
+
+    /// 冷启动后点了播放：把恢复的队列从上次位置接上
+    func resumeFromRestore() {
+        guard current != nil, player.currentItem == nil else { return }
+        let t = time
+        loadCurrent(autoPlay: false)
+        if t > 0 { seek(to: t) }
+        resume()
+    }
+}
