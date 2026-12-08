@@ -7,6 +7,7 @@ struct CoverView: View {
     var radius: CGFloat = SST.coverR
     var letter: String = ""
     @State private var image: UIImage?
+    @State private var ready = false
 
     var body: some View {
         ZStack {
@@ -15,6 +16,7 @@ struct CoverView: View {
                                      startPoint: .topLeading, endPoint: .bottomTrailing))
             if let image {
                 Image(uiImage: image).resizable().scaledToFill()
+                    .opacity(ready ? 1 : 0)
             } else if letter.isEmpty {
                 Image(systemName: "music.note")
                     .font(.system(size: size * 0.28, weight: .semibold))
@@ -28,8 +30,12 @@ struct CoverView: View {
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
         .task(id: url) {
+            ready = false
             guard !url.isEmpty else { return }
-            image = await Sources.image(url)
+            let img = await Sources.image(url)
+            guard !Task.isCancelled else { return }
+            image = img
+            withAnimation(.easeOut(duration: 0.32)) { ready = img != nil }
         }
     }
 }
@@ -257,6 +263,10 @@ struct HomeView: View {
         .toolbar(.hidden, for: .navigationBar)
         .ignoresSafeArea(edges: .top)
         .compactOnScroll()
+        .refreshable {
+            reloadToken += 1
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+        }
         .sheet(isPresented: $showSearch) { SearchView() }
         .sheet(isPresented: $showDiscoverAll) {
             NavigationStack {
@@ -606,6 +616,7 @@ struct SearchView: View {
     @State private var results: [Song] = []
     @State private var loading = false
     @State private var filter: Source? = nil
+    @State private var pending: Task<Void, Never>? = nil
     private let hots = ["周杰伦", "林俊杰", "邓紫棋", "陈奕迅", "薛之谦"]
     @ObservedObject private var library = Library.shared
 
@@ -618,7 +629,7 @@ struct SearchView: View {
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 8) {
                                     ForEach(library.recentSearch, id: \.self) { h in
-                                        Chip(title: h, isOn: false) { keyword = h; run() }
+                                        Chip(title: h, isOn: false) { keyword = h; runNow() }
                                     }
                                 }
                             }
@@ -637,7 +648,7 @@ struct SearchView: View {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
                                 ForEach(hots, id: \.self) { h in
-                                    Chip(title: h, isOn: false) { keyword = h; run() }
+                                    Chip(title: h, isOn: false) { keyword = h; runNow() }
                                 }
                             }
                         }
@@ -647,9 +658,9 @@ struct SearchView: View {
                 } else {
                     Section {
                         HStack(spacing: 8) {
-                            Chip(title: "全部", isOn: filter == nil) { filter = nil; run() }
+                            Chip(title: "全部", isOn: filter == nil) { filter = nil; runNow() }
                             ForEach(Source.allCases, id: \.self) { s in
-                                Chip(title: s.name, isOn: filter == s) { filter = s; run() }
+                                Chip(title: s.name, isOn: filter == s) { filter = s; runNow() }
                             }
                         }
                         .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
@@ -677,8 +688,10 @@ struct SearchView: View {
             .navigationTitle("搜索")
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $keyword, placement: .navigationBarDrawer(displayMode: .always), prompt: "歌曲 / 歌手 / 专辑")
-            .onSubmit(of: .search) { run() }
-            .onChange(of: keyword) { _ in run() }
+            .onSubmit(of: .search) { runNow(record: true) }
+            .onChange(of: keyword) { _ in
+                schedule()
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
             }
@@ -689,22 +702,38 @@ struct SearchView: View {
         filter == nil ? results : results.filter { $0.src == filter!.rawValue }
     }
 
-    private func run() {
+    /// 敲字后延迟 450ms 再发请求：省接口、防止结果乱序
+    private func schedule() {
+        pending?.cancel()
+        let kw = keyword.trimmingCharacters(in: .whitespaces)
+        guard kw.count >= 1 else { results = []; loading = false; return }
+        pending = Task {
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            if Task.isCancelled { return }
+            await perform(kw)
+        }
+    }
+
+    private func runNow(record: Bool = false) {
+        pending?.cancel()
         let kw = keyword.trimmingCharacters(in: .whitespaces)
         guard kw.count >= 1 else { results = []; return }
+        if record { Library.shared.rememberSearch(kw) }
+        pending = Task { await perform(kw) }
+    }
+
+    private func perform(_ kw: String) async {
         loading = true
-        Task {
-            Library.shared.rememberSearch(kw)
-            var all: [Song] = []
-            for s in Library.shared.orderedSources where s.supportsSearch {
-                all += await s.search(kw)
-            }
-            var uniq: [Song] = []
-            for s in all where !uniq.contains(where: { $0.name == s.name && $0.artist == s.artist }) {
-                uniq.append(s)
-            }
-            results = uniq
-            loading = false
+        var all: [Song] = []
+        for s in Library.shared.orderedSources where s.supportsSearch {
+            if Task.isCancelled { return }
+            all += await s.search(kw)
+        }
+        if Task.isCancelled { return }
+        let seen = all
+        await MainActor.run {
+            self.results = seen
+            self.loading = false
         }
     }
 }

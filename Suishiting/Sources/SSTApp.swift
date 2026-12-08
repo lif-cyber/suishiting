@@ -70,6 +70,7 @@ struct RootView: View {
             NavigationStack { LibraryView() }
                 .toolbar(.hidden, for: .tabBar).tag(2)
         }
+        .tabViewStyle(.page(indexDisplayMode: .never))
         .scaleEffect(showPlayer ? 0.94 : 1, anchor: .center)
         .clipShape(RoundedRectangle(cornerRadius: showPlayer ? 24 : 0, style: .continuous))
         .brightness(showPlayer ? -0.05 : 0)
@@ -89,7 +90,7 @@ struct RootView: View {
                         CircleTab(symbol: "house.fill", on: tab == 0) { tab = 0 }
                         Spacer(minLength: 8)
                         if player.current != nil {
-                            CompactMiniBar { showPlayer = true }
+                            CompactMiniBar(ns: np, expanded: showPlayer) { showPlayer = true }
                                 .frame(maxWidth: .infinity)
                         }
                         Spacer(minLength: 8)
@@ -122,7 +123,7 @@ struct RootView: View {
         .overlay {
             if showPlayer {
                 PlayerView(ns: np, onClose: { showPlayer = false })
-                    .transition(.move(edge: .bottom))
+                    .transition(.opacity)
                     .zIndex(3)
             }
         }
@@ -255,12 +256,15 @@ struct CircleTab: View {
 /// 收起态：中间一条很窄的播放胶囊
 struct CompactMiniBar: View {
     @ObservedObject private var player = Player.shared
+    var ns: Namespace.ID? = nil
+    var expanded: Bool = false
     var open: () -> Void
 
     var body: some View {
         HStack(spacing: 8) {
             CoverView(url: player.current?.cover ?? "", size: 34, radius: 8,
                       letter: String((player.current?.name ?? "").prefix(1)))
+                .npMatch("npcover", ns, isSource: !expanded)
             Button { player.toggle() } label: {
                 Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
                     .font(.system(size: 13, weight: .bold))

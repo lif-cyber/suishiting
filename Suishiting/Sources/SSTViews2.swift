@@ -1,5 +1,6 @@
 import SwiftUI
 import AVFoundation
+import MediaPlayer
 import UniformTypeIdentifiers
 
 // MARK: - 列表页（含批量选择与长按菜单）
@@ -289,6 +290,7 @@ struct PlayerView: View {
                 metaBlock
                 progressBlock
                 controls
+                volumeRow
                 auxRow
             }
             .padding(.bottom, 8)
@@ -410,8 +412,15 @@ struct PlayerView: View {
 
     private var coverView: some View {
         CoverView(url: song?.cover ?? "", size: min(UIScreen.main.bounds.width - 76, 330), radius: 22, letter: String((song?.name ?? "").prefix(1)))
-            .npMatch("npcover", ns, isSource: true)
+            .npMatch("npcover", ns, isSource: false)
             .shadow(color: .black.opacity(0.55), radius: 26, y: 14)
+            .gesture(
+                SpatialTapGesture(count: 2).onEnded { v in
+                    let w = UIScreen.main.bounds.width
+                    let delta: Double = v.location.x < w / 2 ? -15 : 15
+                    player.seek(max(0, min(max(0, player.duration - 1), player.currentTime + delta)))
+                }
+            )
             .onTapGesture { withAnimation(.easeInOut(duration: 0.25)) { showLyrics.toggle() } }
     }
 
@@ -609,6 +618,21 @@ struct PlayerView: View {
         .padding(.top, 14)
     }
 
+    /// 系统音量条 + AirPlay 输出按钮（用系统 MPVolumeView，直接调用硬件音量）
+    private var volumeRow: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "speaker.fill")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.white.opacity(0.45))
+            SystemVolumeView()
+                .frame(height: 22)
+            SystemVolumeView(onlyRoute: true)
+                .frame(width: 28, height: 24)
+        }
+        .padding(.horizontal, 28)
+        .padding(.top, 4)
+    }
+
     private var auxRow: some View {
         HStack(spacing: 0) {
             Button {
@@ -693,4 +717,26 @@ struct QueueView: View {
             }
         }
     }
+}
+
+/// MPVolumeView：音量滑块 + 路由按钮
+struct SystemVolumeView: UIViewRepresentable {
+    var onlyRoute: Bool = false
+
+    func makeUIView(context: Context) -> MPVolumeView {
+        let v = MPVolumeView(frame: CGRect(x: 0, y: 0, width: 120, height: 22))
+        v.showsVolumeSlider = !onlyRoute
+        v.showsRouteButton = onlyRoute
+        v.tintColor = UIColor.white.withAlphaComponent(0.75)
+        for sub in v.subviews {
+            if let sl = sub as? UISlider {
+                sl.minimumTrackTintColor = UIColor.white.withAlphaComponent(0.92)
+                sl.maximumTrackTintColor = UIColor.white.withAlphaComponent(0.22)
+                sl.thumbTintColor = UIColor.white
+            }
+        }
+        return v
+    }
+
+    func updateUIView(_ uiView: MPVolumeView, context: Context) {}
 }

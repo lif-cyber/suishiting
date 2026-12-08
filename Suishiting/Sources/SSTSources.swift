@@ -541,24 +541,37 @@ enum Sources {
 
     static func lyric(_ song: Song) async -> String {
         if song.lyric.count > 10 { return song.lyric }
-        if song.src == "qq", let j = await Net.object("https://api.xunhuisi.store/API/QQMusic/Song.php?mid=\(song.sid)&type=json", timeout: 20),
-           let l = j["lyric"] as? String, l.count > 10 { return l }
         if song.src == "ne",
            let t = await Net.text("https://music.163.com/api/song/lyric?id=\(song.sid)&lv=1&kv=1&tv=-1", referer: "https://music.163.com/", timeout: 15).data(using: .utf8),
            let j = try? JSONSerialization.jsonObject(with: t) as? [String: Any],
-           let lrc = j["lrc"] as? [String: Any], let l = lrc["lyric"] as? String { return l }
-        // 兜底
+           let lrc = j["lrc"] as? [String: Any], let l = lrc["lyric"] as? String, l.count > 10 { return l }
+        // QQ 兜底：先按歌名+歌手找候选，只接受名字对得上的，避免张冠李戴
         guard !song.name.isEmpty,
               let e = "\(song.name) \(song.artist)".addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
-              let j = await Net.object("https://api.vkeys.cn/v2/music/tencent?word=\(e)&num=3"),
+              let j = await Net.object("https://api.vkeys.cn/v2/music/tencent?word=\(e)&num=5"),
               let arr = j["data"] as? [[String: Any]] else { return "" }
+        let target = norm(song.name)
         for it in arr {
+            let nm = norm(String(describing: it["song"] ?? it["name"] ?? ""))
+            guard !target.isEmpty, nm.contains(target) || target.contains(nm), !nm.isEmpty else { continue }
+            let artist = norm(String(describing: it["singer"] ?? it["artist"] ?? ""))
+            if !song.artist.isEmpty, !artist.isEmpty, !artist.contains(norm(song.artist)) { continue }
             guard let mid = String(describing: it["mid"] ?? "").nilIfEmpty,
                   let j2 = await Net.object("https://api.xunhuisi.store/API/QQMusic/Song.php?mid=\(mid)&type=json", timeout: 15),
                   let l = j2["lyric"] as? String, l.count > 10 else { continue }
             return l
         }
         return ""
+    }
+
+    /// 归一化：去标点、空格、大小写、常见装饰
+    static func norm(_ s: String) -> String {
+        let drop = CharacterSet.punctuationCharacters.union(.whitespacesAndNewlines).union(.symbols)
+        var t = s.lowercased().unicodeScalars.filter { !drop.contains($0) }.map(String.init).joined()
+        for w in ["official", "版", "live", "伴奏", "cover", "remix", "现场"] {
+            t = t.replacingOccurrences(of: w, with: "")
+        }
+        return t
     }
 
     // MARK: 封面（NSCache，解决列表滚动重复拉图）
