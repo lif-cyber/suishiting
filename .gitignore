@@ -5,3 +5,4 @@ xcuserdata/
 .DS_Store
 *.xcarchive
 *.ipa
+Resources/Info.plist

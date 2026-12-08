@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// 底部迷你播放条（M1 接入播放引擎，当前为静态占位）
 struct MiniBar: View {
