@@ -1,0 +1,166 @@
+import Foundation
+import CoreFoundation
+
+// MARK: - 错误
+enum HTTPError: LocalizedError {
+    case badURL
+    case status(Int)
+    case empty
+    case decode(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .badURL: return "地址不合法"
+        case .status(let code): return "HTTP \(code)"
+        case .empty: return "空响应"
+        case .decode(let head): return "解析失败：\(head)"
+        }
+    }
+}
+
+// MARK: - 网络客户端
+// 网页版靠 JSONP 绕跨域；原生没这个限制，但接口仍会吐 callback(...) 外壳，所以照样要剥壳
+enum HTTP {
+    static let ua = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
+
+    private static let session: URLSession = {
+        let c = URLSessionConfiguration.default
+        c.timeoutIntervalForRequest = 15
+        c.timeoutIntervalForResource = 30
+        c.requestCachePolicy = .reloadIgnoringLocalCacheData
+        c.httpShouldSetCookies = false
+        return URLSession(configuration: c)
+    }()
+
+    static func data(_ url: String, headers: [String: String] = [:], referer: String? = nil) async throws -> Data {
+        guard let u = URL(string: url) else { throw HTTPError.badURL }
+        var req = URLRequest(url: u)
+        req.timeoutInterval = 15
+        var h: [String: String] = [
+            "User-Agent": ua,
+            "Accept": "*/*",
+            "Accept-Language": "zh-CN,zh;q=0.9"
+        ]
+        for (k, v) in headers { h[k] = v }
+        if let referer { h["Referer"] = referer }
+        req.allHTTPHeaderFields = h
+
+        let (d, resp) = try await session.data(for: req)
+        if let r = resp as? HTTPURLResponse, !(200...299).contains(r.statusCode) {
+            throw HTTPError.status(r.statusCode)
+        }
+        if d.isEmpty { throw HTTPError.empty }
+        return d
+    }
+
+    static func text(_ url: String, headers: [String: String] = [:], referer: String? = nil) async throws -> String {
+        decode(try await data(url, headers: headers, referer: referer))
+    }
+
+    static func json(_ url: String, headers: [String: String] = [:], referer: String? = nil) async throws -> Any {
+        let raw = try await text(url, headers: headers, referer: referer)
+        let stripped = JSONP.strip(raw)
+        guard let d = stripped.data(using: .utf8) else { throw HTTPError.empty }
+        do {
+            return try JSONSerialization.jsonObject(with: d)
+        } catch {
+            throw HTTPError.decode(String(stripped.prefix(120)))
+        }
+    }
+
+    /// 一串镜像地址按序试，全挂才抛最后一个错误
+    @discardableResult
+    static func firstJSON(
+        _ urls: [String],
+        headers: [String: String] = [:],
+        referer: String? = nil
+    ) async throws -> Any {
+        var lastError: Error = HTTPError.empty
+        for u in urls {
+            do {
+                return try await json(u, headers: headers, referer: referer)
+            } catch {
+                lastError = error
+            }
+        }
+        throw lastError
+    }
+
+    /// 国内接口不少是 GB18030，UTF-8 解不开再退 GB
+    static func decode(_ data: Data) -> String {
+        if let s = String(data: data, encoding: .utf8), !s.contains("\u{FFFD}") { return s }
+        let gbRaw = UInt32(CFStringEncodings.GB_18030_2000.rawValue)
+        let cfEnc = CFStringEncoding(gbRaw)
+        let nsEnc = CFStringConvertEncodingToNSStringEncoding(cfEnc)
+        if let s = String(data: data, encoding: String.Encoding(rawValue: nsEnc)) { return s }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    /// 严格转义，避免 & + = ? # 把 query 拆坏
+    static func escape(_ value: String) -> String {
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.remove(charactersIn: "&+=?#%")
+        return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value
+    }
+}
+
+// MARK: - JSONP 剥壳
+enum JSONP {
+    static func strip(_ text: String) -> String {
+        var t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.hasPrefix("\u{FEFF}") { t.removeFirst() }
+        if t.hasPrefix("{") || t.hasPrefix("[") { return t }
+        guard let start = t.firstIndex(where: { $0 == "{" || $0 == "[" }),
+              let end = t.lastIndex(where: { $0 == "}" || $0 == "]" }),
+              start <= end else {
+            return t
+        }
+        return String(t[start...end])
+    }
+}
+
+// MARK: - 取值工具
+// 各音源返回结构千奇百怪，用这几个 helper 统一兜底，避免到处 as? 嵌套
+enum J {
+    static func dict(_ any: Any?) -> [String: Any]? {
+        any as? [String: Any]
+    }
+
+    static func arr(_ any: Any?) -> [Any]? {
+        any as? [Any]
+    }
+
+    static func string(_ any: Any?) -> String {
+        if let s = any as? String { return s }
+        if let n = any as? NSNumber { return n.stringValue }
+        return ""
+    }
+
+    static func double(_ any: Any?) -> Double {
+        if let n = any as? NSNumber { return n.doubleValue }
+        if let s = any as? String { return Double(s) ?? 0 }
+        return 0
+    }
+
+    static func int(_ any: Any?) -> Int {
+        if let n = any as? NSNumber { return n.intValue }
+        if let s = any as? String { return Int(s) ?? 0 }
+        return 0
+    }
+
+    /// 按路径取，支持 a.b.0.c 这种
+    static func value(_ root: Any?, _ path: String) -> Any? {
+        var cur: Any? = root
+        for seg in path.split(separator: ".") {
+            let key = String(seg)
+            if let dict = cur as? [String: Any] {
+                cur = dict[key]
+            } else if let arr = cur as? [Any], let i = Int(key), i >= 0, i < arr.count {
+                cur = arr[i]
+            } else {
+                return nil
+            }
+        }
+        return cur
+    }
+}

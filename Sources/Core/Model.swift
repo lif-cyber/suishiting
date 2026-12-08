@@ -1,0 +1,230 @@
+import Foundation
+import Combine
+
+// MARK: - 音源标识
+// 用 String 而不是 enum：网页版有 20+ 源，后续还要能动态增加脚本源，枚举会锁死扩展
+enum SourceID {
+    static let kuwo = "kuwo"
+    static let netease = "netease"
+    static let qq = "qq"
+    static let kugou = "kugou"
+    static let apple = "apple"
+    static let script = "script"
+}
+
+// MARK: - 歌曲
+struct Song: Identifiable, Codable, Hashable {
+    var id: String
+    var name: String
+    var artist: String
+    var album: String
+    var cover: String
+    var duration: TimeInterval
+    var source: String
+    var url: String
+
+    init(
+        id: String = "",
+        name: String,
+        artist: String = "",
+        album: String = "",
+        cover: String = "",
+        duration: TimeInterval = 0,
+        source: String,
+        url: String = ""
+    ) {
+        self.id = id
+        self.name = name
+        self.artist = artist
+        self.album = album
+        self.cover = cover
+        self.duration = duration
+        self.source = source
+        self.url = url
+    }
+
+    /// 跨源去重键：不同平台的 raw id 不可比，只能靠「规范化歌名 + 歌手」
+    var dedupeKey: String {
+        let n = Song.normalize(name)
+        let a = Song.normalize(artist)
+        return a.isEmpty ? n : n + "|" + a
+    }
+
+    /// 去掉括号补充信息、标点、空白，再小写，用于跨源比对
+    static func normalize(_ raw: String) -> String {
+        var t = raw
+        for pair in [("(", ")"), ("（", "）"), ("[", "]"), ("【", "】")] {
+            guard let open = pair.0.first, let close = pair.1.first else { continue }
+            // 反复删，处理嵌套/多个括号段
+            var guardCount = 0
+            while guardCount < 8,
+                  let i = t.firstIndex(of: open),
+                  let j = t[i...].firstIndex(of: close) {
+                t.removeSubrange(i...j)
+                guardCount += 1
+            }
+        }
+        let drop = CharacterSet(charactersIn: " \t\n·—–-_,，.。!！?？'\"“”‘’、/\\")
+        t = t.components(separatedBy: drop).joined()
+        return t.lowercased()
+    }
+}
+
+// MARK: - 歌单
+struct Playlist: Identifiable, Codable, Hashable {
+    var id: String
+    var name: String
+    var songs: [Song]
+    var createdAt: Date
+
+    init(id: String = UUID().uuidString, name: String, songs: [Song] = [], createdAt: Date = Date()) {
+        self.id = id
+        self.name = name
+        self.songs = songs
+        self.createdAt = createdAt
+    }
+}
+
+// MARK: - 偏好
+enum Appearance: String, Codable, CaseIterable {
+    case system, light, dark
+}
+
+enum PlayMode: String, Codable, CaseIterable {
+    case sequential, loop, single, shuffle
+
+    var label: String {
+        switch self {
+        case .sequential: return "顺序"
+        case .loop: return "列表循环"
+        case .single: return "单曲循环"
+        case .shuffle: return "随机"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .sequential: return "arrow.right"
+        case .loop: return "repeat"
+        case .single: return "repeat.1"
+        case .shuffle: return "shuffle"
+        }
+    }
+}
+
+struct Prefs: Codable {
+    var appearance: Appearance = .system
+    var theme: String = "default"
+    var lyricColor: String = ""
+    var glass: Double = 1.0
+    var enabledSources: [String] = [SourceID.kuwo, SourceID.netease, SourceID.qq, SourceID.kugou]
+    var playMode: PlayMode = .sequential
+    var rate: Double = 1.0
+    var volume: Double = 1.0
+}
+
+// MARK: - 落盘
+enum Store {
+    static var dir: URL {
+        let u = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        if !FileManager.default.fileExists(atPath: u.path) {
+            try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
+        }
+        return u
+    }
+
+    static func load<T: Decodable>(_ type: T.Type, _ name: String) -> T? {
+        let url = dir.appendingPathComponent(name)
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(T.self, from: data)
+    }
+
+    @discardableResult
+    static func save<T: Encodable>(_ value: T, _ name: String) -> Bool {
+        let url = dir.appendingPathComponent(name)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.withoutEscapingSlashes]
+        guard let data = try? encoder.encode(value) else { return false }
+        return (try? data.write(to: url, options: .atomic)) != nil
+    }
+}
+
+// MARK: - 曲库（全局单一实例，UI 直接观察）
+final class Library: ObservableObject {
+    static let shared = Library()
+
+    @Published var favorites: [Song] = []
+    @Published var playlists: [Playlist] = []
+    @Published var recent: [Song] = []
+    @Published var prefs: Prefs = Prefs()
+
+    private let favoritesFile = "favorites.json"
+    private let playlistsFile = "playlists.json"
+    private let recentFile = "recent.json"
+    private let prefsFile = "prefs.json"
+
+    private init() {
+        favorites = Store.load([Song].self, favoritesFile) ?? []
+        playlists = Store.load([Playlist].self, playlistsFile) ?? []
+        recent = Store.load([Song].self, recentFile) ?? []
+        prefs = Store.load(Prefs.self, prefsFile) ?? Prefs()
+    }
+
+    func flush() {
+        Store.save(favorites, favoritesFile)
+        Store.save(playlists, playlistsFile)
+        Store.save(recent, recentFile)
+        Store.save(prefs, prefsFile)
+    }
+
+    // MARK: 收藏
+    func isFavorite(_ song: Song) -> Bool {
+        favorites.contains { $0.dedupeKey == song.dedupeKey }
+    }
+
+    @discardableResult
+    func toggleFavorite(_ song: Song) -> Bool {
+        if let i = favorites.firstIndex(where: { $0.dedupeKey == song.dedupeKey }) {
+            favorites.remove(at: i)
+            flush()
+            return false
+        }
+        favorites.insert(song, at: 0)
+        flush()
+        return true
+    }
+
+    // MARK: 最近播放
+    func pushRecent(_ song: Song) {
+        recent.removeAll { $0.dedupeKey == song.dedupeKey }
+        recent.insert(song, at: 0)
+        if recent.count > 200 { recent.removeLast(recent.count - 200) }
+        Store.save(recent, recentFile)
+    }
+
+    // MARK: 歌单
+    func createPlaylist(named name: String) -> Playlist {
+        let p = Playlist(name: name)
+        playlists.insert(p, at: 0)
+        flush()
+        return p
+    }
+
+    func deletePlaylist(_ id: String) {
+        playlists.removeAll { $0.id == id }
+        flush()
+    }
+
+    func add(_ song: Song, toPlaylist id: String) {
+        guard let i = playlists.firstIndex(where: { $0.id == id }) else { return }
+        guard !playlists[i].songs.contains(where: { $0.dedupeKey == song.dedupeKey }) else { return }
+        playlists[i].songs.append(song)
+        flush()
+    }
+
+    func remove(_ song: Song, fromPlaylist id: String) {
+        guard let i = playlists.firstIndex(where: { $0.id == id }) else { return }
+        playlists[i].songs.removeAll { $0.dedupeKey == song.dedupeKey }
+        flush()
+    }
+}
