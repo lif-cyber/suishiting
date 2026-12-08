@@ -87,7 +87,7 @@ struct SettingsView: View {
         }
         .scrollContentBackground(.hidden)
         .background(SST.bg)
-        .navigationTitle("设置")
+        .navigationTitle("设置").hidesBottomBars()
         .sheet(isPresented: $showHealth) {
             NavigationStack { HealthView() }
         }
@@ -148,7 +148,7 @@ struct LocalView: View {
         }
         .scrollContentBackground(.hidden)
         .background(SST.bg)
-        .navigationTitle("本地音乐")
+        .navigationTitle("本地音乐").hidesBottomBars()
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { Button("导入") { importing = true } }
         }
@@ -199,7 +199,7 @@ struct DownloadsView: View {
         }
         .scrollContentBackground(.hidden)
         .background(SST.bg)
-        .navigationTitle("已下载")
+        .navigationTitle("已下载").hidesBottomBars()
     }
 
     private func fileSize(_ path: String) -> String {
@@ -244,7 +244,7 @@ struct HeatmapView: View {
             .padding(SST.page)
         }
         .background(SST.bg)
-        .navigationTitle("听歌足迹")
+        .navigationTitle("听歌足迹").hidesBottomBars()
     }
 
     private func statCard(_ value: String, _ label: String) -> some View {
@@ -286,7 +286,7 @@ struct HealthView: View {
         }
         .scrollContentBackground(.hidden)
         .background(SST.bg)
-        .navigationTitle("音源体检")
+        .navigationTitle("音源体检").hidesBottomBars()
         .task {
             for s in Source.allCases {
                 let demo = demo(s)
@@ -343,7 +343,9 @@ struct ScriptsView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("已装 \(alive) / \(engine.statuses.count) 个音源包")
                             .font(SST.font(15, .semibold))
-                        Text(engine.message.isEmpty ? "脚本只负责取链，搜索与榜单仍走原生" : engine.message)
+                        Text(engine.message.isEmpty
+                             ? (engine.manifestHost.isEmpty ? "脚本只负责取链，搜索与榜单仍走原生" : "清单来源：\(engine.manifestHost)")
+                             : engine.message)
                             .font(SST.mini).foregroundStyle(SST.sub)
                     }
                     Spacer()
@@ -368,7 +370,7 @@ struct ScriptsView: View {
                     .font(SST.mini).foregroundStyle(SST.sub)
             }
         }
-        .navigationTitle("音源引擎")
+        .navigationTitle("音源引擎").hidesBottomBars()
         .alert("添加脚本地址", isPresented: $showAdd) {
             TextField("https://...js", text: $manual)
             Button("取消", role: .cancel) { manual = "" }

@@ -24,12 +24,39 @@ struct SuishitingApp: App {
     }
 }
 
+final class NavDepth: ObservableObject {
+    @Published var depth: Int = 0
+    func push() { depth += 1 }
+    func pop() { depth = max(0, depth - 1) }
+    func reset() { depth = 0 }
+}
+
+struct HideBottomBars: ViewModifier {
+    @EnvironmentObject private var nav: NavDepth
+    func body(content: Content) -> some View {
+        content
+            .onAppear { nav.push() }
+            .onDisappear { nav.pop() }
+    }
+}
+
+extension View {
+    /// 二级页专用：进页面收起底部播放条与菜单栏，回到一级页再出现
+    func hidesBottomBars() -> some View { modifier(HideBottomBars()) }
+}
+
 struct RootView: View {
     @ObservedObject private var library = Library.shared
     @ObservedObject private var player = Player.shared
+    @StateObject private var nav = NavDepth()
     @Namespace private var np
     @State private var tab = 0
     @State private var showPlayer = false
+
+    private var bottomInset: CGFloat {
+        if nav.depth > 0 { return 0 }
+        return player.current == nil ? 68 : 132
+    }
 
     var body: some View {
         TabView(selection: $tab) {
@@ -41,16 +68,22 @@ struct RootView: View {
                 .toolbar(.hidden, for: .tabBar).tag(2)
         }
         .background(SST.bg)
+        .environmentObject(nav)
+        .safeAreaInset(edge: .bottom) { Color.clear.frame(height: bottomInset) }
         .overlay(alignment: .bottom) {
-            VStack(spacing: 8) {
+            VStack(spacing: 10) {
                 if player.current != nil {
                     MiniBar(ns: np, expanded: showPlayer, open: { showPlayer = true })
-                        .padding(.horizontal, 12)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
                 FloatingTab(selection: $tab)
             }
-            .padding(.bottom, 8)
+            .padding(.horizontal, 12)
+            .padding(.bottom, 6)
+            .opacity(nav.depth > 0 ? 0 : 1)
+            .allowsHitTesting(nav.depth == 0)
+            .animation(.easeInOut(duration: 0.22), value: player.current?.id)
+            .animation(.easeInOut(duration: 0.2), value: nav.depth)
         }
         .overlay {
             if showPlayer {
@@ -60,7 +93,7 @@ struct RootView: View {
             }
         }
         .animation(.spring(response: 0.52, dampingFraction: 0.88), value: showPlayer)
-        .animation(.easeInOut(duration: 0.22), value: player.current?.id)
+        .onChange(of: tab) { _ in nav.reset() }
     }
 }
 
@@ -84,7 +117,7 @@ struct MiniBar: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            CoverView(url: player.current?.cover ?? "", size: 44, radius: 10)
+            CoverView(url: player.current?.cover ?? "", size: 44, radius: 10, letter: String((player.current?.name ?? "").prefix(1)))
                 .npMatch("npcover", ns, isSource: !expanded)
             VStack(alignment: .leading, spacing: 2) {
                 Text(player.current?.name ?? "").font(SST.font(13.5, .bold))
@@ -102,14 +135,16 @@ struct MiniBar: View {
                     .foregroundStyle(SST.sub).frame(width: 30, height: 30)
             }
         }
-        .padding(.horizontal, 10)
-        .frame(height: 56)
-        .glass(27, tint: 1)
-        .overlay(alignment: .bottomLeading) {
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity)
+        .frame(height: 58)
+        .glass(26, tint: 1)
+        .overlay(alignment: .bottom) {
             GeometryReader { geo in
-                Capsule().fill(SST.accent)
-                    .frame(width: max(0, geo.size.width * progress), height: 2)
-                    .frame(maxHeight: .infinity, alignment: .bottom)
+                let w = geo.size.width - 28
+                Capsule().fill(SST.accent.opacity(0.9))
+                    .frame(width: max(0, w * progress), height: 2)
+                    .offset(x: 14, y: geo.size.height - 2)
             }
         }
         .contentShape(Rectangle())
@@ -125,27 +160,38 @@ struct MiniBar: View {
 // MARK: - 悬浮玻璃 Tab
 struct FloatingTab: View {
     @Binding var selection: Int
+    @Namespace private var pill
     private let items: [(String, String)] = [
         ("house.fill", "主页"), ("chart.bar.fill", "排行榜"), ("music.note.list", "我的")
     ]
 
     var body: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 2) {
             ForEach(0..<items.count, id: \.self) { i in
                 Button {
                     selection = i
                 } label: {
-                    Image(systemName: items[i].0)
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(selection == i ? SST.accent : SST.sub)
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                    VStack(spacing: 2) {
+                        Image(systemName: items[i].0)
+                            .font(.system(size: 15, weight: .semibold))
+                        Text(items[i].1).font(.system(size: 9.5, weight: .medium))
+                    }
+                    .foregroundStyle(selection == i ? SST.accent : SST.sub)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background {
+                        if selection == i {
+                            Capsule().fill(SST.accent.opacity(0.13))
+                                .matchedGeometryEffect(id: "selpill", in: pill)
+                        }
+                    }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(items[i].1)
             }
         }
-        .padding(.horizontal, 8)
-        .frame(width: 268, height: 54)
-        .glass(27, tint: 1)
+        .padding(.horizontal, 6)
+        .frame(maxWidth: .infinity)
+        .frame(height: 58)
+        .glass(26, tint: 1)
     }
 }

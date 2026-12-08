@@ -5,6 +5,7 @@ struct CoverView: View {
     var url: String
     var size: CGFloat
     var radius: CGFloat = SST.coverR
+    var letter: String = ""
     @State private var image: UIImage?
 
     var body: some View {
@@ -14,10 +15,14 @@ struct CoverView: View {
                                      startPoint: .topLeading, endPoint: .bottomTrailing))
             if let image {
                 Image(uiImage: image).resizable().scaledToFill()
-            } else {
+            } else if letter.isEmpty {
                 Image(systemName: "music.note")
                     .font(.system(size: size * 0.28, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.55))
+            } else {
+                Text(letter)
+                    .font(.system(size: size * 0.34, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.85))
             }
         }
         .frame(width: size, height: size)
@@ -89,7 +94,7 @@ struct SongRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            CoverView(url: song.cover, size: 46, radius: SST.inlineR)
+            CoverView(url: song.cover, size: 46, radius: SST.inlineR, letter: String(song.name.prefix(1)))
             VStack(alignment: .leading, spacing: 3) {
                 Text(song.name).font(SST.font(15, .semibold)).foregroundStyle(SST.ink).lineLimit(1)
                 Text(showSource ? "\(song.artist) · \(song.srcName)" : song.artist)
@@ -124,7 +129,7 @@ struct PrimaryButton: View {
             .frame(height: 34)
             .background(Capsule().fill(LinearGradient(colors: [SST.accent, SST.accent2],
                                                      startPoint: .leading, endPoint: .trailing)))
-            .shadow(color: SST.accent.opacity(0.35), radius: 12, y: 6)
+            .shadow(color: SST.accent.opacity(0.16), radius: 6, y: 3)
         }
         .buttonStyle(.plain)
     }
@@ -193,8 +198,8 @@ struct HomeView: View {
 
                 SectionHeader(title: "排行榜", trailing: "全部") {}
                 HStack(spacing: 12) {
-                    chartCard(title: "QQ 热歌榜", song: trending.first)
-                    chartCard(title: "网易热歌榜", song: trending.dropFirst().first)
+                    chartCard(title: "QQ 热歌榜", songs: daily)
+                    chartCard(title: "网易热歌榜", songs: trending)
                 }
                 .padding(.horizontal, SST.page)
 
@@ -207,9 +212,9 @@ struct HomeView: View {
         .navigationBarTitleDisplayMode(.large)
         .sheet(isPresented: $showSearch) { SearchView() }
         .task {
-            daily = await Source.qq.chart("26")
+            daily = Array((await Source.qq.chart("26")).prefix(12))
             trending = await Source.ne.chart("3778678")
-            discover = await Source.kw.chart("93")
+            discover = await Source.qq.chart("62")
         }
     }
 
@@ -273,21 +278,23 @@ struct HomeView: View {
             .padding(.horizontal, 18)
             .frame(height: 76)
             .background(RoundedRectangle(cornerRadius: SST.cardR, style: .continuous)
-                .fill(LinearGradient(colors: [SST.accent, Color(hex: 0xFF8A5B)],
+                .fill(LinearGradient(colors: [SST.accent.opacity(0.92), SST.accent2.opacity(0.85)],
                                      startPoint: .topLeading, endPoint: .bottomTrailing)))
-            .shadow(color: SST.accent.opacity(0.28), radius: 16, y: 10)
+            .overlay(RoundedRectangle(cornerRadius: SST.cardR, style: .continuous)
+                .strokeBorder(.white.opacity(0.18), lineWidth: 0.8))
         }
         .buttonStyle(.plain)
         .padding(.horizontal, SST.page)
     }
 
-    private func chartCard(title: String, song: Song?) -> some View {
+    private func chartCard(title: String, songs: [Song]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title).font(SST.font(15, .bold)).foregroundStyle(SST.ink)
-            if let song {
-                Text("1 \(song.name) · \(song.artist)")
-                    .font(SST.mini).foregroundStyle(SST.sub).lineLimit(2)
-            } else {
+            ForEach(songs.prefix(3)) { s in
+                Text("· \(s.name) · \(s.artist)")
+                    .font(SST.mini).foregroundStyle(SST.sub).lineLimit(1)
+            }
+            if songs.isEmpty {
                 Text("加载中…").font(SST.mini).foregroundStyle(SST.sub)
             }
             Spacer(minLength: 0)

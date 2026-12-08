@@ -9,8 +9,27 @@ import CryptoKit
 final class ScriptEngine: NSObject, ObservableObject {
     static let shared = ScriptEngine()
 
-    /// 远端音源清单（仓库里随 commit 更新，App 只认 version 变化）
-    static let manifestURL = "https://raw.githubusercontent.com/lif-cyber/suishiting/main/sources.json"
+    /// 远端音源清单：国内直连 GitHub raw 多数不通，所以先走 jsDelivr，再退 raw
+    static let manifests = [
+        "https://cdn.jsdelivr.net/gh/lif-cyber/suishiting@main/sources.json",
+        "https://raw.githubusercontent.com/lif-cyber/suishiting/main/sources.json"
+    ]
+
+    /// 把 GitHub raw 地址自动换成 CDN 镜像，手机端先试 CDN
+    static func mirrors(_ url: String) -> [String] {
+        var out: [String] = []
+        if let r = url.range(of: "https://raw.githubusercontent.com/") {
+            let tail = String(url[r.upperBound...])            // owner/repo/branch/path
+            let parts = tail.components(separatedBy: "/")
+            if parts.count >= 4 {
+                let owner = parts[0], repo = parts[1], branch = parts[2]
+                let path = parts.dropFirst(3).joined(separator: "/")
+                out.append("https://cdn.jsdelivr.net/gh/\(owner)/\(repo)@\(branch)/\(path)")
+            }
+        }
+        out.append(url)
+        return out
+    }
 
     struct Pack: Codable, Hashable, Identifiable {
         var name: String
@@ -34,6 +53,7 @@ final class ScriptEngine: NSObject, ObservableObject {
     @Published var busy = false
     @Published var message = ""
     @Published var lastCheck: Date?
+    @Published var manifestHost: String = ""
 
     private var runners: [Runner] = []
     private let defaults = UserDefaults.standard
@@ -95,11 +115,28 @@ final class ScriptEngine: NSObject, ObservableObject {
         message = "正在拉取音源清单…"
         defer { busy = false }
 
-        guard let murl = URL(string: Self.manifestURL),
-              let data = try? await Net.data(murl),
-              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let raw = obj["packs"] as? [[String: Any]] else {
-            message = "清单拉取失败，沿用本地脚本"
+        var raw: [[String: Any]] = []
+        var lastErr = ""
+        for m in Self.manifests {
+            guard let murl = URL(string: m) else { continue }
+            do {
+                let data = try await Net.data(murl)
+                if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let packs = obj["packs"] as? [[String: Any]], !packs.isEmpty {
+                    raw = packs
+                    manifestHost = (murl.host ?? m)
+                    Trace.add("清单来源：\(manifestHost)，共 \(packs.count) 个音源包")
+                    break
+                } else {
+                    lastErr = "返回内容不是清单"
+                }
+            } catch {
+                lastErr = error.localizedDescription
+            }
+        }
+        guard !raw.isEmpty else {
+            message = "清单拉取失败（\(lastErr.isEmpty ? "网络不可达" : lastErr)），沿用本地脚本"
+            Trace.add("清单拉取失败：\(lastErr)")
             reload()
             return
         }
@@ -122,11 +159,17 @@ final class ScriptEngine: NSObject, ObservableObject {
             let exists = FileManager.default.fileExists(atPath: f.path)
             let localVer = defaults.string(forKey: "sw_ver_" + key(pack.url)) ?? ""
             if !force, exists, localVer == pack.version { continue }
-            if let s = URL(string: pack.url), let body = try? await Net.data(s), body.count > 2000 {
+            var got = false
+            for m in Self.mirrors(pack.url) {
+                guard let u = URL(string: m), let body = try? await Net.data(u), body.count > 2000 else { continue }
                 try? body.write(to: f, options: .atomic)
                 defaults.set(pack.version, forKey: "sw_ver_" + key(pack.url))
                 updated += 1
+                got = true
+                Trace.add("下载 \(pack.name) 成功（\(u.host ?? "")）")
+                break
             }
+            if !got { Trace.add("下载 \(pack.name) 全部镜像失败") }
         }
         packs = newPacks
         savePacks()
@@ -135,9 +178,17 @@ final class ScriptEngine: NSObject, ObservableObject {
     }
 
     func addPack(url: String) async {
-        guard let u = URL(string: url.trimmingCharacters(in: .whitespacesAndNewlines)),
-              let data = try? await Net.data(u), data.count > 2000 else {
-            message = "脚本下载失败"
+        let cleaned = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let u = URL(string: cleaned) else {
+            message = "地址格式不对"
+            return
+        }
+        var data: Data?
+        for m in Self.mirrors(cleaned) {
+            if let v = URL(string: m), let d = try? await Net.data(v), d.count > 2000 { data = d; break }
+        }
+        guard let data else {
+            message = "脚本下载失败（CDN 与原站都不通）"
             return
         }
         let name = (String(data: data, encoding: .utf8) ?? "")

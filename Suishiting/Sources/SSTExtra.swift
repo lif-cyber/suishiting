@@ -37,7 +37,7 @@ struct DiagnosticsView: View {
                 .padding(14)
         }
         .background(SST.bg)
-        .navigationTitle("诊断日志")
+        .navigationTitle("诊断日志").hidesBottomBars()
         .task { text = Trace.dump() }
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
@@ -204,7 +204,7 @@ struct DownloadCenterView: View {
                 }
             }
         }
-        .navigationTitle("下载中心")
+        .navigationTitle("下载中心").hidesBottomBars()
     }
 }
 
@@ -252,7 +252,7 @@ struct AlbumView: View {
                 }
             }
         }
-        .navigationTitle("专辑")
+        .navigationTitle("专辑").hidesBottomBars()
         .background(SST.bg)
         .task {
             guard extra.isEmpty, !song.album.isEmpty,
@@ -303,7 +303,7 @@ struct ArtistView: View {
                 }
             }
         }
-        .navigationTitle("歌手")
+        .navigationTitle("歌手").hidesBottomBars()
         .background(SST.bg)
         .task {
             guard fetched.isEmpty, !song.artist.isEmpty,
@@ -349,7 +349,7 @@ struct PlaylistDetailView: View {
             }
             .onMove { from, to in library.moveSong(in: name, from: from, to: to) }
         }
-        .navigationTitle(name)
+        .navigationTitle(name).hidesBottomBars()
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 EditButton()
@@ -392,7 +392,7 @@ struct SourceOrderView: View {
                     .font(SST.mini).foregroundStyle(SST.sub)
             }
         }
-        .navigationTitle("音源优先级")
+        .navigationTitle("音源优先级").hidesBottomBars()
         .toolbar { EditButton() }
     }
 }

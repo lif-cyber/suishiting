@@ -68,7 +68,7 @@ struct SongListView: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .background(SST.bg)
-        .navigationTitle(title)
+        .navigationTitle(title).hidesBottomBars()
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button(selecting ? "完成" : "选择") {
@@ -108,7 +108,7 @@ struct SongListView: View {
 
     private var header: some View {
         HStack(alignment: .top, spacing: 14) {
-            CoverView(url: shown.first?.cover ?? "", size: 104)
+            CoverView(url: shown.first?.cover ?? "", size: 104, letter: String((shown.first?.name ?? "").prefix(1)))
             VStack(alignment: .leading, spacing: 6) {
                 Text(title).font(SST.pageT).foregroundStyle(SST.ink)
                 Text(subtitle.isEmpty ? "\(shown.count) 首" : subtitle)
@@ -285,7 +285,7 @@ struct PlayerView: View {
     }
 
     private var coverView: some View {
-        CoverView(url: song?.cover ?? "", size: min(UIScreen.main.bounds.width - 76, 330), radius: 22)
+        CoverView(url: song?.cover ?? "", size: min(UIScreen.main.bounds.width - 76, 330), radius: 22, letter: String((song?.name ?? "").prefix(1)))
             .npMatch("npcover", ns, isSource: true)
             .shadow(color: .black.opacity(0.55), radius: 26, y: 14)
             .onTapGesture { withAnimation(.easeInOut(duration: 0.25)) { showLyrics.toggle() } }
