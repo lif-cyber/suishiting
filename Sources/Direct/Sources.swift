@@ -142,6 +142,10 @@ enum QQClient {
         }
     }
 
+    /// 取播放地址。
+    /// 2026-12 实测：官方 vkey 接口一律回空 purl（无论是否带 filename），
+    /// 聚合站 vkeys 的 tencent 通道回 503。所以这条路目前基本取不到，
+    /// 保留实现是为了它哪天恢复，真正保底靠 SourceRegistry 的酷我兜底。
     static func resolve(mid: String) async throws -> String {
         let payload: [String: Any] = [
             "req_0": [
@@ -207,14 +211,21 @@ enum NeteaseClient {
         }
     }
 
-    /// 官方外链，允许 302 到实际 CDN，AVPlayer 会自己跟跳
+    /// 官方外链会 302 到 CDN。这里必须用 HEAD 探路：
+    /// 用 GET 会把整首歌下载一遍再交给播放器，等于每播一首浪费一次流量
     static func resolve(id: String) async throws -> String {
         let u = "https://music.163.com/song/media/outer/url?id=\(HTTP.escape(id)).mp3"
-        // 先探一次，拿不到就直接失败，避免把 404 页面塞给播放器
-        let (_, resp) = try await URLSession.shared.data(for: URLRequest(url: URL(string: u)!))
-        guard let http = resp as? HTTPURLResponse else { throw HTTPError.empty }
-        if http.statusCode >= 400 { throw HTTPError.empty }
-        return http.url?.absoluteString ?? u
+        guard let url = URL(string: u) else { throw HTTPError.badURL }
+        var req = URLRequest(url: url)
+        req.httpMethod = "HEAD"
+        req.timeoutInterval = 12
+        req.setValue(HTTP.ua, forHTTPHeaderField: "User-Agent")
+        let (_, resp) = try await URLSession.shared.data(for: req)
+        guard let http = resp as? HTTPURLResponse, http.statusCode < 400 else { throw HTTPError.empty }
+        let final = http.url?.absoluteString ?? u
+        // 无版权时网易会跳到一个 404 页面而不是报错，这层挡掉
+        if final.contains("404") { throw HTTPError.empty }
+        return final
     }
 }
 
@@ -253,11 +264,38 @@ enum SourceRegistry {
 
     /// 播放地址按源解析。失败会向上抛，由播放器决定跳过还是换源
     static func resolve(_ song: Song) async throws -> String {
-        switch song.source {
-        case SourceID.kuwo: return try await KuwoClient.resolve(rid: song.id)
-        case SourceID.qq: return try await QQClient.resolve(mid: song.id)
-        case SourceID.netease: return try await NeteaseClient.resolve(id: song.id)
-        default: throw HTTPError.empty
+        // 酷我自己最稳，不绕弯
+        if song.source == SourceID.kuwo {
+            return try await KuwoClient.resolve(rid: song.id)
         }
+
+        do {
+            switch song.source {
+            case SourceID.qq: return try await QQClient.resolve(mid: song.id)
+            case SourceID.netease: return try await NeteaseClient.resolve(id: song.id)
+            default: throw HTTPError.empty
+            }
+        } catch {
+            // 本源取不到就退回酷我：按「歌名 歌手」再搜一次，命中即播
+            return try await fallbackToKuwo(song)
+        }
+    }
+
+    /// 兜底链路。网易/QQ 的取址都有随时挂掉的先例，用酷我接住，
+    /// 这样「能搜到」基本等于「能播出来」
+    static func fallbackToKuwo(_ song: Song) async throws -> String {
+        let q = song.artist.isEmpty ? song.name : "\(song.name) \(song.artist)"
+        let hits = try await KuwoClient.search(q)
+        guard !hits.isEmpty else { throw HTTPError.empty }
+
+        // 优先同名，其次时长接近（±5 秒），最后才退第一条，避免放到翻唱
+        let exact = hits.filter { $0.name == song.name }
+        let pool = exact.isEmpty ? hits : exact
+        if song.duration > 0 {
+            let near = pool.filter { abs($0.duration - song.duration) <= 5 }
+            if let best = near.first { return try await KuwoClient.resolve(rid: best.id) }
+        }
+        guard let first = pool.first else { throw HTTPError.empty }
+        return try await KuwoClient.resolve(rid: first.id)
     }
 }
