@@ -1,0 +1,255 @@
+import Foundation
+
+/// HTML 实体与脏字符清理
+/// 酷我接口返回的歌名会带 `&nbsp;`、`&#39;` 这类实体，直接显示会很难看
+enum Entities {
+    private static let map: [String: String] = [
+        "&nbsp;": " ", "&amp;": "&", "&lt;": "<", "&gt;": ">",
+        "&quot;": "\"", "&#39;": "'", "&apos;": "'", "&middot;": "·",
+        "&#40;": "(", "&#41;": ")", "&#38;": "&"
+    ]
+
+    static func decode(_ raw: String) -> String {
+        var s = raw
+        for (k, v) in map { s = s.replacingOccurrences(of: k, with: v) }
+        // 剩下的数字实体统一处理
+        if s.contains("&#") {
+            var out = ""
+            var i = s.startIndex
+            while i < s.endIndex {
+                if s[i] == "&", let semi = s[i...].firstIndex(of: ";"), s.distance(from: i, to: semi) <= 8,
+                   let code = Int(s[s.index(i, offsetBy: 2)..<semi].replacingOccurrences(of: "#", with: "")) {
+                    out.append(Character(UnicodeScalar(code) ?? " "))
+                    i = s.index(after: semi)
+                } else {
+                    out.append(s[i])
+                    i = s.index(after: i)
+                }
+            }
+            s = out
+        }
+        return s.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+// MARK: - 酷我
+
+enum KuwoClient {
+    /// 搜索
+    static func search(_ keyword: String) async throws -> [Song] {
+        let kw = HTTP.escape(keyword)
+        let url = "https://search.kuwo.cn/r.s?all=\(kw)&ft=music&itemset=web_2013&client=kt&pn=0&rn=40&rformat=json&encoding=utf8"
+        let text = try await HTTP.text(url, referer: "https://www.kuwo.cn/")
+                guard let root = parseLooseJSON(text) else { throw HTTPError.decode("kuwo search") }
+        let list = J.arr(J.dict(root)?["abslist"]) ?? []
+
+        return list.compactMap { item -> Song? in
+            guard let d = J.dict(item) else { return nil }
+            let rid = J.string(d["MUSICRID"])
+            guard !rid.isEmpty else { return nil }
+
+            var name = Entities.decode(J.string(d["SONGNAME"]).isEmpty ? J.string(d["NAME"]) : J.string(d["SONGNAME"]))
+            var sub = ""
+            // 歌名里带括号版本信息时拆出来，跨源比对会更准
+            if let r = name.range(of: "[（(]", options: .regularExpression) {
+                let tail = String(name[r.lowerBound...])
+                if tail.hasSuffix("）") || tail.hasSuffix(")") {
+                    sub = String(tail.dropFirst().dropLast())
+                    name = String(name[..<r.lowerBound]).trimmingCharacters(in: .whitespaces)
+                }
+            }
+
+            let short = J.string(d["web_artistpic_short"])
+            let cover = short.isEmpty ? "" : "https://img1.kuwo.cn/star/starheads/\(short)"
+
+            return Song(
+                id: rid,
+                name: name.isEmpty ? "未知歌曲" : name,
+                artist: Entities.decode(J.string(d["ARTIST"])),
+                album: sub,
+                cover: cover,
+                duration: J.double(d["DURATION"]),
+                source: SourceID.kuwo
+            )
+        }
+    }
+
+    /// 取播放地址
+    static func resolve(rid: String, br: String = "320kmp3") async throws -> String {
+        let url = "https://antiserver.kuwo.cn/anti.s?type=convert_url3&rid=\(HTTP.escape(rid))&format=mp3&response=url&br=\(br)"
+        let text = try await HTTP.text(url, referer: "https://www.kuwo.cn/")
+        guard let root = parseLooseJSON(text),
+              J.int(J.dict(root)?["code"]) == 200,
+              let u = J.dict(root)?["url"] as? String, u.hasPrefix("http")
+        else { throw HTTPError.empty }
+        return u
+    }
+
+    /// 酷我 web 接口返回的是「近似 JSON」：单引号、裸键、尾逗号都可能出现
+    private static func parseLooseJSON(_ text: String) -> Any? {
+        let cleaned = JSONP.strip(text)
+        if let d = cleaned.data(using: .utf8), let v = try? JSONSerialization.jsonObject(with: d) {
+            return v
+        }
+        var s = cleaned
+            .replacingOccurrences(of: "\\'", with: "\u{1F}")     // 先保护转义单引号
+            .replacingOccurrences(of: "'", with: "\"")
+            .replacingOccurrences(of: "\u{1F}", with: "'")
+        // 去掉键名外的裸标识符/尾逗号
+        s = s.replacingOccurrences(of: ",\\s*([}\\]])", with: "$1", options: .regularExpression)
+        guard let d = s.data(using: .utf8) else { return nil }
+        return try? JSONSerialization.jsonObject(with: d)
+    }
+}
+
+// MARK: - QQ 音乐
+
+enum QQClient {
+    static func search(_ keyword: String) async throws -> [Song] {
+        let kw = HTTP.escape(keyword)
+        let url = "https://c.y.qq.com/soso/fcgi-bin/client_search_cp?p=1&n=20&w=\(kw)&format=jsonp&callback=cb"
+        let text = try await HTTP.text(url, referer: "https://y.qq.com/")
+        guard let root = try? JSONSerialization.jsonObject(with: Data(JSONP.strip(text).utf8)) as? [String: Any]
+        else { throw HTTPError.decode("qq search") }
+
+        let list = J.arr(J.value(root, "data.song.list")) ?? []
+        return list.compactMap { item -> Song? in
+            guard let d = J.dict(item) else { return nil }
+            let mid = J.string(d["songmid"])
+            guard !mid.isEmpty else { return nil }
+
+            let singers = J.arr(d["singer"])?.compactMap { J.string(J.dict($0)?["name"]) }.joined(separator: "/") ?? ""
+            let albumMid = J.string(d["albummid"])
+            let cover = albumMid.isEmpty ? "" : "https://y.gtimg.cn/music/photo_new/T002R300x300M000\(albumMid).jpg"
+
+            return Song(
+                id: mid,
+                name: Entities.decode(J.string(d["songname"])),
+                artist: Entities.decode(singers),
+                album: Entities.decode(J.string(d["albumname"])),
+                cover: cover,
+                duration: J.double(d["interval"]),
+                source: SourceID.qq
+            )
+        }
+    }
+
+    static func resolve(mid: String) async throws -> String {
+        let payload: [String: Any] = [
+            "req_0": [
+                "module": "vkey.GetVkeyServer",
+                "method": "CgiGetVkey",
+                "param": [
+                    "guid": "1429837613",
+                    "songmid": [mid],
+                    "songtype": [0],
+                    "uin": "0",
+                    "loginflag": 1,
+                    "platform": "20"
+                ]
+            ]
+        ]
+        guard let raw = try? JSONSerialization.data(withJSONObject: payload),
+              let json = String(data: raw, encoding: .utf8) else { throw HTTPError.badURL }
+
+        let url = "https://u.y.qq.com/cgi-bin/musicu.fcg?format=jsonp&data=\(HTTP.escape(json))&callback=cb"
+        let text = try await HTTP.text(url, referer: "https://y.qq.com/")
+        guard let root = try? JSONSerialization.jsonObject(with: Data(JSONP.strip(text).utf8)) as? [String: Any],
+              let info = J.arr(J.value(root, "req_0.data.midurlinfo"))?.first,
+              let purl = J.dict(info)?["purl"] as? String, !purl.isEmpty
+        else { throw HTTPError.empty }
+        return "https://ws.stream.qqmusic.qq.com/\(purl)"
+    }
+}
+
+// MARK: - 网易云
+
+enum NeteaseClient {
+    /// 网易云的搜索依赖第三方聚合站，字段名不稳定，这里做多别名兼容
+    static func search(_ keyword: String) async throws -> [Song] {
+        let url = "https://api.vkeys.cn/v2/music/netease?word=\(HTTP.escape(keyword))&num=30"
+        let root = try await HTTP.json(url)
+        let list = J.arr(J.dict(root)?["data"]) ?? []
+
+        return list.compactMap { item -> Song? in
+            guard let d = J.dict(item) else { return nil }
+            let id = J.string(d["id"]).isEmpty ? J.string(d["song_id"]) : J.string(d["id"])
+            guard !id.isEmpty else { return nil }
+
+            let name = ["song", "name", "title", "songname"]
+                .map { Entities.decode(J.string(d[$0])) }
+                .first { !$0.isEmpty } ?? ""
+            guard !name.isEmpty else { return nil }
+
+            let artist = ["singer", "artist", "artists", "song_artist"]
+                .map { Entities.decode(J.string(d[$0])) }
+                .first { !$0.isEmpty } ?? ""
+
+            let cover = ["pic", "cover", "album_pic", "img"]
+                .map { J.string(d[$0]) }
+                .first { $0.hasPrefix("http") } ?? ""
+
+            return Song(
+                id: id, name: name, artist: artist,
+                album: J.string(d["album"]),
+                cover: cover,
+                duration: J.double(d["duration"]).isFinite ? J.double(d["duration"]) : 0,
+                source: SourceID.netease
+            )
+        }
+    }
+
+    /// 官方外链，允许 302 到实际 CDN，AVPlayer 会自己跟跳
+    static func resolve(id: String) async throws -> String {
+        let u = "https://music.163.com/song/media/outer/url?id=\(HTTP.escape(id)).mp3"
+        // 先探一次，拿不到就直接失败，避免把 404 页面塞给播放器
+        let (_, resp) = try await URLSession.shared.data(for: URLRequest(url: URL(string: u)!))
+        guard let http = resp as? HTTPURLResponse else { throw HTTPError.empty }
+        if http.statusCode >= 400 { throw HTTPError.empty }
+        return http.url?.absoluteString ?? u
+    }
+}
+
+// MARK: - 统一入口
+
+enum SourceRegistry {
+    /// 并发检索已启用的音源，按「歌名+歌手」去重后返回
+    static func search(_ keyword: String, sources: [String]) async -> [Song] {
+        let kw = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !kw.isEmpty else { return [] }
+
+        return await withTaskGroup(of: [Song].self) { group in
+            for src in sources {
+                group.addTask {
+                    switch src {
+                    case SourceID.kuwo: return (try? await KuwoClient.search(kw)) ?? []
+                    case SourceID.qq: return (try? await QQClient.search(kw)) ?? []
+                    case SourceID.netease: return (try? await NeteaseClient.search(kw)) ?? []
+                    default: return []
+                    }
+                }
+            }
+
+            var seen = Set<String>()
+            var out: [Song] = []
+            for await batch in group {
+                for song in batch {
+                    guard !seen.contains(song.dedupeKey) else { continue }
+                    seen.insert(song.dedupeKey)
+                    out.append(song)
+                }
+            }
+            return out
+        }
+    }
+
+    /// 播放地址按源解析。失败会向上抛，由播放器决定跳过还是换源
+    static func resolve(_ song: Song) async throws -> String {
+        switch song.source {
+        case SourceID.kuwo: return try await KuwoClient.resolve(rid: song.id)
+        case SourceID.qq: return try await QQClient.resolve(mid: song.id)
+        case SourceID.netease: return try await NeteaseClient.resolve(id: song.id)
+        default: throw HTTPError.empty
+        }
+    }
+}
