@@ -135,8 +135,13 @@ extension RemoteResolve {
 final class RemoteSources: ObservableObject {
     static let shared = RemoteSources()
 
-    /// 改这里就能换配置源；指向仓库根目录的 sources.json
-    static let remoteURL = "https://raw.githubusercontent.com/lif-cyber/suishiting/main/sources.json"
+    /// 多镜像依次回退。国内 raw.githubusercontent 基本打不通，
+    /// 所以先走 ghproxy 这类反代，再退官方地址，最后退 REST API。
+    static let mirrors: [String] = [
+        "https://ghproxy.net/https://raw.githubusercontent.com/lif-cyber/suishiting/main/sources.json",
+        "https://raw.githubusercontent.com/lif-cyber/suishiting/main/sources.json",
+        "https://api.github.com/repos/lif-cyber/suishiting/contents/sources.json"
+    ]
 
     @Published private(set) var config = RemoteConfig()
     @Published private(set) var lastChecked: Date?
@@ -173,7 +178,19 @@ final class RemoteSources: ObservableObject {
         defer { updating = false }
 
         do {
-            let data = try await HTTP.data(Self.remoteURL)
+            var data: Data?
+            for url in Self.mirrors {
+                // api.github.com 的 contents 接口要这个头才回原始内容
+                let headers = url.contains("api.github.com")
+                    ? ["Accept": "application/vnd.github.raw"]
+                    : [:]
+                if let d = try? await HTTP.data(url, headers: headers), !d.isEmpty {
+                    data = d
+                    break
+                }
+            }
+            guard let data else { throw HTTPError.empty }
+
             let fresh = try JSONDecoder().decode(RemoteConfig.self, from: data)
             lastChecked = Date()
             lastError = nil
