@@ -319,18 +319,16 @@ enum SourceRegistry {
             let part: [Song] = await withTaskGroup(of: [Song].self) { group in
                 for src in chunk {
                     group.addTask {
-                        switch src {
-                        case SourceID.kuwo: return (try? await KuwoClient.search(kw, page: page)) ?? []
-                        case SourceID.qq: return (try? await QQClient.search(kw, page: page)) ?? []
-                        case SourceID.netease: return (try? await NeteaseClient.search(kw)) ?? []
-                        case SourceID.migu: return await MiguClient.search(kw)
-                        case SourceID.kugou: return (try? await JBSou.search(kw, kind: .kugou, page: page)) ?? []
-                        default:
-                            if let spec = await MainActor.run(body: { RemoteSources.shared.source(src)?.search }) {
-                                return await RemoteRunner.search(kw, spec: spec, sourceID: src)
-                            }
-                            return []
-                        }
+                        let t0 = Date()
+                        let songs = await searchOne(src, kw, page: page)
+                        Diag.shared.record(
+                            source: src,
+                            op: "search",
+                            ok: !songs.isEmpty,
+                            ms: Int(Date().timeIntervalSince(t0) * 1000),
+                            detail: kw
+                        )
+                        return songs
                     }
                 }
                 var acc: [Song] = []
@@ -360,8 +358,33 @@ enum SourceRegistry {
         return list
     }
 
-    /// 播放地址按源解析。失败会向上抛，由播放器决定跳过还是换源
+    /// 播放地址按源解析。失败会向上抛，由播放器决定跳过还是换源。
+    ///
+    /// 这里只做计时和记录，真正的解析在 resolveInner —— 那里面 return 点太多，
+    /// 每个都埋一次既啰嗦又容易漏。
     static func resolve(_ song: Song) async throws -> String {
+        let t0 = Date()
+        let label = song.artist.isEmpty ? song.name : "\(song.name) - \(song.artist)"
+
+        do {
+            let url = try await resolveInner(song)
+            Diag.shared.record(
+                source: song.source, op: "resolve", ok: true,
+                ms: Int(Date().timeIntervalSince(t0) * 1000),
+                detail: label
+            )
+            return url
+        } catch {
+            Diag.shared.record(
+                source: song.source, op: "resolve", ok: false,
+                ms: Int(Date().timeIntervalSince(t0) * 1000),
+                detail: label + " · " + String(describing: error)
+            )
+            throw error
+        }
+    }
+
+    private static func resolveInner(_ song: Song) async throws -> String {
         // 注意：不要用 song.url 直接播。咪咕这类直链带时间戳、
         // 一旦落盘到队列，下次启动就是死链，而且因为 url 非空会跳过重新取址。
         // 所以每一次播放都重新解析，靠 MusicEngine 的内存缓存兜住 10 分钟内的重复请求。
@@ -408,6 +431,23 @@ enum SourceRegistry {
             if let u = try? await MiguClient.resolve(song) { return u }
             // 再退酷我：按「歌名 歌手」搜回来取址
             return try await fallbackToKuwo(song)
+        }
+    }
+
+    /// 单个源的检索。单独抽出来是为了能在外面统一计时、统一记录，
+    /// 而不是在每个 return 点各埋一次（那样很容易漏）。
+    private static func searchOne(_ src: String, _ kw: String, page: Int) async -> [Song] {
+        switch src {
+        case SourceID.kuwo: return (try? await KuwoClient.search(kw, page: page)) ?? []
+        case SourceID.qq: return (try? await QQClient.search(kw, page: page)) ?? []
+        case SourceID.netease: return (try? await NeteaseClient.search(kw)) ?? []
+        case SourceID.migu: return await MiguClient.search(kw)
+        case SourceID.kugou: return (try? await JBSou.search(kw, kind: .kugou, page: page)) ?? []
+        default:
+            if let spec = await MainActor.run(body: { RemoteSources.shared.source(src)?.search }) {
+                return await RemoteRunner.search(kw, spec: spec, sourceID: src)
+            }
+            return []
         }
     }
 

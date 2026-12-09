@@ -75,6 +75,8 @@ struct RootView: View {
             }
         }
         .task {
+            // 先把诊断日志在主线程读起来，避免第一次搜索时从后台线程初始化
+            _ = Diag.shared
             // 启动时静默拉一次音源配置；失败就用本地缓存，不打扰
             RemoteSources.shared.refreshQuietly()
             // 封面/榜单图走大一点的 URLCache，别每次进页面都重新下

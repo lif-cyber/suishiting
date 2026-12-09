@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 // MARK: - 设置
 //
@@ -18,6 +19,13 @@ struct SettingsSheet: View {
     @State private var tab: Tab = .play
     @State private var probe: [String: SourceProbe.Result] = [:]
     @State private var probing: Set<String> = []
+
+    // 备份 / 恢复 / 诊断
+    @State private var exporting = false
+    @State private var importing = false
+    @State private var backupDoc = BackupDocument(data: Data())
+    @State private var tip: String?
+    @State private var showingDiag = false
 
     @ObservedObject private var remote = RemoteSources.shared
 
@@ -76,6 +84,37 @@ struct SettingsSheet: View {
         // 设置是浮层，用系统材质当底，跟底部玻璃胶囊同一套观感
         .presentationBackground(.ultraThinMaterial)
         .onChange(of: library.prefs) { _, _ in library.flush() }
+        .fileExporter(
+            isPresented: $exporting,
+            document: backupDoc,
+            contentType: .json,
+            defaultFilename: "随身听备份"
+        ) { result in
+            switch result {
+            case .success: tip = "已导出"
+            case .failure(let e): tip = "导出失败：\(e.localizedDescription)"
+            }
+        }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
+            switch result {
+            case .success(let url):
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                do {
+                    let data = try Data(contentsOf: url)
+                    let backup = try BackupService.decode(data)
+                    let report = BackupService.merge(backup)
+                    tip = report.summary
+                } catch {
+                    tip = "这个文件读不出来，可能不是备份文件"
+                }
+            case .failure(let e):
+                tip = e.localizedDescription
+            }
+        }
+        .sheet(isPresented: $showingDiag) {
+            DiagnosticsView()
+        }
     }
 
     // MARK: 播放
@@ -282,8 +321,82 @@ struct SettingsSheet: View {
 
     // MARK: 数据
 
+    private func exportBackup() {
+        do {
+            let data = try BackupService.encode(BackupService.make())
+            backupDoc = BackupDocument(data: data)
+            exporting = true
+            tip = nil
+        } catch {
+            tip = "备份生成失败：\(error.localizedDescription)"
+        }
+    }
+
+    /// 设置页本来就是一组「标题 + 说明」的行，这里抽一个复用
+    private func rowLabel(title: String, sub: String) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(.system(size: 15))
+                    .foregroundStyle(Theme.label)
+                Text(sub)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.label2)
+            }
+            Spacer(minLength: 8)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Theme.label3)
+        }
+        .padding(.vertical, 11)
+        .contentShape(Rectangle())
+    }
+
     private var dataTab: some View {
         VStack(spacing: 10) {
+            // 备份放最前：这是唯一一样「丢了就找不回来」的东西
+            card {
+                Button {
+                    exportBackup()
+                } label: {
+                    rowLabel(title: "导出备份", sub: "收藏 · 歌单 · 最近 · 搜索词 · 设置")
+                }
+                .buttonStyle(.plain)
+
+                Divider().background(Theme.sep)
+
+                Button {
+                    importing = true
+                } label: {
+                    rowLabel(title: "导入备份", sub: "合并式恢复，不会覆盖现有内容")
+                }
+                .buttonStyle(.plain)
+            }
+
+            if let tip {
+                Text(tip)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.label2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 4)
+            }
+
+            Text("免费签名 7 天到期，换设备、重装、换签名工具都可能清空沙盒。建议把备份存到「文件」里，重装后导回来。本地音乐只记数量，音频文件需要重新导入。")
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.label3)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 4)
+
+            card {
+                Button {
+                    showingDiag = true
+                } label: {
+                    rowLabel(title: "诊断与日志", sub: "各音源成功率 · 最近失败记录 · 导出报告")
+                }
+                .buttonStyle(.plain)
+            }
+
             card {
                 row(title: "收藏", sub: "\(library.favorites.count) 首") {
                     library.favorites.removeAll()
