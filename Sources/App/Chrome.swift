@@ -140,10 +140,12 @@ struct MiniBar: View {
     @ObservedObject private var engine = MusicEngine.shared
     var onTap: () -> Void = {}
     var onOpenQueue: () -> Void = {}
+    /// iOS 26 的 TabView bottom accessory 自带胶囊底，这时候不要自己再画一层
+    var glass: Bool = true
     /// Apple Music 的迷你条按下时整条会轻微内缩，给一点触觉上的重量
     @GestureState private var pressed = false
 
-    private let thumbSide: CGFloat = 46
+    private let thumbSide: CGFloat = 36
 
     var body: some View {
         HStack(spacing: 10) {
@@ -151,7 +153,7 @@ struct MiniBar: View {
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(engine.current?.name ?? "未播放")
-                    .font(.system(size: 14.5, weight: .semibold))
+                    .font(.system(size: 13.5, weight: .semibold))
                     .foregroundStyle(Theme.label)
                     .lineLimit(1)
 
@@ -159,7 +161,7 @@ struct MiniBar: View {
                 // 不是在原地「跳」一下。高度固定住，免得换句时整个条子抖。
                 ZStack(alignment: .leading) {
                     Text(subtitle)
-                        .font(.system(size: 12))
+                        .font(.system(size: 11))
                         .foregroundStyle(Theme.label2)
                         .lineLimit(1)
                         .id(subtitle)
@@ -170,7 +172,7 @@ struct MiniBar: View {
                             )
                         )
                 }
-                .frame(height: 15, alignment: .leading)
+                .frame(height: 14, alignment: .leading)
                 .clipped()
                 .animation(.easeInOut(duration: 0.3), value: subtitle)
             }
@@ -183,9 +185,9 @@ struct MiniBar: View {
                 onOpenQueue()
             } label: {
                 Image(systemName: "music.note.list")
-                    .font(.system(size: 15))
+                    .font(.system(size: 14))
                     .foregroundStyle(Theme.label)
-                    .frame(width: 30, height: 34)
+                    .frame(width: 28, height: 32)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -201,11 +203,11 @@ struct MiniBar: View {
                         ProgressView().tint(Theme.label)
                     } else {
                         Image(systemName: engine.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 17))
+                            .font(.system(size: 16))
                             .foregroundStyle(Theme.label)
                     }
                 }
-                .frame(width: 34, height: 34)
+                .frame(width: 32, height: 32)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -218,17 +220,17 @@ struct MiniBar: View {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
             } label: {
                 Image(systemName: "forward.fill")
-                    .font(.system(size: 15))
+                    .font(.system(size: 14))
                     .foregroundStyle(Theme.label)
-                    .frame(width: 30, height: 34)
+                    .frame(width: 28, height: 32)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(engine.current == nil)
         }
-        .padding(.horizontal, 7)
-        .padding(.vertical, 6)
-        .glassSurface(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .padding(.horizontal, 6)
+        .padding(.vertical, 4)
+        .glassSurface(RoundedRectangle(cornerRadius: 20, style: .continuous), enabled: glass)
         .overlay(alignment: .bottom) {
             progressLine
         }

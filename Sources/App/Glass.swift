@@ -7,8 +7,12 @@ import SwiftUI
 
 extension View {
     @ViewBuilder
-    func glassSurface<S: Shape>(_ shape: S) -> some View {
-        if #available(iOS 26.0, *) {
+    func glassSurface<S: Shape>(_ shape: S, enabled: Bool = true) -> some View {
+        if !enabled {
+            // 交给系统画底：TabView 的 bottom accessory 自带胶囊背景，
+            // 我们再叠一层玻璃就成两层了，边缘会发灰
+            self
+        } else if #available(iOS 26.0, *) {
             self.glassEffect(.regular, in: shape)
         } else {
             self
