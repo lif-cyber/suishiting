@@ -235,12 +235,8 @@ struct MiniBar: View {
             progressLine
         }
         .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .scaleEffect(pressed ? 0.975 : 1)
-        .animation(.spring(response: 0.26, dampingFraction: 0.72), value: pressed)
-        .simultaneousGesture(
-            LongPressGesture(minimumDuration: 0.02)
-                .updating($pressed) { _, state, _ in state = true }
-        )
+        // 原来的按压缩放用 LongPressGesture 实现，它会和 onTapGesture 抢识别，
+        // 在 accessory 里表现成「点整条没反应」。功能优先，先去掉。
         .onTapGesture { if engine.current != nil { onTap() } }
     }
 

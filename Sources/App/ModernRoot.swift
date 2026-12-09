@@ -50,7 +50,6 @@ struct ModernRoot: View {
                         onOpenQueue: { showQueue = true },
                         glass: false
                     )
-                    .modifier(PlayerTransitionSource(ns: playerNS))
                     // accessory 是系统容器，里面单靠 MiniBar 自己的 onTapGesture
                     // 有时收不到点击（内容被裁剪后命中区变空），外面再兜一层
                     .contentShape(Rectangle())
@@ -61,9 +60,11 @@ struct ModernRoot: View {
         }
         // 放在 TabView 外层：挂在 TabView 上时，presentation 会和它自己的
         // 容器打架，表现就是「点了没反应」
+        // 先把 zoom 转场摘掉。它在 accessory 里找不到源视图时会让整个
+        // presentation 静默失败——表现就是「点了没反应」。
+        // 功能优先，动画等确认能打开之后再单独加回来。
         .fullScreenCover(isPresented: $showPlayer) {
             PlayerView(onClose: { showPlayer = false }, allowsDrag: false)
-                .navigationTransition(.zoom(sourceID: PlayerAnchor.nowPlaying, in: playerNS))
         }
         .sheet(isPresented: $showQueue) {
             QueueSheet().presentationDetents([.medium, .large])

@@ -180,12 +180,22 @@ enum HTTP {
         // 验证不了就放行。网络抖动、超时、CDN 拒绝 HEAD 都不该把一首好歌判死——
         // 真播不出来 AVPlayer 那边会失败并自动跳下一首，代价比误杀小得多。
         // 只有「明确看到是 html/json」才拒绝。
-        guard let (_, resp) = try? await URLSession.shared.data(for: req),
+        guard let (data, resp) = try? await URLSession.shared.data(for: req),
               let http = resp as? HTTPURLResponse,
               http.statusCode < 400 else { return true }
 
         let ct = (http.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased()
         if ct.contains("text/html") || ct.contains("application/json") { return false }
+
+        // 看内容本身，别只信 Content-Type。
+        // 酷我的「当前歌曲仅在酷我音乐手机端播放」提示页有时不带标准
+        // Content-Type，光看头部会漏过去。HTML/JSON 的首个非空白字节
+        // 是 < { [ 之一，音频则是 ID3 / 0xFF / fLaC / OggS / RIFF / ftyp。
+        if let first = data.prefix(32).first(where: { $0 != 0x20 && $0 != 0x0A && $0 != 0x0D && $0 != 0x09 }) {
+            if first == 0x3C || first == 0x7B || first == 0x5B {
+                return false
+            }
+        }
 
         let ok = ct.contains("audio") || ct.contains("octet-stream") || ct.isEmpty
         if ok {

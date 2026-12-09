@@ -571,6 +571,9 @@ struct QueueSheet: View {
                                 .foregroundStyle(Theme.label3)
                         }
                         .foregroundStyle(Theme.label)
+                        // 不加这个的话命中区只有文字本身，点右侧空白没反应
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
