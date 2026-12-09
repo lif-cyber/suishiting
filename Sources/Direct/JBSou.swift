@@ -181,7 +181,20 @@ enum JBSou {
     ///
     /// 聚合站按歌名搜，翻唱/改编会一起回来（搜「晴天」第一条常是 RyaVocal 的翻唱），
     /// 所以这里必须打分：歌名对得上给基础分，歌手对得上再加权重，歌手明显不符直接扣分。
-    static func pick(_ song: Song, kinds: [Kind] = [.kuwo, .netease, .qq]) async -> String? {
+    /// 音质偏好决定「先问哪个源」。
+    /// 说实话，聚合站的 api.php 不吃音质参数（我们实测过 &br=320 毫无差别），
+    /// 所以这里不是「指定码率」，而是「猜测哪个源更可能给到想要的规格」：
+    /// 酷狗那侧最常回无损 FLAC，其余情况按稳定性排。
+    static func preferredKinds() async -> [Kind] {
+        let quality = await MainActor.run { Library.shared.prefs.quality }
+        if quality == "lossless" {
+            return [.kugou, .netease, .kuwo, .qq]
+        }
+        return [.kuwo, .netease, .qq, .kugou]
+    }
+
+    static func pick(_ song: Song, kinds: [Kind]? = nil) async -> String? {
+        let order = kinds ?? await preferredKinds()
         let q = song.artist.isEmpty ? song.name : "\(song.name) \(song.artist)"
         let wantName = Song.normalize(song.name)
         let wantArtist = Song.normalize(song.artist)
@@ -209,7 +222,7 @@ enum JBSou {
             return v
         }
 
-        for kind in kinds {
+        for kind in order {
             guard let hits = try? await search(q, kind: kind), !hits.isEmpty else { continue }
             let ranked = hits
                 .map { (song: $0, score: score($0)) }

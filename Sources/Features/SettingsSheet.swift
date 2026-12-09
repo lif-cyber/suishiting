@@ -119,8 +119,48 @@ struct SettingsSheet: View {
 
     // MARK: 播放
 
+    private let qualities: [(key: String, label: String)] = [
+        ("320", "320k"), ("192", "192k"), ("128", "128k"), ("lossless", "无损")
+    ]
+
     private var playTab: some View {
         VStack(spacing: 10) {
+            card {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("优先音质")
+                        .font(.system(size: 15))
+                        .foregroundStyle(Theme.label)
+                    Text("决定先问哪个源：选无损时优先走酷狗（它最常回 FLAC），其余按稳定性排。播放页会如实显示这一首实际拿到的格式。")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.label2)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    HStack(spacing: 6) {
+                        ForEach(qualities, id: \.key) { q in
+                            Button {
+                                library.prefs.quality = q.key
+                                library.flush()
+                            } label: {
+                                Text(q.label)
+                                    .font(.system(size: 13, weight: library.prefs.quality == q.key ? .semibold : .regular))
+                                    .foregroundStyle(library.prefs.quality == q.key ? .white : Theme.label)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 9)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                            .fill(library.prefs.quality == q.key
+                                                  ? AnyShapeStyle(Theme.tint)
+                                                  : AnyShapeStyle(Theme.fill))
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.top, 2)
+                }
+                .padding(.vertical, 11)
+            }
+
             card {
                 toggle("启动自动播放", "打开就接着上次那首继续", $library.prefs.autoplayOnLaunch)
                 Divider().background(Theme.sep)

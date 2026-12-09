@@ -1236,23 +1236,6 @@ struct MineView: View {
                             .padding(.top, 14)
                     }
 
-                    Button { showSettings = true } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: "gearshape.fill")
-                                .font(.system(size: 15))
-                                .foregroundStyle(Theme.label2)
-                            Text("设置").font(.system(size: 15)).foregroundStyle(Theme.label)
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(Theme.label3)
-                        }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 14)
-                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.bg2))
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.top, 18)
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 16)
@@ -1260,9 +1243,6 @@ struct MineView: View {
             .scrollIndicators(.hidden)
             .trackScrollCollapse()
             .navigationBarHidden(true)
-            .sheet(isPresented: $showSettings) {
-                SettingsSheet().presentationDetents([.large])
-            }
             .alert("新建歌单", isPresented: $newPlaylist) {
                 TextField("歌单名", text: $draftName)
                 Button("取消", role: .cancel) { draftName = "" }
