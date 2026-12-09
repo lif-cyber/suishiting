@@ -68,20 +68,26 @@ enum Lyrics {
         return String(data: data, encoding: gb)
     }
 
+    /// 完整取词：行级 → 逐字（有就替换）
     static func fetch(_ song: Song) async -> [LyricLine] {
-        if let hit = cached(song) { return hit }
+        if let hit = cached(song), !hit.isEmpty { return hit }
+        let lines = await fetchLines(song)
+        if let karaoke = await fetchKaraoke(song), karaoke.contains(where: { $0.chars != nil }) {
+            remember(song, karaoke)
+            return karaoke
+        }
+        return lines
+    }
+
+    /// 行级歌词：本地 .lrc / 聚合站 / 酷我 / 网易，够快够用，用来「秒开」
+    static func fetchLines(_ song: Song) async -> [LyricLine] {
+        if let hit = cached(song), !hit.isEmpty { return hit }
 
         // 本地歌：先看同名 .lrc
         if let p = song.lrcPath, !p.isEmpty, let text = readText(p) {
             let lines = parse(text)
             remember(song, lines)
             return lines
-        }
-
-        // 第一优先：AMLL 社区词库的 TTML —— 只有它带真正的逐字时间轴
-        if let karaoke = await viaAMLL(song), !karaoke.isEmpty {
-            remember(song, karaoke)
-            return karaoke
         }
 
         var lines: [LyricLine] = []
@@ -105,9 +111,42 @@ enum Lyrics {
             lines.removeFirst()
         }
 
-        lock.lock()
-        cache[song.dedupeKey] = lines
-        lock.unlock()
+        remember(song, lines)
+        return lines
+    }
+
+    /// 逐字歌词：磁盘缓存 → AMLL TTML。拿不到返回 nil（界面保持行级）
+    static func fetchKaraoke(_ song: Song) async -> [LyricLine]? {
+        guard song.source != "local" else { return nil }
+
+        if let disk = loadTTMLFromDisk(song), !disk.isEmpty { return disk }
+        guard let lines = await viaAMLL(song), !lines.isEmpty else { return nil }
+        saveTTMLToDisk(song, lines)
+        return lines
+    }
+
+    // MARK: TTML 磁盘缓存（第三方 API 不能当命根子）
+
+    private static func ttmlURL(_ song: Song) -> URL {
+        let raw = song.dedupeKey
+        let safe = raw.map { $0.isLetter || $0.isNumber ? String($0) : "_" }.joined()
+        let dir = Store.dir.appendingPathComponent("Lyrics", isDirectory: true)
+        if !FileManager.default.fileExists(atPath: dir.path) {
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        return dir.appendingPathComponent("\(safe).ttml.json")
+    }
+
+    private static func saveTTMLToDisk(_ song: Song, _ lines: [LyricLine]) {
+        guard let data = try? JSONEncoder().encode(lines) else { return }
+        try? data.write(to: ttmlURL(song))
+    }
+
+    private static func loadTTMLFromDisk(_ song: Song) -> [LyricLine]? {
+        let url = ttmlURL(song)
+        guard let data = try? Data(contentsOf: url),
+              let lines = try? JSONDecoder().decode([LyricLine].self, from: data),
+              lines.contains(where: { $0.chars != nil }) else { return nil }
         return lines
     }
 

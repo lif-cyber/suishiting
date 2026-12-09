@@ -146,12 +146,23 @@ final class MusicEngine: NSObject, ObservableObject {
         guard lyricLines.isEmpty else { return }
 
         Task { [weak self] in
-            let lines = await Lyrics.fetch(song)
-            guard let self else { return }
-            guard self.current?.id == song.id else { return }   // 解析期间已切歌
-            self.lyricLines = lines
-            self.lineIndex = Lyrics.index(at: self.time, in: lines)
-            self.pushLiveActivity()
+            // 1) 行级歌词先出，别让人对着空屏等
+            let quick = await Lyrics.fetchLines(song)
+            guard let self, self.current?.id == song.id else { return }
+            if !quick.isEmpty, self.lyricLines.isEmpty {
+                self.lyricLines = quick
+                self.lineIndex = Lyrics.index(at: self.time, in: quick)
+                self.pushLiveActivity()
+            }
+
+            // 2) 逐字到了再无缝替换（AMLL 是网络请求，慢一点但值）
+            if let karaoke = await Lyrics.fetchKaraoke(song),
+               karaoke.contains(where: { $0.chars != nil }) {
+                guard self.current?.id == song.id else { return }
+                self.lyricLines = karaoke
+                self.lineIndex = Lyrics.index(at: self.time, in: karaoke)
+                self.pushLiveActivity()
+            }
         }
     }
 
@@ -387,6 +398,13 @@ final class MusicEngine: NSObject, ObservableObject {
             return
         }
 
+        // 刚判定死过的先别急着再打一轮
+        if let until = deadUntil[cacheKey(song)], until > Date() {
+            errorText = "《\(song.name)》刚才取址失败，已跳过（可点重试）"
+            advanceAfterFailure()
+            return
+        }
+
         // 队列里的歌只有源内 id，直链要在播放前现取。
         // 这样搜索可以极快出列表，取址失败也只影响这一首。
         isLoading = true
@@ -402,7 +420,9 @@ final class MusicEngine: NSObject, ObservableObject {
             } catch {
                 guard self.current?.id == song.id else { return }
                 self.isLoading = false
+                self.deadUntil[self.cacheKey(song)] = Date().addingTimeInterval(90)
                 self.errorText = "《\(song.name)》取址失败，已跳过"
+                Log.add("resolve failed: \(song.source) \(song.name) - \(song.artist)")
                 self.advanceAfterFailure()
             }
         }
@@ -414,6 +434,10 @@ final class MusicEngine: NSObject, ObservableObject {
     private var urlCache: [String: (url: String, at: Date)] = [:]
 
     private func cacheKey(_ song: Song) -> String { song.source + ":" + song.id }
+
+    /// 取址失败的负缓存：90 秒内同一首不再重走整条兜底链，
+    /// 否则一首死歌每次轮到它都要打四五个接口。
+    private var deadUntil: [String: Date] = [:]
 
     private func cacheURL(_ url: String, for song: Song) {
         urlCache[cacheKey(song)] = (url, Date())
@@ -566,6 +590,7 @@ final class MusicEngine: NSObject, ObservableObject {
     func retryCurrent() {
         guard let song = current else { return }
         urlCache[cacheKey(song)] = nil
+        deadUntil[cacheKey(song)] = nil
         errorText = nil
         loadCurrent(autoPlay: true)
     }

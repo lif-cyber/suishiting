@@ -58,7 +58,8 @@ struct RootView: View {
                     )
             }
         }
-        .animation(.spring(response: 0.38, dampingFraction: 0.86), value: showPlayer)
+        // Apple Music 的打开/收起大约是 0.42s、略带过冲的弹簧
+        .animation(.spring(response: 0.42, dampingFraction: 0.88), value: showPlayer)
         .animation(.easeInOut(duration: 0.18), value: tab)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             // 播放页打开时把底栏收起来——以前是 fullScreenCover 盖住整屏，

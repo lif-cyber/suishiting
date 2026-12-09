@@ -44,9 +44,10 @@ enum Entities {
 
 enum KuwoClient {
     /// 搜索
-    static func search(_ keyword: String) async throws -> [Song] {
+    static func search(_ keyword: String, page: Int = 1) async throws -> [Song] {
         let kw = HTTP.escape(keyword)
-        let url = "https://search.kuwo.cn/r.s?all=\(kw)&ft=music&itemset=web_2013&client=kt&pn=0&rn=40&rformat=json&encoding=utf8"
+        let pn = max(0, page - 1)
+        let url = "https://search.kuwo.cn/r.s?all=\(kw)&ft=music&itemset=web_2013&client=kt&pn=\(pn)&rn=40&rformat=json&encoding=utf8"
         let text = try await HTTP.text(url, referer: "https://www.kuwo.cn/")
                 guard let root = parseLooseJSON(text) else { throw HTTPError.decode("kuwo search") }
         let list = J.arr(J.dict(root)?["abslist"]) ?? []
@@ -115,9 +116,9 @@ enum KuwoClient {
 // MARK: - QQ 音乐
 
 enum QQClient {
-    static func search(_ keyword: String) async throws -> [Song] {
+    static func search(_ keyword: String, page: Int = 1) async throws -> [Song] {
         let kw = HTTP.escape(keyword)
-        let url = "https://c.y.qq.com/soso/fcgi-bin/client_search_cp?p=1&n=20&w=\(kw)&format=jsonp&callback=cb"
+        let url = "https://c.y.qq.com/soso/fcgi-bin/client_search_cp?p=\(max(1, page))&n=20&w=\(kw)&format=jsonp&callback=cb"
         let text = try await HTTP.text(url, referer: "https://y.qq.com/")
         guard let root = try? JSONSerialization.jsonObject(with: Data(JSONP.strip(text).utf8)) as? [String: Any]
         else { throw HTTPError.decode("qq search") }
@@ -304,40 +305,41 @@ enum MiguClient {
 enum SourceRegistry {
     /// 并发检索已启用的音源，按「歌名+歌手」去重后返回。
     /// useFallback = false 时只用指定源，给「测一下」功能使用——探测不能被兜底掩盖。
-    static func search(_ keyword: String, sources: [String], useFallback: Bool = true) async -> [Song] {
+    static func search(_ keyword: String, sources: [String], page: Int = 1, useFallback: Bool = true) async -> [Song] {
         let kw = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !kw.isEmpty else { return [] }
 
-        var list: [Song] = await withTaskGroup(of: [Song].self) { group in
-            for src in sources {
-                group.addTask {
-                    switch src {
-                    case SourceID.kuwo: return (try? await KuwoClient.search(kw)) ?? []
-                    case SourceID.qq: return (try? await QQClient.search(kw)) ?? []
-                    case SourceID.netease: return (try? await NeteaseClient.search(kw)) ?? []
-                    case SourceID.migu: return await MiguClient.search(kw)
-                    // 酷狗没有能直连的搜索接口了，走聚合站（顺带把 FLAC 也带回来）
-                    case SourceID.kugou: return (try? await JBSou.search(kw, kind: .kugou)) ?? []
-                    default:
-                        // 远程配置里定义的热更新音源
-                        if let spec = await MainActor.run(body: { RemoteSources.shared.source(src)?.search }) {
-                            return await RemoteRunner.search(kw, spec: spec, sourceID: src)
+        // 并发上限：混播一次会打 8 个词 × 5 个源，全放出去必被限流。
+        // 按 3 个一批跑，速度和稳定能兼顾。
+        var list: [Song] = []
+        let batchSize = 3
+        var seen = Set<String>()
+
+        for chunk in stride(from: 0, to: sources.count, by: batchSize).map({ Array(sources[$0..<min($0 + batchSize, sources.count)]) }) {
+            let part: [Song] = await withTaskGroup(of: [Song].self) { group in
+                for src in chunk {
+                    group.addTask {
+                        switch src {
+                        case SourceID.kuwo: return (try? await KuwoClient.search(kw, page: page)) ?? []
+                        case SourceID.qq: return (try? await QQClient.search(kw, page: page)) ?? []
+                        case SourceID.netease: return (try? await NeteaseClient.search(kw)) ?? []
+                        case SourceID.migu: return await MiguClient.search(kw)
+                        case SourceID.kugou: return (try? await JBSou.search(kw, kind: .kugou, page: page)) ?? []
+                        default:
+                            if let spec = await MainActor.run(body: { RemoteSources.shared.source(src)?.search }) {
+                                return await RemoteRunner.search(kw, spec: spec, sourceID: src)
+                            }
+                            return []
                         }
-                        return []
                     }
                 }
+                var acc: [Song] = []
+                for await b in group { acc.append(contentsOf: b) }
+                return acc
             }
-
-            var seen = Set<String>()
-            var out: [Song] = []
-            for await batch in group {
-                for song in batch {
-                    guard !seen.contains(song.dedupeKey) else { continue }
-                    seen.insert(song.dedupeKey)
-                    out.append(song)
-                }
+            for song in part where seen.insert(song.dedupeKey).inserted {
+                list.append(song)
             }
-            return out
         }
 
         guard useFallback else { return list }

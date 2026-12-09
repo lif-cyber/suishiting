@@ -248,6 +248,12 @@ struct HomeView: View {
     @State private var chips: [String] = HomeFeeds.chips(shuffle: false)
     @State private var mixing = false
     @State private var debounce: Task<Void, Never>?
+    @State private var searchTask: Task<Void, Never>?
+    @State private var page = 1
+    @State private var hasMore = true
+    @State private var loadingMore = false
+    @State private var lastKeyword = ""
+
     @State private var recommend: [Song] = []
     @State private var mixCount: Int?
     @State private var loadingRec = false
@@ -643,6 +649,21 @@ struct HomeView: View {
                             Divider().background(Theme.sep).padding(.leading, 22)
                         }
                     }
+
+                    if hasMore {
+                        Button { loadMore() } label: {
+                            HStack(spacing: 6) {
+                                if loadingMore { ProgressView().scaleEffect(0.7) }
+                                Text(loadingMore ? "加载中…" : "加载更多")
+                                    .font(.system(size: 13, weight: .medium))
+                            }
+                            .foregroundStyle(Theme.tint)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(loadingMore)
+                    }
                 }
                 .padding(.top, 4)
             }
@@ -658,16 +679,42 @@ struct HomeView: View {
 
     /// record = true 才计入「熟悉」的词频，打字防抖触发的不算
     private func searchNow(_ kw: String, record: Bool) {
+        // 连打三个词不应该有三份请求同时跑
+        searchTask?.cancel()
+
         searching = true
         searched = true
         results = []
+        page = 1
+        hasMore = true
+        lastKeyword = kw
         if record { library.recordSearch(kw) }
+
         let sources = Library.shared.prefs.enabledSources
-        Task {
-            let list = await SourceRegistry.search(kw, sources: sources)
+        searchTask = Task {
+            let list = await SourceRegistry.search(kw, sources: sources, page: 1)
+            guard !Task.isCancelled else { return }
             await MainActor.run {
                 results = list
+                hasMore = list.count >= 15
                 searching = false
+            }
+        }
+    }
+
+    private func loadMore() {
+        guard !loadingMore, hasMore, !lastKeyword.isEmpty else { return }
+        loadingMore = true
+        let next = page + 1
+        let sources = Library.shared.prefs.enabledSources
+        Task {
+            let more = await SourceRegistry.search(lastKeyword, sources: sources, page: next)
+            await MainActor.run {
+                let known = Set(results.map { $0.dedupeKey })
+                results.append(contentsOf: more.filter { !known.contains($0.dedupeKey) })
+                page = next
+                hasMore = more.count >= 15
+                loadingMore = false
             }
         }
     }

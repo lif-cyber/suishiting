@@ -62,18 +62,18 @@ enum JBSou {
 
     // MARK: 搜索
 
-    static func search(_ keyword: String, kind: Kind) async throws -> [Song] {
+    static func search(_ keyword: String, kind: Kind, page: Int = 1) async throws -> [Song] {
         let kw = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !kw.isEmpty else { return [] }
         let rows = try await rows(kw, kind: kind, retried: false)
         return rows.compactMap { song(from: $0, kind: kind) }
     }
 
-    private static func rows(_ kw: String, kind: Kind, retried: Bool) async throws -> [Any] {
+    private static func rows(_ kw: String, kind: Kind, page: Int = 1, retried: Bool) async throws -> [Any] {
         let ck = try await cookie(force: retried)
         let data = try await HTTP.postForm(
             base,
-            fields: ["input": kw, "filter": "name", "type": kind.rawValue, "page": "1"],
+            fields: ["input": kw, "filter": "name", "type": kind.rawValue, "page": String(page)],
             headers: [
                 "Cookie": ck,
                 "X-Requested-With": "XMLHttpRequest",
@@ -90,7 +90,7 @@ enum JBSou {
         // 业务错误一律 200 + code:403，靠 body 区分是「不支持该站」还是「cookie 过期」
         if J.int(root["code"]) == 403 {
             let message = J.string(root["error"])
-            if !retried { return try await rows(kw, kind: kind, retried: true) }
+            if !retried { return try await rows(kw, kind: kind, page: page, retried: true) }
             throw HTTPError.decode(message.isEmpty ? "403" : message)
         }
         return J.arr(root["data"]) ?? []
