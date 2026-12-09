@@ -154,6 +154,9 @@ struct Prefs: Codable, Equatable {
 
     /// 播放页歌词大小（0.8…1.6 倍）。当前行以 23pt 为基准，这个系数直接乘上去
     var lyricScale: Double = 1.0
+    /// 歌词整体延迟（秒）。TTML 对的是 Apple Music 那一版，换源后播的
+    /// 常常是另一版（前奏长短不同），整首会差一两秒，只能让用户自己微调
+    var lyricOffset: Double = 0
 
     init() {}
 
@@ -163,7 +166,7 @@ struct Prefs: Codable, Equatable {
         case appearance, theme, lyricColor, glass, enabledSources, playMode, rate, volume
         case liveActivity, lockLyrics, islandBars, dynamicAccent, lyricsOnTap
         case autoplayOnLaunch, quality, dynamicBackground, lyricInBar, prefetchNext, fadeIn
-        case lyricScale
+        case lyricScale, lyricOffset
     }
 
     /// 逐键 decodeIfPresent。
@@ -207,6 +210,7 @@ struct Prefs: Codable, Equatable {
         fadeIn = bool(.fadeIn, true)
 
         lyricScale = min(1.6, max(0.8, dbl(.lyricScale, 1.0)))
+        lyricOffset = min(3.0, max(-3.0, dbl(.lyricOffset, 0)))
     }
 }
 

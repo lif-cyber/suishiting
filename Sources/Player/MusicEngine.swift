@@ -128,19 +128,24 @@ final class MusicEngine: NSObject, ObservableObject {
         let start = lyricLines[i].time
         let end = (i + 1 < lyricLines.count) ? lyricLines[i + 1].time : start + 4
         guard end > start else { return 1 }
-        return min(max((time - start) / (end - start), 0), 1)
+        return min(max((lyricNow - start) / (end - start), 0), 1)
     }
+
+    /// 歌词专用时间轴。
+    /// TTML 对的是 Apple Music 那一版，换源后播的常常是另一版（前奏长短不同），
+    /// 整首会差一两秒。用户能在设置里微调，这里统一走这个时间。
+    var lyricNow: Double { time + Library.shared.prefs.lyricOffset }
 
     private func refreshLyricLine() {
         guard !lyricLines.isEmpty else { return }
-        let idx = Lyrics.index(at: time, in: lyricLines)
+        let idx = Lyrics.index(at: lyricNow, in: lyricLines)
         if idx != lineIndex { lineIndex = idx }
     }
 
     /// 先用缓存秒开，再异步补一次网络。取不到词就保持空数组，界面自动退回封面视图
     private func loadLyrics(_ song: Song) {
         lyricLines = Lyrics.cached(song) ?? []
-        lineIndex = Lyrics.index(at: time, in: lyricLines)
+        lineIndex = Lyrics.index(at: lyricNow, in: lyricLines)
         // 本地文件不联外网取词：按名字搜回来十有八九是别的版本
         guard song.source != "local" else { return }
         guard lyricLines.isEmpty else { return }
@@ -151,7 +156,7 @@ final class MusicEngine: NSObject, ObservableObject {
             guard let self, self.current?.id == song.id else { return }
             if !quick.isEmpty, self.lyricLines.isEmpty {
                 self.lyricLines = quick
-                self.lineIndex = Lyrics.index(at: self.time, in: quick)
+                self.lineIndex = Lyrics.index(at: self.lyricNow, in: quick)
                 self.pushLiveActivity()
             }
 
@@ -160,7 +165,7 @@ final class MusicEngine: NSObject, ObservableObject {
                karaoke.contains(where: { $0.chars != nil }) {
                 guard self.current?.id == song.id else { return }
                 self.lyricLines = karaoke
-                self.lineIndex = Lyrics.index(at: self.time, in: karaoke)
+                self.lineIndex = Lyrics.index(at: self.lyricNow, in: karaoke)
                 self.pushLiveActivity()
             }
         }

@@ -213,9 +213,9 @@ struct PlayerView: View {
 
                             Group {
                                 if on {
-                                    // 当前行逐字染色；别再叠 foregroundStyle，会盖掉逐字颜色
-                                    Text(karaoke(line, index: pair.offset, now: engine.time))
-                                        .font(.system(size: 23 * lyricScale, weight: .bold))
+                                    // 当前行走真逐字：每个字内部按它自己的起止时间
+                                    // 从左到右涂过去，而不是整块跳色
+                                    karaokeLine(line, now: engine.lyricNow)
                                 } else {
                                     Text(line.text.isEmpty ? "♪" : line.text)
                                         .font(.system(size: 16 * lyricScale))
@@ -359,30 +359,59 @@ struct PlayerView: View {
     /// 没有真逐字时间轴（QQ/网易的 yrc 现在都取不到），按行时长 × 字数铺开，
     /// 观感上是一颗一颗点亮，而不是整行一次性变色。
     /// 有 TTML 逐字数据就按字自己的时间点亮；没有才退化成「行内均分」
-    private func karaoke(_ line: LyricLine, index: Int, now: Double) -> AttributedString {
-        if let chars = line.chars, !chars.isEmpty {
-            var out = AttributedString()
-            for c in chars {
-                var piece = AttributedString(c.text)
-                piece.foregroundColor = now >= c.start ? lyricTint : Theme.label2.opacity(0.7)
-                out.append(piece)
+    /// 当前行的逐字渲染。
+    ///
+    /// 以前是「这个字到点了就整块换色」，看着一格一格跳；现在每个字内部
+    /// 再按 `(now - start) / (end - start)` 把颜色从左往右推过去，
+    /// 所以是连续的「涂色」，跟 Apple Music 和网页版一致。
+    /// 一个字只有 0.3~0.5 秒，得拿到每个字的真实宽度，所以按字排布。
+    @ViewBuilder
+    private func karaokeLine(_ line: LyricLine, now: Double) -> some View {
+        let chars = line.chars ?? []
+        // 提前 45ms：人耳听到某个字比它的时间戳略晚，不补这一点永远慢半拍
+        let t = now + 0.045
+
+        if chars.isEmpty {
+            // 只有行级时间（没有 TTML 逐字）时不要「按字数匀着刷」冒充逐字：
+            // 一句唱 3 秒 8 个字，刷到第一个字时人已经唱到第三个，看着就是慢半拍。
+            // 直接整句点亮，跟 Apple Music 的行高亮一致。
+            Text(line.text.isEmpty ? "♪" : line.text)
+                .font(.system(size: 23 * lyricScale, weight: .bold))
+                .foregroundStyle(lyricTint)
+                .frame(maxWidth: .infinity)
+        } else {
+            FlowLayout(lineSpacing: 3) {
+                ForEach(Array(chars.enumerated()), id: \.offset) { _, c in
+                    charView(c, at: t)
+                }
             }
-            return out
+            .frame(maxWidth: .infinity)
         }
+    }
 
-        let text = line.text.isEmpty ? "♪" : line.text
-        let progress = engine.progressInLine(index)
-        let all = Array(text)
-        guard !all.isEmpty else { return AttributedString(text) }
-        let filled = Int((Double(all.count) * progress).rounded(.down))
-
-        var out = AttributedString()
-        for (i, c) in all.enumerated() {
-            var piece = AttributedString(String(c))
-            piece.foregroundColor = i < filled ? lyricTint : Theme.label2.opacity(0.7)
-            out.append(piece)
+    private func charView(_ c: LyricChar, at t: Double) -> some View {
+        let p = fillRatio(c, at: t)
+        return ZStack(alignment: .leading) {
+            Text(c.text)
+                .foregroundStyle(Theme.label2.opacity(0.5))
+            Text(c.text)
+                .foregroundStyle(lyricTint)
+                .mask(alignment: .leading) {
+                    GeometryReader { g in
+                        Rectangle().frame(width: g.size.width * p, alignment: .leading)
+                    }
+                }
         }
-        return out
+        .font(.system(size: 23 * lyricScale, weight: .bold))
+    }
+
+    /// 这个字涂到几成
+    private func fillRatio(_ c: LyricChar, at t: Double) -> Double {
+        if t <= c.start { return 0 }
+        if t >= c.end { return 1 }
+        let d = c.end - c.start
+        guard d > 0.03 else { return 1 }
+        return (t - c.start) / d
     }
 
     private var artistLine: String {
@@ -621,6 +650,70 @@ extension PlayMode {
         case .loop: return .single
         case .single: return .shuffle
         case .shuffle: return .sequential
+        }
+    }
+}
+
+// MARK: - 逐字排布
+
+/// 把每个字当独立子视图排，按可用宽度自动折行、每行居中。
+///
+/// 为什么不用 HStack：歌词一行二十几个字，HStack 不换行会直接顶出屏幕。
+/// 用 Layout 才有「每个字的真实宽度」——逐字涂色必须知道字宽，
+/// 否则只能用整行百分比估，遇到中英混排就会错位。
+struct FlowLayout: Layout {
+    var lineSpacing: CGFloat = 3
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxW = proposal.width ?? .infinity
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var lineH: CGFloat = 0
+        var widest: CGFloat = 0
+
+        for sv in subviews {
+            let s = sv.sizeThatFits(.unspecified)
+            if x > 0, x + s.width > maxW {
+                y += lineH + lineSpacing
+                x = 0
+                lineH = 0
+            }
+            x += s.width
+            lineH = max(lineH, s.height)
+            widest = max(widest, x)
+        }
+        return CGSize(width: proposal.width ?? widest, height: y + lineH)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let maxW = bounds.width
+
+        var lines: [[(index: Int, size: CGSize)]] = [[]]
+        var widths: [CGFloat] = [0]
+
+        for (i, sv) in subviews.enumerated() {
+            let s = sv.sizeThatFits(.unspecified)
+            let last = widths.count - 1
+            if widths[last] > 0, widths[last] + s.width > maxW {
+                lines.append([])
+                widths.append(0)
+            }
+            lines[lines.count - 1].append((i, s))
+            widths[widths.count - 1] += s.width
+        }
+
+        var y = bounds.minY
+        for (li, line) in lines.enumerated() {
+            let lh = line.map { $0.size.height }.max() ?? 0
+            var x = bounds.minX + max(0, (maxW - widths[li]) / 2)
+            for item in line {
+                subviews[item.index].place(
+                    at: CGPoint(x: x, y: y + (lh - item.size.height) / 2),
+                    proposal: ProposedViewSize(item.size)
+                )
+                x += item.size.width
+            }
+            y += lh + lineSpacing
         }
     }
 }

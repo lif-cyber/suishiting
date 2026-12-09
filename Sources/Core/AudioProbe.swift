@@ -16,8 +16,18 @@ enum AudioProbe {
     private static let ua = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) "
         + "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
 
+    /// 同一个地址只探一次。一首歌会经历「起播 → 预取下一首 → 失败重试」，
+    /// 每步都读一遍 moov 太浪费；探测失败也记下来，别反复等超时。
+    private static var cache: [String: Double] = [:]
+    private static let lock = NSLock()
+
     /// 读真实音频时长。读不出来返回 nil（网络问题不该把一首好歌判死）。
     static func realDuration(_ raw: String, timeout: Double = 3.5) async -> Double? {
+        lock.lock()
+        let hit = cache[raw]
+        lock.unlock()
+        if let hit { return hit > 0 ? hit : nil }
+
         guard let url = URLSafe.url(raw) else { return nil }
 
         var headers: [String: String] = ["User-Agent": ua]
@@ -33,7 +43,7 @@ enum AudioProbe {
 
         // 探测必须有时限：某些 CDN 读 moov 会挂住十几秒，
         // 不能为了验一首歌把起播拖成转圈。
-        return await withTaskGroup(of: Double?.self) { group in
+        let seconds = await withTaskGroup(of: Double?.self) { group in
             group.addTask {
                 guard let d = try? await asset.load(.duration) else { return nil }
                 let s = CMTimeGetSeconds(d)
@@ -51,6 +61,12 @@ enum AudioProbe {
             }
             return out
         }
+
+        lock.lock()
+        if cache.count > 240 { cache.removeAll() }
+        cache[raw] = seconds ?? -1
+        lock.unlock()
+        return seconds
     }
 
     /// expected 是歌曲本身的时长（榜单/搜索接口给的，可能为 0）。

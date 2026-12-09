@@ -258,6 +258,33 @@ struct SettingsSheet: View {
                     .buttonStyle(.plain)
                 }
                 .padding(.vertical, 11)
+
+                Divider().background(Theme.sep)
+
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text("歌词延迟").font(.system(size: 15)).foregroundStyle(Theme.label)
+                        Spacer()
+                        Text(String(format: "%+.1f 秒", library.prefs.lyricOffset))
+                            .font(.system(size: 12, weight: .medium).monospacedDigit())
+                            .foregroundStyle(Theme.label2)
+                    }
+                    Text("歌词比人声慢就往左调、快就往右调。换源之后播的版本和歌词不是同一版时，用它对齐。")
+                        .font(.system(size: 11)).foregroundStyle(Theme.label2)
+
+                    Slider(value: $library.prefs.lyricOffset, in: -2...2, step: 0.1)
+                        .tint(Theme.tint)
+
+                    Button {
+                        library.prefs.lyricOffset = 0
+                    } label: {
+                        Text("恢复默认")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(Theme.tint)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.vertical, 11)
             }
             Text("律动条是按节拍算出来的，不是真实频谱——系统不给第三方读音频电平。")
                 .font(.system(size: 11))
@@ -508,7 +535,7 @@ struct SettingsSheet: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("随身听").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.label)
-                        Text("版本 1.0.4").font(.system(size: 12)).foregroundStyle(Theme.label2)
+                        Text("版本 1.0.5").font(.system(size: 12)).foregroundStyle(Theme.label2)
                     }
                     Spacer()
                 }
