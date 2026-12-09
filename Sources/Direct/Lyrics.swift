@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - 歌词行
 
-struct LyricLine: Identifiable, Hashable {
+struct LyricLine: Identifiable, Hashable, Codable {
     var time: TimeInterval
     var text: String
     /// 逐字时间轴（来自 TTML / YRC 一类）。没有就是普通行歌词
@@ -11,7 +11,7 @@ struct LyricLine: Identifiable, Hashable {
     var id: TimeInterval { time }
 }
 
-struct LyricChar: Hashable {
+struct LyricChar: Hashable, Codable {
     var text: String
     var start: TimeInterval
     var end: TimeInterval
