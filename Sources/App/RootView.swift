@@ -119,7 +119,7 @@ struct LegacyRoot: View {
             }
         }
         .sheet(isPresented: $showQueue) {
-            QueueSheet().presentationDetents([.medium, .large])
+            QueueSheet().presentationDetents([.large])
         }
     }
 

@@ -70,7 +70,7 @@ struct ModernRoot: View {
                 .navigationTransition(.zoom(sourceID: PlayerAnchor.nowPlaying, in: playerNS))
         }
         .sheet(isPresented: $showQueue) {
-            QueueSheet().presentationDetents([.medium, .large])
+            QueueSheet().presentationDetents([.large])
         }
         .task {
             _ = Diag.shared

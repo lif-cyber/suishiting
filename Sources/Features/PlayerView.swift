@@ -60,7 +60,7 @@ struct PlayerView: View {
             .clipShape(RoundedRectangle(cornerRadius: 40 * dragProgress, style: .continuous))
         }
         .modifier(DragToClose(enabled: allowsDrag, dragY: $dragY, onClose: { close() }))
-        .sheet(isPresented: $showingQueue) { QueueSheet().presentationDetents([.medium, .large]) }
+        .sheet(isPresented: $showingQueue) { QueueSheet().presentationDetents([.large]) }
         .sheet(isPresented: $showingAdd) { AddToPlaylistSheet(song: song).presentationDetents([.medium]) }
     }
 
