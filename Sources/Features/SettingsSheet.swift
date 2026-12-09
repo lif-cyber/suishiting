@@ -113,6 +113,23 @@ struct SettingsSheet: View {
                     .pickerStyle(.segmented)
                 }
                 .padding(.vertical, 11)
+                Divider().background(Theme.sep)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("歌词高亮色").font(.system(size: 15)).foregroundStyle(Theme.label)
+                    Text("播放页当前那一句的颜色")
+                        .font(.system(size: 11)).foregroundStyle(Theme.label2)
+                    HStack(spacing: 14) {
+                        lyricSwatch("auto", color: nil, label: "封面")
+                        lyricSwatch("#007AFF", color: Color(hex: 0x007AFF), label: "蓝")
+                        lyricSwatch("#FA2D48", color: Color(hex: 0xFA2D48), label: "红")
+                        lyricSwatch("#34C759", color: Color(hex: 0x34C759), label: "绿")
+                        lyricSwatch("#AF52DE", color: Color(hex: 0xAF52DE), label: "紫")
+                        lyricSwatch("#FF9500", color: Color(hex: 0xFF9500), label: "橙")
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.top, 2)
+                }
+                .padding(.vertical, 11)
             }
             Text("律动条是按节拍算出来的，不是真实频谱——系统不给第三方读音频电平。")
                 .font(.system(size: 11))
@@ -309,6 +326,33 @@ struct SettingsSheet: View {
                 .buttonStyle(.plain)
         }
         .padding(.vertical, 11)
+    }
+
+    private func lyricSwatch(_ value: String, color: Color?, label: String) -> some View {
+        let on = library.prefs.lyricColor == value || (value == "auto" && library.prefs.lyricColor.isEmpty)
+        return VStack(spacing: 4) {
+            ZStack {
+                if let color {
+                    Circle().fill(color)
+                } else {
+                    // 跟随封面：用一个渐变示意
+                    Circle().fill(AngularGradient(
+                        colors: [Color(hex: 0x007AFF), Color(hex: 0xFA2D48), Color(hex: 0xFF9500), Color(hex: 0x34C759), Color(hex: 0x007AFF)],
+                        center: .center
+                    ))
+                }
+                if on {
+                    Circle().stroke(Theme.label, lineWidth: 2)
+                        .padding(-3)
+                }
+            }
+            .frame(width: 24, height: 24)
+
+            Text(label)
+                .font(.system(size: 10))
+                .foregroundStyle(on ? Theme.label : Theme.label3)
+        }
+        .onTapGesture { library.prefs.lyricColor = value }
     }
 
     private func binding(for id: String) -> Binding<Bool> {

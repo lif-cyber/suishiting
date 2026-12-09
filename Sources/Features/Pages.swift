@@ -145,6 +145,7 @@ struct HomeView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
+                    ScrollTopSentinel()
                     header
                     searchBar
                     if searched {
@@ -158,6 +159,7 @@ struct HomeView: View {
             }
             .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.immediately)
+            .trackScrollCollapse()
             .navigationBarHidden(true)
             .sheet(isPresented: $showSettings) {
                 SettingsSheet().presentationDetents([.large])
@@ -523,13 +525,14 @@ struct RankView: View {
     @ObservedObject private var library = Library.shared
 
     private let plats: [(id: String, name: String)] = [
-        ("qq", "QQ音乐"), ("ne", "网易云")
+        ("qq", "QQ音乐"), ("ne", "网易云"), ("kg", "酷狗")
     ]
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
+                    ScrollTopSentinel()
                     Text("排行榜")
                         .font(.system(size: 30, weight: .bold))
                         .foregroundStyle(Theme.label)
@@ -593,6 +596,7 @@ struct RankView: View {
                 .padding(.bottom, 16)
             }
             .scrollIndicators(.hidden)
+            .trackScrollCollapse()
             .navigationBarHidden(true)
             .navigationDestination(for: ChartInfo.self) { c in
                 ChartDetailView(chart: c)
@@ -701,6 +705,7 @@ struct MineView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
+                    ScrollTopSentinel()
                     Text("我的音乐")
                         .font(.system(size: 30, weight: .bold))
                         .foregroundStyle(Theme.label)
@@ -809,6 +814,7 @@ struct MineView: View {
                 .padding(.bottom, 16)
             }
             .scrollIndicators(.hidden)
+            .trackScrollCollapse()
             .navigationBarHidden(true)
             .sheet(isPresented: $showSettings) {
                 SettingsSheet().presentationDetents([.large])

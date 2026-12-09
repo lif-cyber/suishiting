@@ -33,15 +33,17 @@ enum AppTab: String, CaseIterable, Identifiable {
 struct RootView: View {
     @State private var tab: AppTab = .home
     @State private var showPlayer = false
+    @StateObject private var hub = ScrollHub()
 
     var body: some View {
         ZStack {
             Theme.bg.ignoresSafeArea()
             content
+                .environmentObject(hub)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             // 原网页底部是不带底的浮动层，内容能从胶囊两侧透出来，所以这里不能加背景
-            DockBar(tab: $tab, onOpenPlayer: { showPlayer = true })
+            DockBar(tab: $tab, collapsed: hub.collapsed, onOpenPlayer: { showPlayer = true })
         }
         .fullScreenCover(isPresented: $showPlayer) {
             PlayerView()

@@ -36,9 +36,28 @@ enum Charts {
         .init(id: "ne:991319590", name: "中文说唱榜", desc: "网易云说唱", plat: "ne")
     ]
 
+    /// 酷狗用 m.kugou.com 的 rank/info，免签名直出；rankid 是实测拉下来的
+    static let kg: [ChartInfo] = [
+        .init(id: "kg:8888", name: "TOP500", desc: "酷狗 · 全站总榜 · 每日更新", plat: "kg"),
+        .init(id: "kg:6666", name: "飙升榜", desc: "酷狗 · 涨得最快", plat: "kg"),
+        .init(id: "kg:74534", name: "新歌榜", desc: "酷狗 · 每日上新", plat: "kg"),
+        .init(id: "kg:31308", name: "内地榜", desc: "酷狗 · 华语内地", plat: "kg"),
+        .init(id: "kg:82831", name: "网络热歌榜", desc: "酷狗 · 全网热歌", plat: "kg"),
+        .init(id: "kg:52144", name: "短视频热歌榜", desc: "酷狗 · 短视频 BGM", plat: "kg"),
+        .init(id: "kg:51341", name: "民谣榜", desc: "酷狗 · 民谣", plat: "kg"),
+        .init(id: "kg:59896", name: "摇滚榜", desc: "酷狗 · 摇滚", plat: "kg"),
+        .init(id: "kg:33160", name: "电音榜", desc: "酷狗 · 电音", plat: "kg"),
+        .init(id: "kg:24971", name: "DJ热歌榜", desc: "酷狗 · DJ", plat: "kg"),
+        .init(id: "kg:80025", name: "国乐榜", desc: "酷狗 · 国风器乐", plat: "kg"),
+        .init(id: "kg:85897", name: "国潮音乐榜", desc: "酷狗 · 国潮", plat: "kg"),
+        .init(id: "kg:59900", name: "纯音乐榜", desc: "酷狗 · 纯音乐", plat: "kg"),
+        .init(id: "kg:100530", name: "视频号热歌榜", desc: "酷狗 · 视频号", plat: "kg")
+    ]
+
     static func list(_ plat: String) -> [ChartInfo] {
         switch plat {
         case "ne": return ne
+        case "kg": return kg
         default: return qq
         }
     }
@@ -52,6 +71,7 @@ enum Charts {
 
     static func songs(_ chart: ChartInfo, offset: Int = 0, limit: Int = 40) async -> [Song] {
         if chart.plat == "ne" { return await netease(chart, offset: offset, limit: limit) }
+        if chart.plat == "kg" { return await kugou(chart, offset: offset, limit: limit) }
         return await qq(chart, offset: offset, limit: limit)
     }
 
@@ -88,8 +108,7 @@ enum Charts {
         return out
     }
 
-    private static func netease(_ chart: ChartInfo, offset: Int, limit: Int) async -> [Song] {
-        let pid = chart.id.replacingOccurrences(of: "ne:", with: "")
+    private static func netease(_ chart: ChartInfo, offset: Int, limit: Int) async -> [Song] {        let pid = chart.id.replacingOccurrences(of: "ne:", with: "")
         // 这个接口只认「取多少」，不认起点，所以一次多拿点再自己切
         let want = min(offset + limit, 200)
         let u = "https://music.163.com/api/v6/playlist/detail?id=\(pid)&n=\(want)&s=0"
@@ -117,6 +136,45 @@ enum Charts {
                 cover: J.string(J.value(d, "al.picUrl")),
                 duration: J.double(d["dt"]) / 1000.0,
                 source: SourceID.netease
+            ))
+        }
+        return out
+    }
+
+    /// 酷狗：m.kugou.com 的 rank/info 免签名直出，分页用 page（每页 30 条）。
+    /// filename 是「歌手 - 歌名」，拆一下；hash 当 id，取址时靠按名重搜。
+    private static func kugou(_ chart: ChartInfo, offset: Int, limit: Int) async -> [Song] {
+        let rid = chart.id.replacingOccurrences(of: "kg:", with: "")
+        let page = offset / 30 + 1
+        let u = "https://m.kugou.com/rank/info/?rankid=\(rid)&page=\(page)&json=true"
+
+        guard let root = try? await HTTP.json(u, referer: "https://m.kugou.com/") else { return [] }
+        guard let rows = J.arr(J.value(root, "songs.list")) else { return [] }
+
+        var out: [Song] = []
+        // 同一页里再从 offset 起点切一次，保证翻页对得上
+        let skip = offset % 30
+        for row in rows.dropFirst(skip).prefix(limit) {
+            guard let d = J.dict(row) else { continue }
+            let hash = J.string(d["hash"])
+            guard !hash.isEmpty else { continue }
+
+            let file = J.string(d["filename"])
+            var singer = Entities.decode(J.string(d["singername"]))
+            var name = file
+            if let r = file.range(of: " - ") {
+                singer = String(file[..<r.lowerBound])
+                name = String(file[r.upperBound...])
+            }
+
+            out.append(Song(
+                id: hash,
+                name: name.trimmingCharacters(in: .whitespaces),
+                artist: singer.trimmingCharacters(in: .whitespaces),
+                album: "",
+                cover: "",
+                duration: J.double(d["duration"]),
+                source: SourceID.kugou
             ))
         }
         return out

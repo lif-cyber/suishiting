@@ -364,6 +364,12 @@ enum SourceRegistry {
             throw HTTPError.empty
         }
 
+        // 酷狗只拿到 hash，官方取址要签名，直接走聚合站按名重搜（优先酷狗自己的源）
+        if song.source == SourceID.kugou {
+            if let u = await JBSou.pick(song, kinds: [.kugou, .kuwo, .netease, .qq]) { return u }
+            return try await fallbackToKuwo(song)
+        }
+
         // 聚合站给的结果自带 sign，直接跟随 302 最快；过期了再按名重搜
         if song.id.hasPrefix(JBSou.mark) {
             if let u = try? await JBSou.resolve(song.id) { return u }

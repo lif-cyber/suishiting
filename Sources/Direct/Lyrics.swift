@@ -44,6 +44,13 @@ enum Lyrics {
             lines = await viaJBSouSearch(song)
         }
 
+        // 有些 LRC 第一行就是「歌名-歌手」，也会被当歌词显示
+        let wantName = Song.normalize(song.name)
+        if wantName.count >= 2, let first = lines.first,
+           Song.normalize(first.text).contains(wantName) {
+            lines.removeFirst()
+        }
+
         lock.lock()
         cache[song.dedupeKey] = lines
         lock.unlock()
@@ -133,6 +140,8 @@ enum Lyrics {
             guard !stamps.isEmpty else { continue }
 
             let text = clean(String(rest))
+            // 词:xxx / 曲:xxx / 【版权声明】这类不是歌词，丢掉
+            guard !isCredit(text) else { continue }
             for t in stamps {
                 out.append(LyricLine(time: t, text: text))
             }
@@ -158,6 +167,27 @@ enum Lyrics {
         t = t.replacingOccurrences(of: "\r", with: "")
         t = t.trimmingCharacters(in: .whitespaces)
         return t
+    }
+
+    /// 判断是不是「制作信息」而不是歌词。
+    /// 国内平台的 LRC 几乎都会在头部塞 作词/作曲/编曲/【未经许可不得翻唱】这些东西，
+    /// 不过滤的话播放页会一本正经地把它们当歌词滚给你看。
+    private static let creditKeys = [
+        "作词", "作曲", "编曲", "制作人", "制作", "混音", "母带", "录音", "和声",
+        "监制", "出品", "发行", "统筹", "企划", "配唱", "吉他", "贝斯", "鼓",
+        "键盘", "弦乐", "演唱", "原唱", "词", "曲", "OP", "SP"
+    ]
+
+    static func isCredit(_ raw: String) -> Bool {
+        let t = raw.trimmingCharacters(in: .whitespaces)
+        if t.isEmpty { return false }
+        if t.hasPrefix("【") && t.hasSuffix("】") { return true }
+        if t.hasPrefix("[") && t.hasSuffix("]") { return true }
+        if t.contains("未经") && (t.contains("许可") || t.contains("授权")) { return true }
+        for k in creditKeys where t.hasPrefix(k + ":") || t.hasPrefix(k + "：") {
+            return true
+        }
+        return false
     }
 
     /// 排序 + 同一时间戳去重（酷我常回重复行）

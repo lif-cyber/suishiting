@@ -22,6 +22,13 @@ struct PlayerView: View {
         library.prefs.dynamicAccent ? Color.accent(engine.accentHex) : Theme.tint
     }
 
+    /// 歌词高亮色：设置里选了固定色就用它，选「跟随封面」就用封面主色
+    private var lyricTint: Color {
+        let raw = library.prefs.lyricColor
+        if raw.isEmpty || raw == "auto" { return accent }
+        return Color(hexString: raw) ?? accent
+    }
+
     var body: some View {
         ZStack {
             backdrop
@@ -55,14 +62,21 @@ struct PlayerView: View {
 
     private var backdrop: some View {
         ZStack {
+            Theme.bg
+
             if let art = engine.artworkBlur, library.prefs.dynamicBackground {
-                // 引擎已经把它降到 32×32，这里不再跑 blur，交给插值拉伸
-                Image(uiImage: art)
-                    .resizable()
-                    .interpolation(.medium)
-                    .scaledToFill()
-                    // 深色模式下必须用黑蒙版，否则整页刷白、白字全看不见
+                // 关键：用 Color.clear 当「尺寸模板」再接 overlay。
+                // 直接放 scaledToFill 的 Image 会把 ZStack 撑到图片的填充尺寸
+                // （横图比屏幕宽），整页内容就被挤出屏幕外——就是标题跑到左边那种。
+                Color.clear
+                    .overlay(
+                        Image(uiImage: art)
+                            .resizable()
+                            .interpolation(.medium)
+                            .scaledToFill()
+                    )
                     .overlay(Color.dyn(light: 0xFFFFFF, dark: 0x000000).opacity(0.55))
+                    .clipped()
                     .ignoresSafeArea()
             } else {
                 LinearGradient(
@@ -149,7 +163,7 @@ struct PlayerView: View {
                             let on = pair.offset == engine.lineIndex
                             Text(line.text.isEmpty ? "♪" : line.text)
                                 .font(.system(size: on ? 23 : 16, weight: on ? .bold : .regular))
-                                .foregroundStyle(on ? Theme.blue : Theme.label2)
+                                .foregroundStyle(on ? lyricTint : Theme.label2)
                                 .multilineTextAlignment(.center)
                                 .frame(maxWidth: .infinity)
                                 .id(line.id)
@@ -179,20 +193,22 @@ struct PlayerView: View {
     }
 
     private var titleBlock: some View {
-        HStack(alignment: .center, spacing: 12) {
+        HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(song?.name ?? "")
                     .font(.system(size: 22, weight: .bold))
                     .foregroundStyle(Theme.label)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .truncationMode(.tail)
+                    .minimumScaleFactor(0.8)
                 Text(artistLine)
                     .font(.system(size: 13))
                     .foregroundStyle(Theme.label2)
                     .lineLimit(1)
             }
-
-            Spacer(minLength: 0)
+            // 必须显式占满剩余宽度，否则超长歌名会按理想宽度排版，
+            // 把右边的收藏/加歌单挤出屏幕
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             circleButton("heart.fill", on: song.map { library.isFavorite($0) } == true) {
                 if let s = song { _ = library.toggleFavorite(s) }

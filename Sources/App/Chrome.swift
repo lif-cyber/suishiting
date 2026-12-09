@@ -8,11 +8,21 @@ import UIKit
 ///   .mini 封面 46×46 圆角 9，标题 14.5 semibold，副标题 12，顶部进度线 2px
 struct DockBar: View {
     @Binding var tab: AppTab
+    var collapsed: Bool = false
     var onOpenPlayer: () -> Void
 
     var body: some View {
         VStack(spacing: 8) {
+            // 下拉时播放条收进 Tab 栏：高度归零 + 淡出 + 轻微下沉，Tab 栏自己不动
             MiniBar(onTap: onOpenPlayer)
+                .frame(height: collapsed ? 0 : nil)
+                .opacity(collapsed ? 0 : 1)
+                .scaleEffect(collapsed ? 0.94 : 1, anchor: .bottom)
+                .offset(y: collapsed ? 14 : 0)
+                .clipped()
+                .allowsHitTesting(!collapsed)
+                .animation(.spring(response: 0.34, dampingFraction: 0.84), value: collapsed)
+
             TabBar(selection: $tab)
         }
         .padding(.horizontal, 10)
