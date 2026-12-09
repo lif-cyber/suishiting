@@ -24,52 +24,51 @@ struct ModernRoot: View {
     @Namespace private var playerNS
 
     var body: some View {
-        ZStack {
-            TabView(selection: $tab) {
-                Tab("主页", systemImage: "house", value: AppTab.home) {
-                    HomeView()
-                }
-                Tab("排行榜", systemImage: "chart.bar", value: AppTab.rank) {
-                    RankView()
-                }
-                Tab("我的", systemImage: "heart", value: AppTab.mine) {
-                    MineView()
-                }
-                // role: .search 是唯一能在最小化后保留下来的标签。
-                // 苹果的 Music 右边那个圆钮就是它——原本想给「我的」用
-                // TabRole.prominent，但 Xcode 26 的 SDK 里还没有这个符号。
-                Tab(value: AppTab.search, role: .search) {
-                    SearchPage()
-                }
+        TabView(selection: $tab) {
+            Tab("主页", systemImage: "house", value: AppTab.home) {
+                HomeView()
             }
-            .tabBarMinimizeBehavior(.onScrollDown)
-            .tabViewBottomAccessory {
-                if engine.current != nil {
-                    MiniBar(
-                        onTap: { showPlayer = true },
-                        onOpenQueue: { showQueue = true },
-                        glass: false
-                    )
-                    // accessory 是系统容器，里面单靠 MiniBar 自己的 onTapGesture
-                    // 有时收不到点击（内容被裁剪后命中区变空），外面再兜一层
-                    .contentShape(Rectangle())
-                    .onTapGesture { showPlayer = true }
-                }
+            Tab("排行榜", systemImage: "chart.bar", value: AppTab.rank) {
+                RankView()
             }
-            .environmentObject(hub)
-
-            // 播放页不走 fullScreenCover 了。
-            // 它在 TabView 容器里连着两次静默失败（点了完全没反应，
-            // 连错误都没有），继续猜没有意义。直接叠一层最可靠。
-            if showPlayer {
-                PlayerView(onClose: { showPlayer = false })
-                    .zIndex(10)
-                    .transition(.opacity)
+            Tab("我的", systemImage: "heart", value: AppTab.mine) {
+                MineView()
+            }
+            // role: .search 是唯一能在最小化后保留下来的标签。
+            // 苹果的 Music 右边那个圆钮就是它——原本想给「我的」用
+            // TabRole.prominent，但 Xcode 26 的 SDK 里还没有这个符号。
+            Tab(value: AppTab.search, role: .search) {
+                SearchPage()
             }
         }
-        .animation(.easeInOut(duration: 0.2), value: showPlayer)
-        // 放在 TabView 外层：挂在 TabView 上时，presentation 会和它自己的
-        // 容器打架，表现就是「点了没反应」
+        .tabBarMinimizeBehavior(.onScrollDown)
+        .tabViewBottomAccessory {
+            if engine.current != nil {
+                MiniBar(
+                    onTap: openPlayer,
+                    onOpenQueue: { showQueue = true },
+                    glass: false,
+                    playerNS: playerNS
+                )
+            }
+        }
+        .environmentObject(hub)
+        // 播放页：iOS 18 的系统 zoom 转场。
+        //
+        // 之前两次「点了没反应」不是转场本身的问题，是两个前提没满足：
+        //   1. 源视图从没打上 matchedTransitionSource（playerNS 声明了但没人用），
+        //      zoom 拿不到起点，系统只能干瞪眼；
+        //   2. 触发用的是 onTapGesture，而 accessory 是系统托管的容器，
+        //      普通手势识别器在里面收不到 touch —— 连 showPlayer 都没被置上。
+        // 现在源在 MiniBar 上（同一 Namespace、同一 id），触发走 Button，
+        // fullScreenCover 挂在 TabView 这一层，系统拿得到两端的几何。
+        .fullScreenCover(isPresented: $showPlayer) {
+            PlayerView(onClose: closePlayer, allowsDrag: false)
+                .onAppear {
+                    Diag.shared.record(source: "ui", op: "player.cover", ok: true, ms: 0, detail: "presented")
+                }
+                .navigationTransition(.zoom(sourceID: PlayerAnchor.nowPlaying, in: playerNS))
+        }
         .sheet(isPresented: $showQueue) {
             QueueSheet().presentationDetents([.medium, .large])
         }
@@ -82,5 +81,15 @@ struct ModernRoot: View {
                 diskPath: "suishiting-images"
             )
         }
+    }
+
+    private func openPlayer() {
+        // 留一条埋点：万一还是打不开，诊断页能分清是「没点到」还是「没弹出来」
+        Diag.shared.record(source: "ui", op: "player.tap", ok: true, ms: 0, detail: "accessory")
+        showPlayer = true
+    }
+
+    private func closePlayer() {
+        showPlayer = false
     }
 }
