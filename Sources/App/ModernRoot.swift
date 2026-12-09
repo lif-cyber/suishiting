@@ -57,15 +57,19 @@ struct ModernRoot: View {
                 }
             }
             .environmentObject(hub)
+
+            // 播放页不走 fullScreenCover 了。
+            // 它在 TabView 容器里连着两次静默失败（点了完全没反应，
+            // 连错误都没有），继续猜没有意义。直接叠一层最可靠。
+            if showPlayer {
+                PlayerView(onClose: { showPlayer = false })
+                    .zIndex(10)
+                    .transition(.opacity)
+            }
         }
+        .animation(.easeInOut(duration: 0.2), value: showPlayer)
         // 放在 TabView 外层：挂在 TabView 上时，presentation 会和它自己的
         // 容器打架，表现就是「点了没反应」
-        // 先把 zoom 转场摘掉。它在 accessory 里找不到源视图时会让整个
-        // presentation 静默失败——表现就是「点了没反应」。
-        // 功能优先，动画等确认能打开之后再单独加回来。
-        .fullScreenCover(isPresented: $showPlayer) {
-            PlayerView(onClose: { showPlayer = false }, allowsDrag: false)
-        }
         .sheet(isPresented: $showQueue) {
             QueueSheet().presentationDetents([.medium, .large])
         }

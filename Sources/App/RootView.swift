@@ -50,7 +50,6 @@ struct LegacyRoot: View {
     @State private var showPlayer = false
     @State private var showQueue = false
     @StateObject private var hub = ScrollHub()
-    @Environment(\.scenePhase) private var phase
     @ObservedObject private var engine = MusicEngine.shared
 
     /// 迷你播放条和播放页共用。iOS 18 的 zoom 转场靠这个 Namespace 配对。
@@ -119,13 +118,6 @@ struct LegacyRoot: View {
         }
         .sheet(isPresented: $showQueue) {
             QueueSheet().presentationDetents([.medium, .large])
-        }
-        .onChange(of: phase) { _, now in
-            // 从锁屏点开（或从桌面回来）时，只要在播就直接进播放页——
-            // 系统卡片点封面本来就会打开 App，这里把「打开后看到歌词」补齐。
-            if now == .active, engine.current != nil, engine.isPlaying, !showPlayer {
-                showPlayer = true
-            }
         }
     }
 
