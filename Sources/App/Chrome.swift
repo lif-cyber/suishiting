@@ -13,20 +13,102 @@ struct DockBar: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            // 下拉时播放条收进 Tab 栏：高度归零 + 淡出 + 轻微下沉，Tab 栏自己不动
-            MiniBar(onTap: onOpenPlayer)
-                .frame(height: collapsed ? 0 : nil)
-                .opacity(collapsed ? 0 : 1)
-                .scaleEffect(collapsed ? 0.94 : 1, anchor: .bottom)
-                .offset(y: collapsed ? 14 : 0)
-                .clipped()
-                .allowsHitTesting(!collapsed)
-                .animation(.spring(response: 0.34, dampingFraction: 0.84), value: collapsed)
+            // 展开：整条；收起：缩成左边一个窄胶囊（Apple Music 那种）
+            if collapsed {
+                HStack {
+                    MiniPill(onTap: onOpenPlayer)
+                    Spacer(minLength: 0)
+                }
+                .transition(
+                    .scale(scale: 0.86, anchor: .bottomLeading).combined(with: .opacity)
+                )
+            } else {
+                MiniBar(onTap: onOpenPlayer)
+                    .transition(
+                        .scale(scale: 0.98, anchor: .bottom).combined(with: .opacity)
+                    )
+            }
 
             TabBar(selection: $tab)
         }
         .padding(.horizontal, 10)
         .padding(.bottom, 6)
+        .animation(.spring(response: 0.36, dampingFraction: 0.82), value: collapsed)
+    }
+}
+
+// MARK: - 收起态的小胶囊
+
+struct MiniPill: View {
+    @ObservedObject private var engine = MusicEngine.shared
+    var onTap: () -> Void = {}
+
+    var body: some View {
+        HStack(spacing: 9) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Theme.fill)
+                if let art = engine.artwork {
+                    Image(uiImage: art)
+                        .resizable()
+                        .scaledToFill()
+                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                } else {
+                    Image(systemName: "music.note")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.label3)
+                }
+            }
+            .frame(width: 30, height: 30)
+
+            VStack(alignment: .leading, spacing: 0) {
+                Text(engine.current?.name ?? "未播放")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.label)
+                    .lineLimit(1)
+                if let a = engine.current?.artist, !a.isEmpty {
+                    Text(a)
+                        .font(.system(size: 10))
+                        .foregroundStyle(Theme.label2)
+                        .lineLimit(1)
+                }
+            }
+
+            Button {
+                guard engine.current != nil else { return }
+                engine.toggle()
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            } label: {
+                Image(systemName: engine.isPlaying ? "pause.fill" : "play.fill")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Theme.label)
+                    .frame(width: 26, height: 26)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(engine.current == nil)
+        }
+        .padding(.leading, 6)
+        .padding(.trailing, 10)
+        .padding(.vertical, 5)
+        .frame(maxWidth: 250)
+        .glassSurface(Capsule(style: .continuous))
+        .overlay(alignment: .bottom) {
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.primary.opacity(0.09))
+                    Capsule()
+                        .fill(Theme.tint)
+                        .frame(width: max(0, geo.size.width * engine.progress))
+                }
+            }
+            .frame(height: 2)
+            .padding(.horizontal, 14)
+            .padding(.bottom, 3)
+            .opacity(engine.current == nil ? 0 : 1)
+            .allowsHitTesting(false)
+        }
+        .contentShape(Capsule())
+        .onTapGesture { if engine.current != nil { onTap() } }
     }
 }
 

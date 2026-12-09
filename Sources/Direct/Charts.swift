@@ -149,11 +149,22 @@ enum Charts {
     // MARK: 榜单封面
 
     private static var coverCache: [String: String] = [:]
+    /// 首页/榜单页会同时发起十几个封面请求，裸字典并发写会直接崩
+    private static let coverLock = NSLock()
+
+    private static func cachedCover(_ id: String) -> String? {
+        coverLock.lock(); defer { coverLock.unlock() }
+        return coverCache[id]
+    }
+
+    private static func storeCover(_ id: String, _ url: String) {
+        coverLock.lock(); coverCache[id] = url; coverLock.unlock()
+    }
 
     /// 榜单自己的官方封面。三个平台各有字段：
     /// QQ = topinfo.pic，网易 = playlist.coverImgUrl，酷狗 = info.imgurl
     static func cover(_ chart: ChartInfo) async -> String? {
-        if let hit = coverCache[chart.id], !hit.isEmpty { return hit }
+        if let hit = cachedCover(chart.id), !hit.isEmpty { return hit }
 
         var url = ""
         switch chart.plat {
@@ -192,7 +203,7 @@ enum Charts {
         }
 
         if url.hasPrefix("http://") { url = "https://" + url.dropFirst(7) }
-        if !url.isEmpty { coverCache[chart.id] = url }
+        if !url.isEmpty { storeCover(chart.id, url) }
         return url.isEmpty ? nil : url
     }
 

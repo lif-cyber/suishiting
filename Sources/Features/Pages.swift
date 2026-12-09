@@ -184,6 +184,59 @@ struct ChartCover: View {
     }
 }
 
+// MARK: - 推荐歌单卡
+
+/// 两列大方卡：封面铺满 + 底部压暗 + 标题叠在左下角（照网页版）
+struct ShelfCard: View {
+    let item: ShelfItem
+    @State private var url: String?
+
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            LinearGradient(
+                colors: [Color(hex: 0x6E7A8A), Color(hex: 0x38424F)],
+                startPoint: .topLeading, endPoint: .bottomTrailing
+            )
+
+            if let url, !url.isEmpty {
+                AsyncImage(url: URL(string: url)) { phase in
+                    if case .success(let img) = phase {
+                        img.resizable().scaledToFill()
+                    } else {
+                        Color.clear
+                    }
+                }
+            }
+
+            LinearGradient(
+                colors: [.black.opacity(0), .black.opacity(0.62)],
+                startPoint: .center, endPoint: .bottom
+            )
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.title)
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                Text(item.desc)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.white.opacity(0.85))
+                    .lineLimit(1)
+            }
+            .padding(10)
+        }
+        .frame(height: 132)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .task {
+            guard url == nil else { return }
+            url = await Charts.cover(
+                ChartInfo(id: "ne:\(item.id)", name: item.title, desc: item.desc, plat: "ne")
+            )
+        }
+    }
+}
+
 // MARK: - 主页
 
 struct HomeView: View {
@@ -196,6 +249,7 @@ struct HomeView: View {
     @State private var mixing = false
     @State private var debounce: Task<Void, Never>?
     @State private var recommend: [Song] = []
+    @State private var mixCount: Int?
     @State private var loadingRec = false
 
     @FocusState private var focused: Bool
@@ -386,7 +440,8 @@ struct HomeView: View {
                     Text(mixing ? "正在后台收歌…" : "放今天的混播")
                         .font(.system(size: 17, weight: .bold))
                         .foregroundStyle(.white)
-                    Text(mixing ? "8 个角度并发搜索、去重、剔掉听过的" : "今天的 8 个角度 · 只挑没听过的")
+                    Text(mixing ? "8 个角度并发搜索、去重、剔掉听过的"
+                                 : (mixCount.map { "今天的 \($0) 首，全是没搜过的" } ?? "今天的 8 个角度 · 只挑没听过的"))
                         .font(.system(size: 12))
                         .foregroundStyle(.white.opacity(0.85))
                 }
@@ -449,12 +504,24 @@ struct HomeView: View {
                                 MusicEngine.shared.play(recommend, startAt: pair.offset)
                             } label: {
                                 VStack(alignment: .leading, spacing: 5) {
-                                    Cover(url: pair.element.cover, size: 104, radius: 10)
-                                    Text(pair.element.name)
-                                        .font(.system(size: 13, weight: .medium))
-                                        .foregroundStyle(Theme.label)
-                                        .lineLimit(1)
-                                        .frame(width: 104, alignment: .leading)
+                                    // 网页版是标题压在封面上、歌手在卡片下面
+                                    ZStack(alignment: .bottomLeading) {
+                                        Cover(url: pair.element.cover, size: 104, radius: 10)
+                                        LinearGradient(
+                                            colors: [.black.opacity(0), .black.opacity(0.6)],
+                                            startPoint: .center, endPoint: .bottom
+                                        )
+                                        .frame(height: 52)
+                                        .frame(maxHeight: .infinity, alignment: .bottom)
+                                        Text(pair.element.name)
+                                            .font(.system(size: 12, weight: .semibold))
+                                            .foregroundStyle(.white)
+                                            .lineLimit(2)
+                                            .padding(6)
+                                    }
+                                    .frame(width: 104, height: 104)
+                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+
                                     Text(pair.element.artist)
                                         .font(.system(size: 11))
                                         .foregroundStyle(Theme.label2)
@@ -505,31 +572,19 @@ struct HomeView: View {
             }
             SectionHead(title: "推荐歌单", more: "平台原版")
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 12) {
-                    ForEach(Charts.shelfToday()) { s in
-                        NavigationLink(value: s) {
-                            VStack(alignment: .leading, spacing: 6) {
-                                ChartCover(
-                                    chart: ChartInfo(id: "ne:\(s.id)", name: s.title, desc: s.desc, plat: "ne"),
-                                    size: 116
-                                )
-                                Text(s.title)
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(Theme.label)
-                                    .lineLimit(1)
-                                Text(s.desc)
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(Theme.label2)
-                                    .lineLimit(1)
-                            }
-                            .frame(width: 116, alignment: .leading)
-                        }
-                        .buttonStyle(.plain)
+            // 网页版是两列大方卡、标题压在图片左下角，不是横着小卡
+            LazyVGrid(
+                columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)],
+                spacing: 10
+            ) {
+                ForEach(Charts.shelfToday()) { s in
+                    NavigationLink(value: s) {
+                        ShelfCard(item: s)
                     }
+                    .buttonStyle(.plain)
                 }
-                .padding(.vertical, 10)
             }
+            .padding(.vertical, 10)
         }
         .navigationDestination(for: ChartInfo.self) { c in
             ChartDetailView(chart: c)
@@ -642,6 +697,7 @@ struct HomeView: View {
                     query = HomeFeeds.mixFallbackWord()
                     run()
                 } else {
+                    mixCount = songs.count
                     MusicEngine.shared.play(songs, startAt: 0)
                 }
             }
