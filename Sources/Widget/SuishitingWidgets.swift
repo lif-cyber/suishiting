@@ -30,7 +30,8 @@ struct NowPlayingLiveActivity: Widget {
             let s = context.state
             let accent = Color.accent(s.accent)
 
-            DynamicIsland {
+            // 闭包里有两行 let，隐式返回失效，必须显式 return
+            return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     ArtBlock(accent: accent, playing: s.isPlaying, size: 40)
                 }
