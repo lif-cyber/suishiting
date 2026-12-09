@@ -198,6 +198,14 @@ enum JBSou {
                 if a.contains(wantArtist) || wantArtist.contains(a) { v += 3 }
                 else { v -= 2 }   // 歌名对、歌手不对 = 翻唱，宁可换源
             }
+
+            // 时长是最后一道保险：同名同歌手也可能是现场版/伴奏版，差太多就别硬放
+            if song.duration > 1, hit.duration > 1 {
+                let diff = abs(hit.duration - song.duration)
+                if diff <= 3 { v += 2 }
+                else if diff <= 8 { v += 1 }
+                else if diff > 45 { v -= 3 }
+            }
             return v
         }
 

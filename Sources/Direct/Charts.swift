@@ -62,6 +62,43 @@ enum Charts {
         }
     }
 
+    // MARK: 榜单封面
+
+    private static var coverCache: [String: String] = [:]
+
+    /// 榜单自己的官方封面。三个平台各有字段：
+    /// QQ = topinfo.pic，网易 = playlist.coverImgUrl，酷狗 = info.imgurl
+    static func cover(_ chart: ChartInfo) async -> String? {
+        if let hit = coverCache[chart.id], !hit.isEmpty { return hit }
+
+        var url = ""
+        switch chart.plat {
+        case "ne":
+            let pid = chart.id.replacingOccurrences(of: "ne:", with: "")
+            if let root = try? await HTTP.json("https://music.163.com/api/v6/playlist/detail?id=\(pid)&n=1&s=0",
+                                               referer: "https://music.163.com/") {
+                url = J.string(J.value(root, "playlist.coverImgUrl"))
+            }
+        case "kg":
+            let rid = chart.id.replacingOccurrences(of: "kg:", with: "")
+            if let root = try? await HTTP.json("https://m.kugou.com/rank/info/?rankid=\(rid)&page=1&json=true",
+                                               referer: "https://m.kugou.com/") {
+                url = J.string(J.value(root, "info.imgurl"))
+            }
+        default:
+            let topid = chart.id.replacingOccurrences(of: "qq:", with: "")
+            let u = "https://c.y.qq.com/v8/fcg-bin/fcg_v8_toplist_cp.fcg"
+                + "?topid=\(topid)&format=json&page=detail&tpl=3&type=top&song_begin=0&song_num=1"
+            if let root = try? await HTTP.json(u, referer: "https://y.qq.com/") {
+                url = J.string(J.value(root, "topinfo.pic"))
+            }
+        }
+
+        if url.hasPrefix("http://") { url = "https://" + url.dropFirst(7) }
+        if !url.isEmpty { coverCache[chart.id] = url }
+        return url.isEmpty ? nil : url
+    }
+
     /// 主页那四张封面卡
     static var featured: [ChartInfo] {
         [qq[0], qq[1], qq[2], qq[3]]

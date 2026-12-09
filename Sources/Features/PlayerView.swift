@@ -125,16 +125,28 @@ struct PlayerView: View {
 
             if let err = engine.errorText {
                 // 取址失败以前是完全静默的，用户只听到「这首怎么没声」
-                Text(err)
-                    .font(.system(size: 12))
+                VStack(spacing: 6) {
+                    Text(err)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.tint)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.center)
+
+                    HStack(spacing: 14) {
+                        Button("重试") { engine.retryCurrent() }
+                        Button("下一首") { engine.next() }
+                    }
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Theme.tint)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 6)
-                    .background(Capsule().fill(Theme.tint.opacity(0.12)))
-                    .padding(.bottom, 4)
-                    .transition(.opacity)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Theme.tint.opacity(0.12))
+                )
+                .padding(.bottom, 4)
+                .transition(.opacity)
             }
 
             titleBlock

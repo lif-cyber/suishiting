@@ -23,6 +23,8 @@ struct Song: Identifiable, Codable, Hashable {
     var duration: TimeInterval
     var source: String
     var url: String
+    /// 本地歌同名 .lrc 的绝对路径（可选：老数据没有这个键也能解码）
+    var lrcPath: String?
 
     init(
         id: String = "",

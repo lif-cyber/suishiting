@@ -146,6 +146,44 @@ struct Cover: View {
     }
 }
 
+/// 榜单封面：先铺一层渐变兜底，官方图到了再盖上去
+struct ChartCover: View {
+    let chart: ChartInfo
+    var size: CGFloat
+    var radius: CGFloat = 12
+
+    @State private var url: String?
+
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                colors: [Color(hex: 0x6E7A8A), Color(hex: 0x2A3340)],
+                startPoint: .top, endPoint: .bottom
+            )
+
+            if let url, !url.isEmpty {
+                AsyncImage(url: URL(string: url)) { phase in
+                    if case .success(let img) = phase {
+                        img.resizable().scaledToFill()
+                    } else {
+                        Color.clear
+                    }
+                }
+            } else {
+                Image(systemName: "music.note.list")
+                    .font(.system(size: size * 0.26))
+                    .foregroundStyle(.white.opacity(0.9))
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        .task {
+            guard url == nil else { return }
+            url = await Charts.cover(chart)
+        }
+    }
+}
+
 // MARK: - 主页
 
 struct HomeView: View {
@@ -156,6 +194,7 @@ struct HomeView: View {
     @State private var showSettings = false
     @State private var chips: [String] = HomeFeeds.chips(shuffle: false)
     @State private var mixing = false
+    @State private var debounce: Task<Void, Never>?
 
     @FocusState private var focused: Bool
     @ObservedObject private var library = Library.shared
@@ -180,6 +219,17 @@ struct HomeView: View {
             .scrollDismissesKeyboard(.immediately)
             .trackScrollCollapse()
             .navigationBarHidden(true)
+            .onChange(of: query) { _, q in
+                // 打字停顿 700ms 自动搜一次；手动回车/点按钮走 run()
+                debounce?.cancel()
+                let kw = q.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard kw.count >= 2 else { return }
+                debounce = Task {
+                    try? await Task.sleep(nanoseconds: 700_000_000)
+                    guard !Task.isCancelled else { return }
+                    await MainActor.run { searchNow(kw, record: false) }
+                }
+            }
             .sheet(isPresented: $showSettings) {
                 SettingsSheet().presentationDetents([.large])
             }
@@ -326,15 +376,7 @@ struct HomeView: View {
                     ForEach(Charts.featured) { c in
                         NavigationLink(value: c) {
                             VStack(alignment: .leading, spacing: 6) {
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .fill(LinearGradient(colors: [Color(hex: 0x6E7A8A), Color(hex: 0x2A3340)],
-                                                         startPoint: .top, endPoint: .bottom))
-                                    .frame(width: 116, height: 116)
-                                    .overlay(
-                                        Image(systemName: "music.note.list")
-                                            .font(.system(size: 30))
-                                            .foregroundStyle(.white.opacity(0.9))
-                                    )
+                                ChartCover(chart: c, size: 116)
                                 Text(c.name)
                                     .font(.system(size: 14, weight: .semibold))
                                     .foregroundStyle(Theme.label)
@@ -415,11 +457,15 @@ struct HomeView: View {
         let kw = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !kw.isEmpty else { return }
         focused = false
+        searchNow(kw, record: true)
+    }
+
+    /// record = true 才计入「熟悉」的词频，打字防抖触发的不算
+    private func searchNow(_ kw: String, record: Bool) {
         searching = true
         searched = true
         results = []
-        // 记一次词频，「熟悉」那张卡靠这个排序
-        library.recordSearch(kw)
+        if record { library.recordSearch(kw) }
         let sources = Library.shared.prefs.enabledSources
         Task {
             let list = await SourceRegistry.search(kw, sources: sources)
@@ -573,15 +619,7 @@ struct RankView: View {
                         ForEach(Array(list.enumerated()), id: \.element.id) { pair in
                             NavigationLink(value: pair.element) {
                                 HStack(spacing: 12) {
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .fill(LinearGradient(colors: [Color(hex: 0x6E7A8A), Color(hex: 0x2A3340)],
-                                                             startPoint: .top, endPoint: .bottom))
-                                        .frame(width: 52, height: 52)
-                                        .overlay(
-                                            Image(systemName: "music.note.list")
-                                                .font(.system(size: 20))
-                                                .foregroundStyle(.white.opacity(0.9))
-                                        )
+                                    ChartCover(chart: pair.element, size: 52, radius: 10)
 
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text(pair.element.name)
@@ -683,6 +721,11 @@ struct ChartDetailView: View {
                     .padding(.horizontal, 16)
                 }
                 .scrollIndicators(.hidden)
+                .refreshable {
+                    let fresh = await Charts.songs(chart, offset: 0, limit: 40)
+                    songs = fresh
+                    hasMore = fresh.count >= 40
+                }
             }
         }
         .background(Theme.bg)
@@ -929,6 +972,14 @@ struct LocalMusicView: View {
     @State private var importing = false
     @State private var importingTip: String?
 
+    /// .lrc 不是标准 UTI，得按扩展名现造一个，否则选择器里选不到字幕文件
+    private var importTypes: [UTType] {
+        var t: [UTType] = [.audio]
+        if let lrc = UTType(filenameExtension: "lrc") { t.append(lrc) }
+        t.append(.plainText)
+        return t
+    }
+
     var body: some View {
         Group {
             if library.localSongs.isEmpty {
@@ -939,7 +990,7 @@ struct LocalMusicView: View {
                     Text("还没有导入本地歌")
                         .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(Theme.label2)
-                    Text("支持 mp3 / flac / m4a / wav，选完自动拷进 App")
+                    Text("支持 mp3 / flac / m4a / wav，同名 .lrc 一起选进来就有歌词")
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.label3)
                     Button("从文件导入") { importing = true }
@@ -984,7 +1035,7 @@ struct LocalMusicView: View {
         }
         .fileImporter(
             isPresented: $importing,
-            allowedContentTypes: [.audio],
+            allowedContentTypes: importTypes,
             allowsMultipleSelection: true
         ) { result in
             switch result {
@@ -1014,22 +1065,31 @@ enum LocalImport {
             let scoped = src.startAccessingSecurityScopedResource()
             defer { if scoped { src.stopAccessingSecurityScopedResource() } }
 
-            let name = src.deletingPathExtension().lastPathComponent
+            let ext = src.pathExtension.lowercased()
+            let base = src.deletingPathExtension().lastPathComponent
             var dest = dir.appendingPathComponent(src.lastPathComponent)
+
             if FileManager.default.fileExists(atPath: dest.path) {
-                // 重名就加时间戳后缀，别覆盖
-                let ext = src.pathExtension
-                dest = dir.appendingPathComponent("\(name)-\(Int(Date().timeIntervalSince1970)).\(ext)")
+                if ext == "lrc" {
+                    // 字幕同名直接覆盖，方便你改了再导一次
+                    try? FileManager.default.removeItem(at: dest)
+                } else {
+                    dest = dir.appendingPathComponent("\(base)-\(Int(Date().timeIntervalSince1970)).\(ext)")
+                }
             }
+
             do {
                 try FileManager.default.copyItem(at: src, to: dest)
             } catch {
                 continue
             }
 
-            let song = Song(
+            // .lrc 只是顺带拷进来，不单独算一首歌
+            guard ext != "lrc" else { continue }
+
+            var song = Song(
                 id: dest.lastPathComponent,
-                name: name,
+                name: base,
                 artist: "本地",
                 album: "",
                 cover: "",
@@ -1037,6 +1097,12 @@ enum LocalImport {
                 source: "local",
                 url: dest.path
             )
+            // 同名 .lrc 存在就挂上，播放时直接读本地字幕
+            let lrc = dir.appendingPathComponent(base + ".lrc")
+            if FileManager.default.fileExists(atPath: lrc.path) {
+                song.lrcPath = lrc.path
+            }
+
             Library.shared.addLocal(song)
             n += 1
         }

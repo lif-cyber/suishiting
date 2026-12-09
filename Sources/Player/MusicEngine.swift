@@ -552,6 +552,14 @@ final class MusicEngine: NSObject, ObservableObject {
         isPlaying ? pause() : resume()
     }
 
+    /// 取址失败后手动重试：把这首的缓存清掉再重新解析一次
+    func retryCurrent() {
+        guard let song = current else { return }
+        urlCache[cacheKey(song)] = nil
+        errorText = nil
+        loadCurrent(autoPlay: true)
+    }
+
     func seek(to seconds: Double) {
         guard seconds.isFinite else { return }
         let clamped = max(0, min(seconds, duration > 0 ? duration : seconds))

@@ -27,8 +27,31 @@ enum Lyrics {
         return cache[song.dedupeKey]
     }
 
+    private static func remember(_ song: Song, _ lines: [LyricLine]) {
+        lock.lock(); cache[song.dedupeKey] = lines; lock.unlock()
+    }
+
+    /// 本地 .lrc 可能是 UTF-8，也可能是 Windows 下存的 GB18030，两种都试
+    private static func readText(_ path: String) -> String? {
+        if let s = try? String(contentsOfFile: path, encoding: .utf8), !s.isEmpty { return s }
+        guard let data = FileManager.default.contents(atPath: path) else { return nil }
+        let gb = String.Encoding(
+            rawValue: CFStringConvertEncodingToNSStringEncoding(
+                CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)
+            )
+        )
+        return String(data: data, encoding: gb)
+    }
+
     static func fetch(_ song: Song) async -> [LyricLine] {
         if let hit = cached(song) { return hit }
+
+        // 本地歌：先看同名 .lrc
+        if let p = song.lrcPath, !p.isEmpty, let text = readText(p) {
+            let lines = parse(text)
+            remember(song, lines)
+            return lines
+        }
 
         var lines: [LyricLine] = []
         if song.id.hasPrefix(JBSou.mark) {
