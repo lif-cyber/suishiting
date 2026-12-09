@@ -34,7 +34,7 @@ jobs:
 
       - name: Package IPA
         run: |
-          VER=$(grep -m1 'CFBundleShortVersionString' project.yml | cut -d'"' -f2)
+          VER=$(grep -m1 'MARKETING_VERSION' project.yml | cut -d'"' -f2)
           echo "VER=$VER" >> $GITHUB_ENV
           mkdir -p out/Payload
           cp -R build/Build/Products/Release-iphoneos/Suishiting.app out/Payload/
