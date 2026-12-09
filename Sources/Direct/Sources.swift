@@ -90,6 +90,8 @@ enum KuwoClient {
               J.int(J.dict(root)?["code"]) == 200,
               let u = J.dict(root)?["url"] as? String, u.hasPrefix("http")
         else { throw HTTPError.empty }
+        // 免费账号有时拿到的是「请下载酷我音乐」的网页，不是音频
+        guard await HTTP.looksLikeAudio(u) else { throw HTTPError.empty }
         return u
     }
 

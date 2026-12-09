@@ -206,6 +206,12 @@ struct HomeView: View {
                     ScrollTopSentinel()
                     header
                     searchBar
+
+                    // 输入中先给预测；等防抖搜出结果后自动让位给结果列表
+                    if focused, !searching, results.isEmpty, !suggestions.isEmpty {
+                        suggestionList
+                    }
+
                     if searched {
                         resultBlock
                     } else {
@@ -292,6 +298,63 @@ struct HomeView: View {
             .buttonStyle(.plain)
         }
         .padding(.top, 12)
+    }
+
+    private var suggestions: [String] {
+        let kw = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hist = library.topSearchWords(8)
+
+        if kw.isEmpty {
+            return hist.isEmpty ? Array(HomeFeeds.hotWords.prefix(8)) : hist
+        }
+
+        var seen = Set<String>()
+        var out: [String] = []
+        // 历史优先，再补词池，按「包含关键词」过滤
+        for w in hist + HomeFeeds.hotWords {
+            guard w.localizedCaseInsensitiveContains(kw) else { continue }
+            guard w.localizedCaseInsensitiveCompare(kw) != .orderedSame else { continue }
+            if seen.insert(w).inserted { out.append(w) }
+            if out.count >= 8 { break }
+        }
+        return out
+    }
+
+    private var suggestionList: some View {
+        VStack(spacing: 0) {
+            ForEach(suggestions, id: \.self) { w in
+                Button {
+                    query = w
+                    run()
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 13))
+                            .foregroundStyle(Theme.label3)
+                        Text(w)
+                            .font(.system(size: 14))
+                            .foregroundStyle(Theme.label)
+                            .lineLimit(1)
+                        Spacer(minLength: 6)
+                        Image(systemName: "arrow.up.left")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Theme.label3)
+                    }
+                    .padding(.vertical, 10)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                if w != suggestions.last {
+                    Divider().background(Theme.sep)
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.bg2)
+        )
+        .padding(.top, 8)
     }
 
     // MARK: 发现区
@@ -392,9 +455,39 @@ struct HomeView: View {
                 }
                 .padding(.vertical, 10)
             }
+            SectionHead(title: "推荐歌单", more: "平台原版")
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(Charts.shelfToday()) { s in
+                        NavigationLink(value: s) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                ChartCover(
+                                    chart: ChartInfo(id: "ne:\(s.id)", name: s.title, desc: s.desc, plat: "ne"),
+                                    size: 116
+                                )
+                                Text(s.title)
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(Theme.label)
+                                    .lineLimit(1)
+                                Text(s.desc)
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(Theme.label2)
+                                    .lineLimit(1)
+                            }
+                            .frame(width: 116, alignment: .leading)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.vertical, 10)
+            }
         }
         .navigationDestination(for: ChartInfo.self) { c in
             ChartDetailView(chart: c)
+        }
+        .navigationDestination(for: ShelfItem.self) { s in
+            ShelfDetailView(item: s)
         }
     }
 
@@ -507,12 +600,28 @@ struct Mood: Identifiable {
 }
 
 enum HomeFeeds {
-    /// 渐变照抄网页版
+    /// 渐变照抄网页版（20 张，不是我编的）
     static let moods: [Mood] = [
         Mood(name: "熟悉", sub: "常听常搜的那几首", q: "", colors: [Color(hex: 0x9FD0E8), Color(hex: 0x4A86AD)]),
         Mood(name: "治愈", sub: "慢一点的温柔", q: "治愈 温柔", colors: [Color(hex: 0x7FD6C0), Color(hex: 0x3AA9A0)]),
         Mood(name: "伤感", sub: "适合一个人听", q: "伤感 情歌", colors: [Color(hex: 0x93A6D8), Color(hex: 0x5C6FAE)]),
-        Mood(name: "热血", sub: "把音量开大", q: "热血 高燃", colors: [Color(hex: 0xFF9A62), Color(hex: 0xE8563F)])
+        Mood(name: "热血", sub: "把音量开大", q: "热血 高燃", colors: [Color(hex: 0xFF9A62), Color(hex: 0xE8563F)]),
+        Mood(name: "安静", sub: "钢琴与轻音乐", q: "安静 轻音乐", colors: [Color(hex: 0xCFC9E8), Color(hex: 0x8F86C6)]),
+        Mood(name: "通勤", sub: "路上听的流行", q: "通勤 流行", colors: [Color(hex: 0xF7B267), Color(hex: 0xE08E45)]),
+        Mood(name: "睡前", sub: "低音量入睡", q: "睡前 舒缓", colors: [Color(hex: 0x7C8CC4), Color(hex: 0x2F3C72)]),
+        Mood(name: "怀旧", sub: "老歌电台", q: "经典 老歌", colors: [Color(hex: 0xC9B08F), Color(hex: 0x9A7C55)]),
+        Mood(name: "年代", sub: "老影视 老民歌", q: "西游记 插曲", colors: [Color(hex: 0xD6B184), Color(hex: 0xA2714A)]),
+        Mood(name: "专注", sub: "学习与工作", q: "学习 专注 轻音乐", colors: [Color(hex: 0x8FB6D9), Color(hex: 0x4A7BA7)]),
+        Mood(name: "孤独", sub: "一个人待着", q: "孤独 慢歌", colors: [Color(hex: 0x8D93A8), Color(hex: 0x4D5366)]),
+        Mood(name: "思念", sub: "想一个人", q: "思念 情歌", colors: [Color(hex: 0xC3A2C9), Color(hex: 0x7B5C8C)]),
+        Mood(name: "深夜", sub: "凌晨还没睡", q: "深夜 情歌", colors: [Color(hex: 0x5F6D9C), Color(hex: 0x232B4A)]),
+        Mood(name: "浪漫", sub: "心动与表白", q: "浪漫 情歌", colors: [Color(hex: 0xF3A6C0), Color(hex: 0xC2517F)]),
+        Mood(name: "国风", sub: "古风与戏腔", q: "古风 国风", colors: [Color(hex: 0xA9C1A0), Color(hex: 0x5F7F5C)]),
+        Mood(name: "粤语", sub: "港乐经典", q: "粤语 金曲", colors: [Color(hex: 0xD8A79A), Color(hex: 0x9C5F4E)]),
+        Mood(name: "开车", sub: "路上与高速", q: "开车 歌单", colors: [Color(hex: 0x9AB7C9), Color(hex: 0x3F6B80)]),
+        Mood(name: "运动", sub: "跑步与健身", q: "跑步 节奏", colors: [Color(hex: 0xFFB072), Color(hex: 0xE2603B)]),
+        Mood(name: "雨天", sub: "雨声与慢歌", q: "雨天 情歌", colors: [Color(hex: 0xA8BCC9), Color(hex: 0x5B7183)]),
+        Mood(name: "甜", sub: "情歌与心动", q: "甜蜜 情歌", colors: [Color(hex: 0xFF9AB8), Color(hex: 0xE2508A)])
     ]
 
     /// 词池直接照抄网页版 DISC_POOL（6 类 58 个），不是我编的
@@ -556,6 +665,11 @@ enum HomeFeeds {
         pool.randomElement() ?? "华语 流行"
     }
 
+    /// 搜索预测用：把词池和心情词合起来当候选
+    static var hotWords: [String] {
+        pool + moods.compactMap { $0.q.isEmpty ? nil : $0.q }
+    }
+
     /// 今天的混播：按 8 个角度并发搜、合并去重、剔掉最近听过的、打散
     /// 网页版就是这个逻辑（今天的 8 个角度，只挑没听过的）
     static func mix() async -> (words: [String], songs: [Song]) {
@@ -590,7 +704,7 @@ struct RankView: View {
     @ObservedObject private var library = Library.shared
 
     private let plats: [(id: String, name: String)] = [
-        ("qq", "QQ音乐"), ("ne", "网易云"), ("kg", "酷狗")
+        ("qq", "QQ音乐"), ("ne", "网易云"), ("kg", "酷狗"), ("ap", "Apple Music")
     ]
 
     var body: some View {
@@ -751,6 +865,56 @@ struct ChartDetailView: View {
                 hasMore = more.count >= 40
                 loadingMore = false
             }
+        }
+    }
+}
+
+// MARK: - 推荐歌单详情
+
+struct ShelfDetailView: View {
+    let item: ShelfItem
+
+    @State private var songs: [Song] = []
+    @State private var loading = true
+
+    var body: some View {
+        Group {
+            if loading {
+                VStack(spacing: 10) {
+                    ProgressView()
+                    Text("正在取歌单…").font(.system(size: 13)).foregroundStyle(Theme.label2)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if songs.isEmpty {
+                VStack(spacing: 8) {
+                    Image(systemName: "wifi.slash").font(.system(size: 30)).foregroundStyle(Theme.label3)
+                    Text("歌单取不到").font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.label2)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(songs.enumerated()), id: \.element.id) { pair in
+                            SongRow(song: pair.element, index: pair.offset) {
+                                MusicEngine.shared.play(songs, startAt: pair.offset)
+                            }
+                            if pair.offset < songs.count - 1 {
+                                Divider().background(Theme.sep).padding(.leading, 22)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                }
+                .scrollIndicators(.hidden)
+            }
+        }
+        .background(Theme.bg)
+        .navigationTitle(item.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            guard songs.isEmpty else { return }
+            songs = await Charts.shelfTracks(item.id)
+            loading = false
         }
     }
 }

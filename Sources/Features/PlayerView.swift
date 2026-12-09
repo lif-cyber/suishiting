@@ -32,6 +32,7 @@ struct PlayerView: View {
     var body: some View {
         ZStack {
             backdrop
+                .opacity(1 - dragProgress * 0.35)
 
             VStack(spacing: 0) {
                 topPill
@@ -44,18 +45,29 @@ struct PlayerView: View {
             }
             .padding(.horizontal, 22)
             .padding(.bottom, 10)
+            // 下拉时整页缩小并收圆角，视觉上「缩回播放条」
+            .scaleEffect(1 - dragProgress * 0.12, anchor: .bottom)
             .offset(y: max(0, dragY))
+            .clipShape(RoundedRectangle(cornerRadius: 40 * dragProgress, style: .continuous))
         }
         .gesture(
             DragGesture()
-                .onChanged { v in dragY = v.translation.height }
+                .onChanged { v in dragY = max(0, v.translation.height) }
                 .onEnded { v in
-                    if v.translation.height > 110 { dismiss() }
-                    else { withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { dragY = 0 } }
+                    if v.translation.height > 120 {
+                        dismiss()
+                    } else {
+                        withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) { dragY = 0 }
+                    }
                 }
         )
         .sheet(isPresented: $showingQueue) { QueueSheet().presentationDetents([.medium, .large]) }
         .sheet(isPresented: $showingAdd) { AddToPlaylistSheet(song: song).presentationDetents([.medium]) }
+    }
+
+    /// 0…1，下拉 320pt 到满
+    private var dragProgress: CGFloat {
+        min(max(dragY / 320, 0), 1)
     }
 
     // MARK: 背景

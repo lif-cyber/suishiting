@@ -10,7 +10,14 @@ struct ChartInfo: Identifiable, Hashable {
     let id: String        // "qq:26" / "ne:3778678"
     let name: String
     let desc: String
-    let plat: String      // qq / ne
+    let plat: String      // qq / ne / kg / ap
+}
+
+/// 推荐歌单卡片
+struct ShelfItem: Identifiable, Hashable {
+    let id: String
+    let title: String
+    let desc: String
 }
 
 enum Charts {
@@ -54,12 +61,68 @@ enum Charts {
         .init(id: "kg:100530", name: "视频号热歌榜", desc: "酷狗 · 视频号", plat: "kg")
     ]
 
+    /// Apple Music：iTunes RSS，免授权、免签名，直接就是 JSON
+    static let ap: [ChartInfo] = [
+        .init(id: "ap:cn", name: "大陆热门歌曲", desc: "Apple Music · 官方日榜", plat: "ap"),
+        .init(id: "ap:tw", name: "台湾热门歌曲", desc: "Apple Music · 港台华语", plat: "ap"),
+        .init(id: "ap:hk", name: "香港热门歌曲", desc: "Apple Music · 粤语港乐", plat: "ap"),
+        .init(id: "ap:jp", name: "日本热门歌曲", desc: "Apple Music · 日系", plat: "ap"),
+        .init(id: "ap:kr", name: "韩国热门歌曲", desc: "Apple Music · 韩流", plat: "ap"),
+        .init(id: "ap:us", name: "美国热门歌曲", desc: "Apple Music · 欧美", plat: "ap"),
+        .init(id: "ap:gb", name: "英国热门歌曲", desc: "Apple Music · 英伦", plat: "ap"),
+        .init(id: "ap:de", name: "德国热门歌曲", desc: "Apple Music · 德语区", plat: "ap"),
+        .init(id: "ap:fr", name: "法国热门歌曲", desc: "Apple Music · 法语区", plat: "ap"),
+        .init(id: "ap:ca", name: "加拿大热门歌曲", desc: "Apple Music · 加区", plat: "ap"),
+        .init(id: "ap:au", name: "澳大利亚热门歌曲", desc: "Apple Music · 澳新", plat: "ap"),
+        .init(id: "ap:it", name: "意大利热门歌曲", desc: "Apple Music · 意区", plat: "ap"),
+        .init(id: "ap:es", name: "西班牙热门歌曲", desc: "Apple Music · 西语区", plat: "ap"),
+        .init(id: "ap:sg", name: "新加坡热门歌曲", desc: "Apple Music · 新马", plat: "ap")
+    ]
+
     static func list(_ plat: String) -> [ChartInfo] {
         switch plat {
         case "ne": return ne
         case "kg": return kg
+        case "ap": return ap
         default: return qq
         }
+    }
+
+    // MARK: 推荐歌单（网页版的固定 id 池，顺序按日期洗牌）
+
+    static let shelf: [ShelfItem] = [
+        ShelfItem(id: "3778678", title: "每日热歌精选", desc: "华语 · 每日更新"),
+        ShelfItem(id: "19723756", title: "飙升新声", desc: "涨得最快 · 每日更新"),
+        ShelfItem(id: "3779629", title: "新歌速递", desc: "每日上新"),
+        ShelfItem(id: "2884035", title: "独立原创", desc: "原创音乐人"),
+        ShelfItem(id: "1978921795", title: "电子音乐现场", desc: "电音 / 舞曲"),
+        ShelfItem(id: "991319590", title: "中文说唱", desc: "说唱精选"),
+        ShelfItem(id: "5059642708", title: "国风古风", desc: "国风 / 戏腔"),
+        ShelfItem(id: "2809513713", title: "欧美流行精选", desc: "欧美热单"),
+        ShelfItem(id: "5059644681", title: "日系音乐", desc: "日语 / ACG"),
+        ShelfItem(id: "745956260", title: "K-Pop 韩流", desc: "韩国热单"),
+        ShelfItem(id: "5059661515", title: "民谣慢歌", desc: "民谣 / 慢节奏"),
+        ShelfItem(id: "71384707", title: "古典与纯音乐", desc: "古典 / 器乐")
+    ]
+
+    /// 按日期做种子的洗牌：同一天进来顺序不变，第二天换一组
+    static func shelfToday(_ n: Int = 6) -> [ShelfItem] {
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: Date())
+        var seed = UInt64((c.year ?? 2026) * 10000 + (c.month ?? 1) * 100 + (c.day ?? 1))
+        var arr = shelf
+        var i = arr.count - 1
+        while i > 0 {
+            seed = seed &* 9301 &+ 49297
+            let r = Int(seed % 233280)
+            let j = r % (i + 1)
+            arr.swapAt(i, j)
+            i -= 1
+        }
+        return Array(arr.prefix(n))
+    }
+
+    static func shelfTracks(_ id: String, limit: Int = 100) async -> [Song] {
+        await neteaseId(id, offset: 0, limit: limit)
     }
 
     // MARK: 榜单封面
@@ -85,6 +148,13 @@ enum Charts {
                                                referer: "https://m.kugou.com/") {
                 url = J.string(J.value(root, "info.imgurl"))
             }
+        case "ap":
+            let cc = chart.id.replacingOccurrences(of: "ap:", with: "")
+            let au = "https://rss.marketingtools.apple.com/api/v2/\(cc)/music/most-played/1/songs.json"
+            if let root = try? await HTTP.json(au) {
+                url = J.string(J.value(root, "feed.results.0.artworkUrl100"))
+                url = url.replacingOccurrences(of: "100x100", with: "300x300")
+            }
         default:
             let topid = chart.id.replacingOccurrences(of: "qq:", with: "")
             let u = "https://c.y.qq.com/v8/fcg-bin/fcg_v8_toplist_cp.fcg"
@@ -107,9 +177,43 @@ enum Charts {
     // MARK: 取歌
 
     static func songs(_ chart: ChartInfo, offset: Int = 0, limit: Int = 40) async -> [Song] {
-        if chart.plat == "ne" { return await netease(chart, offset: offset, limit: limit) }
+        if chart.plat == "ne" {
+            let pid = chart.id.replacingOccurrences(of: "ne:", with: "")
+            return await neteaseId(pid, offset: offset, limit: limit)
+        }
         if chart.plat == "kg" { return await kugou(chart, offset: offset, limit: limit) }
+        if chart.plat == "ap" { return await apple(chart, limit: limit) }
         return await qq(chart, offset: offset, limit: limit)
+    }
+
+    /// Apple Music 官方日榜：iTunes RSS，一次给 100 首，不分页
+    private static func apple(_ chart: ChartInfo, limit: Int) async -> [Song] {
+        let cc = chart.id.replacingOccurrences(of: "ap:", with: "")
+        let u = "https://rss.marketingtools.apple.com/api/v2/\(cc)/music/most-played/\(min(limit, 100))/songs.json"
+
+        guard let root = try? await HTTP.json(u) else { return [] }
+        guard let rows = J.arr(J.value(root, "feed.results")) else { return [] }
+
+        var out: [Song] = []
+        for row in rows {
+            guard let d = J.dict(row) else { continue }
+            let sid = J.string(d["id"])
+            guard !sid.isEmpty else { continue }
+
+            var cover = J.string(d["artworkUrl100"])
+            cover = cover.replacingOccurrences(of: "100x100", with: "300x300")
+
+            out.append(Song(
+                id: sid,
+                name: Entities.decode(J.string(d["name"])),
+                artist: Entities.decode(J.string(d["artistName"])),
+                album: Entities.decode(J.string(d["collectionName"])),
+                cover: cover,
+                duration: 0,
+                source: SourceID.apple
+            ))
+        }
+        return out
     }
 
     private static func qq(_ chart: ChartInfo, offset: Int, limit: Int) async -> [Song] {
@@ -145,7 +249,8 @@ enum Charts {
         return out
     }
 
-    private static func netease(_ chart: ChartInfo, offset: Int, limit: Int) async -> [Song] {        let pid = chart.id.replacingOccurrences(of: "ne:", with: "")
+    /// 网易云歌单/榜单通用：传入 playlist id
+    private static func neteaseId(_ pid: String, offset: Int, limit: Int) async -> [Song] {
         // 这个接口只认「取多少」，不认起点，所以一次多拿点再自己切
         let want = min(offset + limit, 200)
         let u = "https://music.163.com/api/v6/playlist/detail?id=\(pid)&n=\(want)&s=0"

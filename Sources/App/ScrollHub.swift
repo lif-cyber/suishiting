@@ -16,13 +16,15 @@ struct ScrollOffsetKey: PreferenceKey {
     }
 }
 
-/// 放在滚动内容最顶部，高度 0，只负责把当前偏移量报上去
+/// 放在滚动内容最顶部，高度 0，只负责把当前偏移量报上去。
+/// 用 .global 而不是命名坐标空间：命名空间在 ScrollView 上偶尔取不到值，
+/// 全局坐标一定有效，用「相对最高点下移了多少」来判断方向更稳。
 struct ScrollTopSentinel: View {
     var body: some View {
         GeometryReader { g in
             Color.clear.preference(
                 key: ScrollOffsetKey.self,
-                value: g.frame(in: .named("pageScroll")).minY
+                value: g.frame(in: .global).minY
             )
         }
         .frame(height: 0)
@@ -31,31 +33,27 @@ struct ScrollTopSentinel: View {
 
 private struct ScrollCollapseTracker: ViewModifier {
     @EnvironmentObject private var hub: ScrollHub
-    @State private var last: CGFloat = 0
+    /// 记录见过的最大 minY（= 回到顶部时的位置）
+    @State private var top: CGFloat = -.greatestFiniteMagnitude
 
     func body(content: Content) -> some View {
-        content
-            .coordinateSpace(name: "pageScroll")
-            .onPreferenceChange(ScrollOffsetKey.self) { y in
-                let delta = y - last
-                last = y
+        content.onPreferenceChange(ScrollOffsetKey.self) { y in
+            guard y != 0 else { return }
+            if y > top { top = y }
 
-                // 回到顶部附近一律展开
-                if y > -24 {
-                    if hub.collapsed { spring(false) }
-                    return
-                }
-                if delta < -8, !hub.collapsed {
-                    spring(true)
-                } else if delta > 8, hub.collapsed {
-                    spring(false)
-                }
+            // 往下翻超过 44pt 收起；回到顶部附近 12pt 内展开
+            let drop = top - y
+            if drop > 44, !hub.collapsed {
+                set(true)
+            } else if drop < 12, hub.collapsed {
+                set(false)
             }
+        }
     }
 
-    private func spring(_ to: Bool) {
+    private func set(_ v: Bool) {
         withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
-            hub.collapsed = to
+            hub.collapsed = v
         }
     }
 }

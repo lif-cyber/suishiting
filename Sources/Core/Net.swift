@@ -128,6 +128,26 @@ enum HTTP {
     }
 
     /// 严格转义，避免 & + = ? # 把 query 拆坏
+    /// 校验一个地址到底是不是音频。
+    /// 酷我这类站对免费账号会返回一张「请下载客户端」的网页，
+    /// 状态码是 200、Content-Type 是 text/html——不验证的话
+    /// AVPlayer 会把它当音频播，用户就只听到没声。
+    static func looksLikeAudio(_ raw: String) async -> Bool {
+        guard let url = URL(string: raw) else { return false }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 10
+        req.setValue("bytes=0-1", forHTTPHeaderField: "Range")
+        req.setValue(ua, forHTTPHeaderField: "User-Agent")
+
+        guard let (_, resp) = try? await URLSession.shared.data(for: req),
+              let http = resp as? HTTPURLResponse,
+              http.statusCode < 400 else { return false }
+
+        let ct = (http.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased()
+        if ct.contains("text/html") || ct.contains("application/json") { return false }
+        return ct.contains("audio") || ct.contains("octet-stream") || ct.isEmpty
+    }
+
     static func escape(_ value: String) -> String {
         var allowed = CharacterSet.urlQueryAllowed
         allowed.remove(charactersIn: "&+=?#%")

@@ -79,7 +79,7 @@ struct MiniBar: View {
         .padding(.horizontal, 7)
         .padding(.vertical, 6)
         .glassSurface(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(alignment: .top) {
+        .overlay(alignment: .bottom) {
             progressLine
         }
         .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -100,18 +100,22 @@ struct MiniBar: View {
         return "未知歌手"
     }
 
-    /// 原网页是一整条 2px 的轨道 + tint 填充，贴在最顶部，被圆角裁掉
+    /// 贴底的一条细进度。Apple Music 的小播放条就是这样：
+    /// 圆角胶囊内部、左右留白、宽度随进度走，不抢视觉。
     private var progressLine: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                Rectangle().fill(Color.primary.opacity(0.06))
-                Rectangle()
+                Capsule().fill(Color.primary.opacity(0.09))
+                Capsule()
                     .fill(Theme.tint)
-                    .frame(width: max(0, geo.size.width * engine.progress))
+                    .frame(width: max(0, min(geo.size.width, geo.size.width * engine.progress)))
             }
         }
-        .frame(height: 2)
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .frame(height: 2.5)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 5)
+        .opacity(engine.current == nil ? 0 : 1)
+        .animation(.linear(duration: 0.25), value: engine.progress)
         .allowsHitTesting(false)
     }
 
