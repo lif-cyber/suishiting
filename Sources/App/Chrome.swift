@@ -68,7 +68,7 @@ struct MiniBar: View {
         }
         .padding(.horizontal, 7)
         .padding(.vertical, 6)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .glassSurface(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(alignment: .top) {
             progressLine
         }
@@ -136,29 +136,35 @@ struct TabBar: View {
     var body: some View {
         HStack(spacing: 0) {
             ForEach(AppTab.allCases) { item in
+                let on = selection == item
+
                 Button {
-                    guard selection != item else { return }
-                    withAnimation(.easeOut(duration: 0.2)) { selection = item }
+                    guard !on else { return }
+                    withAnimation(.spring(response: 0.34, dampingFraction: 0.62)) {
+                        selection = item
+                    }
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 } label: {
                     VStack(spacing: 3) {
-                        Image(systemName: item.icon)
-                            .font(.system(size: 20, weight: .regular))
+                        Image(systemName: on ? item.icon : item.iconOutline)
+                            .font(.system(size: 20, weight: on ? .semibold : .regular))
+                            // 选中放大、未选中小一号：Apple Music 的手感
+                            .scaleEffect(on ? 1.14 : 0.96)
+                            .animation(.spring(response: 0.34, dampingFraction: 0.58), value: on)
+
                         Text(item.title)
-                            .font(.system(size: 10, weight: .medium))
+                            .font(.system(size: 10, weight: on ? .semibold : .medium))
+                            .scaleEffect(on ? 1.02 : 1)
+                            .animation(.spring(response: 0.34, dampingFraction: 0.58), value: on)
                     }
-                    .foregroundStyle(selection == item ? Theme.tint : Theme.label2)
+                    .foregroundStyle(on ? Theme.tint : Theme.label2)
                     .frame(maxWidth: .infinity)
                     .frame(height: 64)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(SpringPressStyle(pressed: 0.86))
             }
         }
-        .background(.ultraThinMaterial, in: Capsule(style: .continuous))
-        .overlay {
-            Capsule(style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5)
-        }
+        .glassSurface(Capsule(style: .continuous))
     }
 }

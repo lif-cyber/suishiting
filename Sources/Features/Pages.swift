@@ -608,6 +608,8 @@ struct ChartDetailView: View {
 
     @State private var songs: [Song] = []
     @State private var loading = true
+    @State private var loadingMore = false
+    @State private var hasMore = true
 
     var body: some View {
         Group {
@@ -637,6 +639,23 @@ struct ChartDetailView: View {
                                 Divider().background(Theme.sep).padding(.leading, 22)
                             }
                         }
+
+                        if hasMore {
+                            Button {
+                                loadMore()
+                            } label: {
+                                HStack(spacing: 6) {
+                                    if loadingMore { ProgressView().scaleEffect(0.7) }
+                                    Text(loadingMore ? "加载中…" : "加载更多")
+                                        .font(.system(size: 13, weight: .medium))
+                                }
+                                .foregroundStyle(Theme.tint)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 14)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(loadingMore)
+                        }
                     }
                     .padding(.horizontal, 16)
                 }
@@ -647,8 +666,25 @@ struct ChartDetailView: View {
         .navigationTitle(chart.name)
         .navigationBarTitleDisplayMode(.inline)
         .task {
-            songs = await Charts.songs(chart)
+            guard songs.isEmpty else { return }
+            songs = await Charts.songs(chart, offset: 0, limit: 40)
+            hasMore = songs.count >= 40
             loading = false
+        }
+    }
+
+    private func loadMore() {
+        guard !loadingMore, hasMore else { return }
+        loadingMore = true
+        Task {
+            let more = await Charts.songs(chart, offset: songs.count, limit: 40)
+            await MainActor.run {
+                // 接口偶尔会重复吐同一批，按 id 去重再拼
+                let existing = Set(songs.map { $0.id })
+                songs.append(contentsOf: more.filter { !existing.contains($0.id) })
+                hasMore = more.count >= 40
+                loadingMore = false
+            }
         }
     }
 }

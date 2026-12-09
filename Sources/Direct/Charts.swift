@@ -50,15 +50,15 @@ enum Charts {
 
     // MARK: 取歌
 
-    static func songs(_ chart: ChartInfo, limit: Int = 40) async -> [Song] {
-        if chart.plat == "ne" { return await netease(chart, limit: limit) }
-        return await qq(chart, limit: limit)
+    static func songs(_ chart: ChartInfo, offset: Int = 0, limit: Int = 40) async -> [Song] {
+        if chart.plat == "ne" { return await netease(chart, offset: offset, limit: limit) }
+        return await qq(chart, offset: offset, limit: limit)
     }
 
-    private static func qq(_ chart: ChartInfo, limit: Int) async -> [Song] {
+    private static func qq(_ chart: ChartInfo, offset: Int, limit: Int) async -> [Song] {
         let topid = chart.id.replacingOccurrences(of: "qq:", with: "")
         let u = "https://c.y.qq.com/v8/fcg-bin/fcg_v8_toplist_cp.fcg"
-            + "?topid=\(topid)&format=json&page=detail&tpl=3&type=top&song_begin=0&song_num=\(limit)"
+            + "?topid=\(topid)&format=json&page=detail&tpl=3&type=top&song_begin=\(offset)&song_num=\(limit)"
 
         guard let root = try? await HTTP.json(u, referer: "https://y.qq.com/") else { return [] }
         guard let rows = J.arr(J.value(root, "songlist")) else { return [] }
@@ -88,15 +88,18 @@ enum Charts {
         return out
     }
 
-    private static func netease(_ chart: ChartInfo, limit: Int) async -> [Song] {
+    private static func netease(_ chart: ChartInfo, offset: Int, limit: Int) async -> [Song] {
         let pid = chart.id.replacingOccurrences(of: "ne:", with: "")
-        let u = "https://music.163.com/api/v6/playlist/detail?id=\(pid)&n=\(limit)&s=0"
+        // 这个接口只认「取多少」，不认起点，所以一次多拿点再自己切
+        let want = min(offset + limit, 200)
+        let u = "https://music.163.com/api/v6/playlist/detail?id=\(pid)&n=\(want)&s=0"
 
         guard let root = try? await HTTP.json(u, referer: "https://music.163.com/") else { return [] }
         guard let tracks = J.arr(J.value(root, "playlist.tracks")) else { return [] }
 
         var out: [Song] = []
-        for t in tracks.prefix(limit) {
+        let slice = tracks.dropFirst(offset).prefix(limit)
+        for t in slice {
             guard let d = J.dict(t) else { continue }
             let sid = J.string(d["id"])
             guard !sid.isEmpty else { continue }

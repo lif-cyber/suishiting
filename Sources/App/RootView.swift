@@ -19,6 +19,15 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .mine: return "heart.fill"
         }
     }
+
+    /// 未选中用描边版，选中才变实心——Apple Music 就是这个切换
+    var iconOutline: String {
+        switch self {
+        case .home: return "house"
+        case .rank: return "chart.bar"
+        case .mine: return "heart"
+        }
+    }
 }
 
 struct RootView: View {

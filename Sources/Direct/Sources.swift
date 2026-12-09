@@ -300,8 +300,9 @@ enum MiguClient {
 // MARK: - 统一入口
 
 enum SourceRegistry {
-    /// 并发检索已启用的音源，按「歌名+歌手」去重后返回
-    static func search(_ keyword: String, sources: [String]) async -> [Song] {
+    /// 并发检索已启用的音源，按「歌名+歌手」去重后返回。
+    /// useFallback = false 时只用指定源，给「测一下」功能使用——探测不能被兜底掩盖。
+    static func search(_ keyword: String, sources: [String], useFallback: Bool = true) async -> [Song] {
         let kw = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !kw.isEmpty else { return [] }
 
@@ -331,6 +332,8 @@ enum SourceRegistry {
             }
             return out
         }
+
+        guard useFallback else { return list }
 
         // 所有源都没结果时最后问一次咪咕：只有一条，但经常恰好在
         if list.isEmpty {

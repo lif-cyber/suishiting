@@ -16,6 +16,8 @@ struct SettingsSheet: View {
     }
 
     @State private var tab: Tab = .play
+    @State private var probe: [String: SourceProbe.Result] = [:]
+    @State private var probing: Set<String> = []
 
     private let sources: [(id: String, name: String, note: String)] = [
         (SourceID.kuwo, "酷我", "最稳，直连"),
@@ -126,16 +128,93 @@ struct SettingsSheet: View {
         VStack(spacing: 10) {
             card {
                 ForEach(Array(sources.enumerated()), id: \.element.id) { pair in
-                    toggle(pair.element.name, pair.element.note, binding(for: pair.element.id))
+                    let id = pair.element.id
+                    HStack(spacing: 10) {
+                        Toggle(isOn: binding(for: id)) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(pair.element.name)
+                                    .font(.system(size: 15))
+                                    .foregroundStyle(Theme.label)
+                                Text(pair.element.note)
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(Theme.label2)
+                                    .lineLimit(1)
+                            }
+                        }
+                        .tint(Theme.tint)
+
+                        // 探测结果：点一下才发请求，不在后台偷跑
+                        Button {
+                            probeOne(id)
+                        } label: {
+                            HStack(spacing: 4) {
+                                if probing.contains(id) {
+                                    ProgressView().scaleEffect(0.55).frame(width: 12)
+                                }
+                                Text(statusText(id))
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(probeColor(id))
+                                    .lineLimit(1)
+                            }
+                            .frame(minWidth: 62, alignment: .trailing)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.vertical, 9)
+
                     if pair.offset < sources.count - 1 { Divider().background(Theme.sep) }
                 }
             }
-            Text("全关掉就搜不到任何东西。取址失败时仍会自动换源，不依赖这里的开关顺序。")
+
+            Button {
+                probeAll()
+            } label: {
+                HStack(spacing: 6) {
+                    if !probing.isEmpty { ProgressView().scaleEffect(0.65) }
+                    Text(probing.isEmpty ? "全部测一下" : "正在测 \(probing.count) 个源…")
+                        .font(.system(size: 13, weight: .medium))
+                }
+                .foregroundStyle(Theme.tint)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.bg))
+            }
+            .buttonStyle(.plain)
+            .disabled(!probing.isEmpty)
+
+            Text("「测」会真的拿「晴天」去搜一次，只问这一个源，不走兜底——所以显示「不通」就是它自己不通。全关掉就搜不到任何东西。")
                 .font(.system(size: 11))
                 .foregroundStyle(Theme.label3)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 4)
         }
+    }
+
+    private func statusText(_ id: String) -> String {
+        if probing.contains(id) { return "测试中" }
+        guard let r = probe[id] else { return "测" }
+        return r.text
+    }
+
+    private func probeColor(_ id: String) -> Color {
+        guard let r = probe[id] else { return Theme.tint }
+        return r.ok ? Theme.blue : Theme.label3
+    }
+
+    private func probeOne(_ id: String) {
+        guard !probing.contains(id) else { return }
+        probing.insert(id)
+        Task {
+            let r = await SourceProbe.check(id)
+            await MainActor.run {
+                probe[id] = r
+                probing.remove(id)
+            }
+        }
+    }
+
+    private func probeAll() {
+        for s in sources { probeOne(s.id) }
     }
 
     // MARK: 数据
