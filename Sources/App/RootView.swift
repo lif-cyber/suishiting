@@ -71,7 +71,9 @@ struct RootView: View {
             if !hidesDock {
                 DockBar(
                     tab: $tab,
-                    collapsed: hub.collapsed,
+                    // 没有正在播放的歌时，收缩态没有意义（中间只会显示「未播放」），
+                    // 所以这时候强制保持展开
+                    collapsed: hub.collapsed && engine.current != nil,
                     playerNS: playerNS,
                     onOpenQueue: { showQueue = true }
                 ) {
@@ -91,6 +93,14 @@ struct RootView: View {
                 diskCapacity: 512 * 1024 * 1024,
                 diskPath: "suishiting-images"
             )
+        }
+        .onChange(of: engine.current == nil) { _, isEmpty in
+            // 从「没歌」变成「有歌」时展开一次，别让用户一放歌就看到缩起来的条子
+            if !isEmpty {
+                withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
+                    hub.collapsed = false
+                }
+            }
         }
         .sheet(isPresented: $showQueue) {
             QueueSheet().presentationDetents([.medium, .large])

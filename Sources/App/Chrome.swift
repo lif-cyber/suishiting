@@ -78,7 +78,7 @@ struct MiniPill: View {
                         .foregroundStyle(Theme.label3)
                 }
             }
-            .frame(width: 30, height: 30)
+            .frame(width: 36, height: 36)
 
             VStack(alignment: .leading, spacing: 0) {
                 Text(engine.current?.name ?? "未播放")
@@ -101,17 +101,18 @@ struct MiniPill: View {
                 Image(systemName: engine.isPlaying ? "pause.fill" : "play.fill")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Theme.label)
-                    .frame(width: 26, height: 26)
+                    .frame(width: 28, height: 28)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(engine.current == nil)
         }
-        .padding(.leading, 6)
+        .padding(.leading, 8)
         .padding(.trailing, 12)
-        .padding(.vertical, 5)
-        // 夹在左右两个圆钮之间，占满剩余宽度
+        // 夹在左右两个 54pt 圆钮之间：高度必须一致，
+        // 不然收起来就是「一个大圆、一个扁条」，很显眼
         .frame(maxWidth: .infinity)
+        .frame(height: 54)
         .glassSurface(Capsule(style: .continuous))
         .overlay(alignment: .bottom) {
             GeometryReader { geo in
