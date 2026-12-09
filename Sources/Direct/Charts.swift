@@ -40,7 +40,27 @@ enum Charts {
         .init(id: "ne:3778678", name: "热歌榜", desc: "网易云官方 · 每日更新", plat: "ne"),
         .init(id: "ne:19723756", name: "飙升榜", desc: "网易云官方 · 每日更新", plat: "ne"),
         .init(id: "ne:3779629", name: "新歌榜", desc: "网易云官方 · 每日上新", plat: "ne"),
-        .init(id: "ne:991319590", name: "中文说唱榜", desc: "网易云说唱", plat: "ne")
+        .init(id: "ne:2884035", name: "原创榜", desc: "网易云原创", plat: "ne"),
+        .init(id: "ne:1978921795", name: "电音榜", desc: "网易云电音", plat: "ne"),
+        .init(id: "ne:991319590", name: "中文说唱榜", desc: "网易云说唱", plat: "ne"),
+        .init(id: "ne:5059642708", name: "国风榜", desc: "网易云国风", plat: "ne"),
+        .init(id: "ne:2809513713", name: "欧美热歌榜", desc: "网易云欧美", plat: "ne"),
+        .init(id: "ne:5059644681", name: "日语榜", desc: "网易云日语", plat: "ne"),
+        .init(id: "ne:745956260", name: "韩语榜", desc: "网易云韩语", plat: "ne"),
+        .init(id: "ne:5059661515", name: "民谣榜", desc: "网易云民谣", plat: "ne"),
+        .init(id: "ne:71384707", name: "古典榜", desc: "网易云古典", plat: "ne")
+    ]
+
+    /// 酷我：kbangserver 直连，回 musiclist + 榜单图
+    static let kw: [ChartInfo] = [
+        .init(id: "kw:16", name: "热歌榜", desc: "酷我 · 全站热歌", plat: "kw"),
+        .init(id: "kw:93", name: "飙升榜", desc: "酷我 · 涨得最快", plat: "kw"),
+        .init(id: "kw:17", name: "新歌榜", desc: "酷我 · 每日上新", plat: "kw"),
+        .init(id: "kw:62", name: "华语榜", desc: "酷我 · 华语", plat: "kw"),
+        .init(id: "kw:187", name: "流行趋势榜", desc: "酷我 · 流行风向", plat: "kw"),
+        .init(id: "kw:26", name: "经典榜", desc: "酷我 · 经典老歌", plat: "kw"),
+        .init(id: "kw:145", name: "畅销榜", desc: "酷我 · 畅销", plat: "kw"),
+        .init(id: "kw:12", name: "Billboard Hot 100", desc: "酷我 · 公告牌", plat: "kw")
     ]
 
     /// 酷狗用 m.kugou.com 的 rank/info，免签名直出；rankid 是实测拉下来的
@@ -84,6 +104,7 @@ enum Charts {
         case "ne": return ne
         case "kg": return kg
         case "ap": return ap
+        case "kw": return kw
         default: return qq
         }
     }
@@ -148,6 +169,12 @@ enum Charts {
                                                referer: "https://m.kugou.com/") {
                 url = J.string(J.value(root, "info.imgurl"))
             }
+        case "kw":
+            let bid = chart.id.replacingOccurrences(of: "kw:", with: "")
+            let ku = "https://kbangserver.kuwo.cn/ksong.s?from=pc&fmt=json&pn=0&rn=1&type=bang&data=content&id=\(bid)"
+            if let root = try? await HTTP.json(ku, referer: "https://www.kuwo.cn/") {
+                url = J.string(J.value(root, "pic"))
+            }
         case "ap":
             let cc = chart.id.replacingOccurrences(of: "ap:", with: "")
             let au = "https://rss.marketingtools.apple.com/api/v2/\(cc)/music/most-played/1/songs.json"
@@ -183,7 +210,39 @@ enum Charts {
         }
         if chart.plat == "kg" { return await kugou(chart, offset: offset, limit: limit) }
         if chart.plat == "ap" { return await apple(chart, limit: limit) }
+        if chart.plat == "kw" { return await kuwoBang(chart, limit: limit) }
         return await qq(chart, offset: offset, limit: limit)
+    }
+
+    /// 酷我榜单：kbangserver 免签直连，一次给 50 条，不分页
+    private static func kuwoBang(_ chart: ChartInfo, limit: Int) async -> [Song] {
+        let bid = chart.id.replacingOccurrences(of: "kw:", with: "")
+        let u = "https://kbangserver.kuwo.cn/ksong.s?from=pc&fmt=json&pn=0&rn=\(min(limit, 50))"
+            + "&type=bang&data=content&id=\(bid)"
+
+        guard let root = try? await HTTP.json(u, referer: "https://www.kuwo.cn/") else { return [] }
+        guard let rows = J.arr(J.value(root, "musiclist")) else { return [] }
+
+        var out: [Song] = []
+        for row in rows {
+            guard let d = J.dict(row) else { continue }
+            let rid = J.string(d["id"]).isEmpty ? J.string(d["rid"]) : J.string(d["id"])
+            guard !rid.isEmpty else { continue }
+
+            var pic = J.string(d["pic"])
+            if pic.isEmpty { pic = J.string(J.value(root, "pic")) }
+
+            out.append(Song(
+                id: rid,
+                name: Entities.decode(J.string(d["name"])),
+                artist: Entities.decode(J.string(d["artist"])),
+                album: Entities.decode(J.string(d["album"])),
+                cover: pic,
+                duration: J.double(d["duration"]),
+                source: SourceID.kuwo
+            ))
+        }
+        return out
     }
 
     /// Apple Music 官方日榜：iTunes RSS，一次给 100 首，不分页

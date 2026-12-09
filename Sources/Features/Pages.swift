@@ -195,6 +195,8 @@ struct HomeView: View {
     @State private var chips: [String] = HomeFeeds.chips(shuffle: false)
     @State private var mixing = false
     @State private var debounce: Task<Void, Never>?
+    @State private var recommend: [Song] = []
+    @State private var loadingRec = false
 
     @FocusState private var focused: Bool
     @ObservedObject private var library = Library.shared
@@ -225,6 +227,9 @@ struct HomeView: View {
             .scrollDismissesKeyboard(.immediately)
             .trackScrollCollapse()
             .navigationBarHidden(true)
+            .task {
+                if recommend.isEmpty { loadRecommend() }
+            }
             .onChange(of: query) { _, q in
                 // 打字停顿 700ms 自动搜一次；手动回车/点按钮走 run()
                 debounce?.cancel()
@@ -432,6 +437,49 @@ struct HomeView: View {
                 .padding(.vertical, 10)
             }
 
+            SectionHead(title: "根据你喜爱的歌曲推荐", more: loadingRec ? "正在挑…" : "换一批") {
+                loadRecommend()
+            }
+
+            if !recommend.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 12) {
+                        ForEach(Array(recommend.enumerated()), id: \.element.id) { pair in
+                            Button {
+                                MusicEngine.shared.play(recommend, startAt: pair.offset)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Cover(url: pair.element.cover, size: 104, radius: 10)
+                                    Text(pair.element.name)
+                                        .font(.system(size: 13, weight: .medium))
+                                        .foregroundStyle(Theme.label)
+                                        .lineLimit(1)
+                                        .frame(width: 104, alignment: .leading)
+                                    Text(pair.element.artist)
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(Theme.label2)
+                                        .lineLimit(1)
+                                        .frame(width: 104, alignment: .leading)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.vertical, 10)
+                }
+            } else if loadingRec {
+                HStack(spacing: 8) {
+                    ProgressView().scaleEffect(0.7)
+                    Text("正在按你的口味挑歌…").font(.system(size: 12)).foregroundStyle(Theme.label2)
+                }
+                .padding(.vertical, 14)
+            } else {
+                Text("多收藏几首、多听几首，「熟悉」之后这里就会有推荐。")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.label3)
+                    .padding(.vertical, 12)
+            }
+
             SectionHead(title: "排行榜", more: "每日更新")
 
             ScrollView(.horizontal, showsIndicators: false) {
@@ -570,6 +618,18 @@ struct HomeView: View {
     }
 
     /// 混播：8 个角度并发搜 → 去重 → 剔掉听过的 → 打散 → 直接开播
+    private func loadRecommend() {
+        guard !loadingRec else { return }
+        loadingRec = true
+        Task {
+            let list = await HomeFeeds.recommend()
+            await MainActor.run {
+                recommend = list
+                loadingRec = false
+            }
+        }
+    }
+
     private func startMix() {
         guard !mixing else { return }
         mixing = true
@@ -665,6 +725,60 @@ enum HomeFeeds {
         pool.randomElement() ?? "华语 流行"
     }
 
+    // MARK: 推荐
+    //
+    // 没有服务端，也不该假装有。这里做的是「本地口味画像 + 现搜」：
+    //   收藏的歌手 ×3 分、最近播放的歌手 ×1 分、搜过的词 ×2 分（词加权到搜索种子）
+    // 取分数最高的几个当种子，去各音源搜，再把听过的、收藏过的剔掉。
+    // 优点是完全本地、不需要账号；缺点是没有协同过滤，冷启动阶段只能靠搜索词。
+
+    static func recommend(limit: Int = 12) async -> [Song] {
+        let lib = Library.shared
+
+        var artistScore: [String: Int] = [:]
+        for s in lib.favorites where !s.artist.isEmpty { artistScore[s.artist, default: 0] += 3 }
+        for s in lib.recent.prefix(60) where !s.artist.isEmpty { artistScore[s.artist, default: 0] += 1 }
+
+        let artists = artistScore.sorted { $0.value > $1.value }.prefix(3).map { $0.key }
+
+        var seeds = artists
+        if seeds.isEmpty { seeds = lib.topSearchWords(2) }
+        if seeds.isEmpty { seeds = ["华语 流行"] }
+
+        let sources = lib.prefs.enabledSources
+        let known = Set((lib.favorites + Array(lib.recent.prefix(120))).map { $0.dedupeKey })
+
+        var merged: [Song] = []
+        await withTaskGroup(of: [Song].self) { group in
+            for s in seeds {
+                group.addTask { await SourceRegistry.search(s, sources: sources) }
+            }
+            for await batch in group { merged.append(contentsOf: batch) }
+        }
+
+        var seen = Set<String>()
+        var preferred: [Song] = []
+        var rest: [Song] = []
+        for s in merged {
+            guard !known.contains(s.dedupeKey) else { continue }
+            guard seen.insert(s.dedupeKey).inserted else { continue }
+            let hitArtist = !artists.isEmpty && artists.contains { !$0.isEmpty && s.artist.contains($0) }
+            if hitArtist { preferred.append(s) } else { rest.append(s) }
+        }
+
+        // 同一歌手最多留 3 首，避免整屏都是一个人
+        var capped: [Song] = []
+        var perArtist: [String: Int] = [:]
+        for s in preferred.shuffled() + rest.shuffled() {
+            let a = s.artist.isEmpty ? "?" : s.artist
+            if perArtist[a, default: 0] >= 3 { continue }
+            perArtist[a, default: 0] += 1
+            capped.append(s)
+            if capped.count >= limit { break }
+        }
+        return capped
+    }
+
     /// 搜索预测用：把词池和心情词合起来当候选
     static var hotWords: [String] {
         pool + moods.compactMap { $0.q.isEmpty ? nil : $0.q }
@@ -704,7 +818,7 @@ struct RankView: View {
     @ObservedObject private var library = Library.shared
 
     private let plats: [(id: String, name: String)] = [
-        ("qq", "QQ音乐"), ("ne", "网易云"), ("kg", "酷狗"), ("ap", "Apple Music")
+        ("qq", "QQ音乐"), ("ne", "网易云"), ("kg", "酷狗"), ("kw", "酷我"), ("ap", "Apple Music")
     ]
 
     var body: some View {
