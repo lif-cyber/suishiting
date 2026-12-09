@@ -6,6 +6,8 @@ enum HTTPError: LocalizedError {
     case badURL
     case status(Int)
     case empty
+    /// 地址能通，但回的是网页而不是音频（没版权时的「请下载客户端」页）
+    case notAudio
     case decode(String)
 
     var errorDescription: String? {
@@ -13,6 +15,7 @@ enum HTTPError: LocalizedError {
         case .badURL: return "地址不合法"
         case .status(let code): return "HTTP \(code)"
         case .empty: return "空响应"
+        case .notAudio: return "取到的是网页，不是音频"
         case .decode(let head): return "解析失败：\(head)"
         }
     }
@@ -155,20 +158,46 @@ enum HTTP {
     /// 酷我这类站对免费账号会返回一张「请下载客户端」的网页，
     /// 状态码是 200、Content-Type 是 text/html——不验证的话
     /// AVPlayer 会把它当音频播，用户就只听到没声。
+    private static var audioOK: [String: Date] = [:]
+    private static let audioLock = NSLock()
+
     static func looksLikeAudio(_ raw: String) async -> Bool {
+        // 验证过的地址记 10 分钟。一首歌要被验证好几次
+        // （起播、预取、重试），不缓存等于每次都多花一百多毫秒。
+        audioLock.lock()
+        if let at = audioOK[raw], Date().timeIntervalSince(at) < 600 {
+            audioLock.unlock()
+            return true
+        }
+        audioLock.unlock()
+
         guard let url = URL(string: raw) else { return false }
         var req = URLRequest(url: url)
         req.timeoutInterval = 10
         req.setValue("bytes=0-1", forHTTPHeaderField: "Range")
         req.setValue(ua, forHTTPHeaderField: "User-Agent")
 
+        // 验证不了就放行。网络抖动、超时、CDN 拒绝 HEAD 都不该把一首好歌判死——
+        // 真播不出来 AVPlayer 那边会失败并自动跳下一首，代价比误杀小得多。
+        // 只有「明确看到是 html/json」才拒绝。
         guard let (_, resp) = try? await URLSession.shared.data(for: req),
               let http = resp as? HTTPURLResponse,
-              http.statusCode < 400 else { return false }
+              http.statusCode < 400 else { return true }
 
         let ct = (http.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased()
         if ct.contains("text/html") || ct.contains("application/json") { return false }
-        return ct.contains("audio") || ct.contains("octet-stream") || ct.isEmpty
+
+        let ok = ct.contains("audio") || ct.contains("octet-stream") || ct.isEmpty
+        if ok {
+            audioLock.lock()
+            audioOK[raw] = Date()
+            if audioOK.count > 240 {
+                let cutoff = Date().addingTimeInterval(-600)
+                audioOK = audioOK.filter { $0.value > cutoff }
+            }
+            audioLock.unlock()
+        }
+        return ok
     }
 
     static func escape(_ value: String) -> String {

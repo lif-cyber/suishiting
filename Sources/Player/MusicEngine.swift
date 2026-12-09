@@ -414,6 +414,15 @@ final class MusicEngine: NSObject, ObservableObject {
             do {
                 let raw = try await SourceRegistry.resolve(song)
                 guard self.current?.id == song.id else { return }   // 解析期间用户已切歌
+
+                // 最后一道闸。有些源（酷狗/酷我在没版权时最典型）会回一张
+                // 「请下载客户端」的网页，状态码 200、Content-Type 是 text/html。
+                // 每个源内部虽然也有检查，但兜底链路分支太多，这里统一再验一次，
+                // 宁可多花一百毫秒，也别把网页丢给 AVPlayer 让它卡在那里。
+                guard await HTTP.looksLikeAudio(raw) else {
+                    throw HTTPError.notAudio
+                }
+
                 self.cacheURL(raw, for: song)
                 guard let url = URLSafe.url(raw) else { throw HTTPError.badURL }
                 self.startPlayback(url: url, autoPlay: autoPlay)
@@ -421,8 +430,12 @@ final class MusicEngine: NSObject, ObservableObject {
                 guard self.current?.id == song.id else { return }
                 self.isLoading = false
                 self.deadUntil[self.cacheKey(song)] = Date().addingTimeInterval(90)
-                self.errorText = "《\(song.name)》取址失败，已跳过"
-                Log.add("resolve failed: \(song.source) \(song.name) - \(song.artist)")
+                if let he = error as? HTTPError, case .notAudio = he {
+                    self.errorText = "《\(song.name)》这个源只给了网页，换源也没找到音频"
+                } else {
+                    self.errorText = "《\(song.name)》取址失败，已跳过"
+                }
+                Log.add("resolve failed: \(song.source) \(song.name) - \(song.artist) · \(error)")
                 self.advanceAfterFailure()
             }
         }

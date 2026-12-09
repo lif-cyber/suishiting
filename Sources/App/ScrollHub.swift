@@ -16,9 +16,9 @@ struct ScrollOffsetKey: PreferenceKey {
     }
 }
 
-/// 放在滚动内容最顶部，高度 0，只负责把当前偏移量报上去。
-/// 用 .global 而不是命名坐标空间：命名空间在 ScrollView 上偶尔取不到值，
-/// 全局坐标一定有效，用「相对最高点下移了多少」来判断方向更稳。
+/// iOS 17 走的哨兵（iOS 18 有官方 API，用不上它了）。
+/// 注意高度给 1 而不是 0：0 高度的视图 SwiftUI 可能直接跳过不布局，
+/// GeometryReader 的 body 不执行，preference 就永远不上报。
 struct ScrollTopSentinel: View {
     var body: some View {
         GeometryReader { g in
@@ -27,39 +27,60 @@ struct ScrollTopSentinel: View {
                 value: g.frame(in: .global).minY
             )
         }
-        .frame(height: 0)
+        .frame(height: 1)
+        .opacity(0)
+        .allowsHitTesting(false)
     }
 }
 
 private struct ScrollCollapseTracker: ViewModifier {
     @EnvironmentObject private var hub: ScrollHub
-    /// 记录见过的最大 minY（= 回到顶部时的位置）
-    @State private var top: CGFloat = -.greatestFiniteMagnitude
+
+    /// 见过的最靠上的位置。contentOffset 往下滚会变大，所以这里记最小值。
+    @State private var top: CGFloat = .greatestFiniteMagnitude
+    @State private var lastY: CGFloat = -.greatestFiniteMagnitude
 
     func body(content: Content) -> some View {
-        content.onPreferenceChange(ScrollOffsetKey.self) { y in
-            guard y != 0 else { return }
-            if y > top { top = y }
-
-            // 往下翻超过 44pt 收起；回到顶部附近 12pt 内展开
-            let drop = top - y
-            if drop > 44, !hub.collapsed {
-                set(true)
-            } else if drop < 12, hub.collapsed {
-                set(false)
+        if #available(iOS 18.0, *) {
+            // 官方 API：直接读 ScrollGeometry，不依赖 preference 从 ScrollView 里往外传。
+            // 之前那套「零高度哨兵 + onPreferenceChange」在 iOS 18 上压根没被触发过，
+            // 所以播放条一直不收——不是阈值不对，是信号根本没到。
+            content.onScrollGeometryChange(for: CGFloat.self) { geo in
+                geo.contentOffset.y
+            } action: { _, y in
+                apply(y)
+            }
+        } else {
+            // iOS 17：全局坐标 minY 往下滚会变小，取负号统一成「往下滚变大」
+            content.onPreferenceChange(ScrollOffsetKey.self) { minY in
+                apply(-minY)
             }
         }
     }
 
-    private func set(_ v: Bool) {
+    private func apply(_ y: CGFloat) {
+        guard y.isFinite, y != lastY else { return }
+        lastY = y
+        if y < top { top = y }
+
+        // 往下翻超过 44pt 收起；回到顶部附近 12pt 内展开
+        let drop = y - top
+        if drop > 44, !hub.collapsed {
+            set(true)
+        } else if drop < 12, hub.collapsed {
+            set(false)
+        }
+    }
+
+    private func set(_ value: Bool) {
         withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
-            hub.collapsed = v
+            hub.collapsed = value
         }
     }
 }
 
 extension View {
-    /// 加在 ScrollView 上；内容顶部还要放一个 ScrollTopSentinel()
+    /// 加在 ScrollView 上；iOS 17 还要在内容顶部放一个 ScrollTopSentinel()
     func trackScrollCollapse() -> some View {
         modifier(ScrollCollapseTracker())
     }
