@@ -42,6 +42,34 @@ enum VersionTag {
     }
 }
 
+// MARK: - 搜索结果排序
+
+/// 搜索结果的打分。
+///
+/// 酷我的排序对原曲极不友好：搜「晴天」，前十条是
+/// 「晴天 (KTV版伴奏)」「晴天 (DJ版)」「晴天 (Cover: 周杰伦)」「晴天 (片段)」，
+/// 正经原曲排在后面甚至根本不返回。用户点第一条，自然就是错的版本。
+enum SearchRank {
+    static func score(_ s: Song, keyword: String) -> Int {
+        var v = 0
+        // 一个版本词扣 4 分：只要还有不带版本词的候选，它就排在后面
+        v -= VersionTag.penalty(s.name) * 4
+
+        let n = Song.normalize(s.name)
+        let k = Song.normalize(keyword)
+        if !n.isEmpty, !k.isEmpty {
+            if n == k { v += 6 }
+            else if n.hasPrefix(k) { v += 3 }
+            else if n.contains(k) { v += 1 }
+        }
+
+        // 关键词里点了歌手名、结果也是这位歌手 → 明显更相关
+        let a = Song.normalize(s.artist)
+        if !k.isEmpty, !a.isEmpty, k.contains(a) { v += 5 }
+        return v
+    }
+}
+
 // MARK: - 封面地址归一
 //
 // 四个平台的图床各有各的毛病，任何一条没处理都是「一片灰块」：

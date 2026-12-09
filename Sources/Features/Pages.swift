@@ -216,6 +216,16 @@ struct PlaylistCard: View {
             }
             .aspectRatio(1, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            // 平台角标：四个平台混排，不标出来分不清这张卡是谁家的
+            .overlay(alignment: .topLeading) {
+                Text(item.platName)
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(.black.opacity(0.4)))
+                    .padding(7)
+            }
 
             Text(item.name)
                 .font(.system(size: 13, weight: .semibold))
@@ -576,8 +586,8 @@ struct HomeView: View {
                 }
                 .padding(.vertical, 10)
             }
-            SectionHead(title: "推荐歌单", more: loadingPlaylists ? "正在取…" : "每日更新") {
-                loadPlaylists()
+            SectionHead(title: "推荐歌单", more: loadingPlaylists ? "正在取…" : "换一批") {
+                loadPlaylists(force: true)
             }
 
             // 这里是**真正的歌单**，不是榜单：来自网易云的人工歌单流，
@@ -592,12 +602,12 @@ struct HomeView: View {
                     .padding(.vertical, 16)
                 } else {
                     Button {
-                        loadPlaylists()
+                        loadPlaylists(force: true)
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: "arrow.clockwise")
                                 .font(.system(size: 12, weight: .semibold))
-                            Text("歌单没取到，点这里重试")
+                            Text("四个平台都没取到，点这里重试")
                                 .font(.system(size: 12, weight: .medium))
                         }
                         .foregroundStyle(Theme.tint)
@@ -749,11 +759,13 @@ struct HomeView: View {
     }
 
     /// 混播：8 个角度并发搜 → 去重 → 剔掉听过的 → 打散 → 直接开播
-    private func loadPlaylists() {
+    private func loadPlaylists(force: Bool = false) {
         guard !loadingPlaylists else { return }
         loadingPlaylists = true
         Task {
-            let list = await Charts.playlists()
+            // force 才绕开缓存：重试按钮和标题右侧的刷新都走这条，
+            // 否则点了「重试」拿到的还是上次那份空结果，看起来像按钮没反应
+            let list = await Charts.playlists(force: force)
             await MainActor.run {
                 playlists = list
                 loadingPlaylists = false
@@ -1153,6 +1165,20 @@ struct PlaylistDetailView: View {
                         Text("这个歌单取不到").font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.label2)
                         Text("换一个试试，或者过一会儿再来")
                             .font(.system(size: 12)).foregroundStyle(Theme.label3)
+                        Button {
+                            Task { await load() }
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: "arrow.clockwise").font(.system(size: 11, weight: .semibold))
+                                Text("重试").font(.system(size: 12, weight: .medium))
+                            }
+                            .foregroundStyle(Theme.tint)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 7)
+                            .background(Capsule().fill(Theme.fill))
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.top, 4)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 40)
@@ -1174,9 +1200,14 @@ struct PlaylistDetailView: View {
         .background(Theme.bg)
         .navigationTitle(item.name)
         .navigationBarTitleDisplayMode(.inline)
-        .task {
-            guard songs.isEmpty else { return }
-            songs = await Charts.playlistTracks(item.id)
+        .task { await load() }
+    }
+
+    private func load() async {
+        loading = true
+        let list = await Charts.playlistTracks(item)
+        await MainActor.run {
+            songs = list
             loading = false
         }
     }
@@ -1217,9 +1248,17 @@ struct PlaylistDetailView: View {
                             .lineLimit(1)
                     }
 
-                    Text(countLine)
-                        .font(.system(size: 11))
-                        .foregroundStyle(Theme.label3)
+                    HStack(spacing: 6) {
+                        Text(item.platName)
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(Theme.label2)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Capsule().fill(Theme.fill))
+                        Text(countLine)
+                            .font(.system(size: 11))
+                            .foregroundStyle(Theme.label3)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }

@@ -34,8 +34,8 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         SKIP_INSTALL: YES
         APPLICATION_EXTENSION_API_ONLY: YES
-        MARKETING_VERSION: "1.0.3"
-        CURRENT_PROJECT_VERSION: "4"
+        MARKETING_VERSION: "1.0.4"
+        CURRENT_PROJECT_VERSION: "5"
         INFOPLIST_FILE: Resources/WidgetInfo.plist
 
   Suishiting:
@@ -59,8 +59,8 @@ targets:
         PRODUCT_NAME: Suishiting
         TARGETED_DEVICE_FAMILY: "1"
         SUPPORTS_MACCATALYST: NO
-        MARKETING_VERSION: "1.0.3"
-        CURRENT_PROJECT_VERSION: "4"
+        MARKETING_VERSION: "1.0.4"
+        CURRENT_PROJECT_VERSION: "5"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     info:
       path: Resources/Info.plist
@@ -69,8 +69,8 @@ targets:
         # Apple 那边只收 ASCII，写中文会报 "An invalid value ... for the parameter 'appIdName'"。
         # 桌面显示的中文名放在 zh-Hans.lproj/InfoPlist.strings 里。
         CFBundleDisplayName: Suishiting
-        CFBundleShortVersionString: "1.0.3"
-        CFBundleVersion: "4"
+        CFBundleShortVersionString: "1.0.4"
+        CFBundleVersion: "5"
         UIBackgroundModes:
           - audio
         # 锁屏卡片 + 灵动岛

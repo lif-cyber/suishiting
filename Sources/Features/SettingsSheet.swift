@@ -508,7 +508,7 @@ struct SettingsSheet: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("随身听").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.label)
-                        Text("版本 1.0.3").font(.system(size: 12)).foregroundStyle(Theme.label2)
+                        Text("版本 1.0.4").font(.system(size: 12)).foregroundStyle(Theme.label2)
                     }
                     Spacer()
                 }

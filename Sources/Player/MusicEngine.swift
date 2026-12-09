@@ -456,6 +456,10 @@ final class MusicEngine: NSObject, ObservableObject {
     /// 否则一首死歌每次轮到它都要打四五个接口。
     private var deadUntil: [String: Date] = [:]
 
+    /// 播放失败后已经强制换过一次源的歌。每首只给一次机会，
+    /// 免得一个恒定失败的地址把播放页卡在「重试→失败」的循环里。
+    private var retriedSongs: Set<String> = []
+
     private func cacheURL(_ url: String, for song: Song) {
         urlCache[cacheKey(song)] = (url, Date())
     }
@@ -495,8 +499,22 @@ final class MusicEngine: NSObject, ObservableObject {
                         if autoPlay { self.resume() } else { self.notifyNowPlaying() }
                     case .failed:
                         self.isLoading = false
-                        self.errorText = "《\(self.current?.name ?? "")》加载失败，正在换源"
-                        self.advanceAfterFailure()
+                        if let cur = self.current {
+                            let key = self.cacheKey(cur)
+                            if self.retriedSongs.insert(key).inserted {
+                                // 解析阶段验过是音频，播放时才挂，多半是 CDN 临时
+                                // 拒绝或地址过期。清掉缓存强制重取（内部会自动换源），
+                                // 别直接跳下一首让用户以为「这首歌不能播」。
+                                self.urlCache.removeValue(forKey: key)
+                                self.errorText = "《\(cur.name)》加载失败，正在换源重试"
+                                self.loadCurrent(autoPlay: autoPlay)
+                            } else {
+                                self.errorText = "《\(cur.name)》加载失败，已跳过"
+                                self.advanceAfterFailure()
+                            }
+                        } else {
+                            self.advanceAfterFailure()
+                        }
                     default:
                         break
                     }

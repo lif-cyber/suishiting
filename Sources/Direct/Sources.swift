@@ -79,6 +79,12 @@ enum KuwoClient {
                 source: SourceID.kuwo
             )
         }
+        // 酷我的搜索排序对原曲极不友好：搜「晴天」，前十全是 KTV 伴奏 /
+        // DJ 版 / 翻唱 / 片段，正经原曲被压在后面甚至没有。
+        // 这里不删结果（确实有人要找伴奏），只把不带版本词的提到前面。
+        .sorted { a, b in
+            SearchRank.score(a, keyword: keyword) > SearchRank.score(b, keyword: keyword)
+        }
     }
 
     /// 取播放地址。
@@ -424,7 +430,21 @@ enum SourceRegistry {
         let label = song.artist.isEmpty ? song.name : "\(song.name) - \(song.artist)"
 
         do {
-            let url = try await resolveInner(song)
+            var url = try await resolveInner(song)
+
+            // 假音频检测。无版权/付费歌不会报错，而是回一段「仅在酷我音乐
+            // 手机端最新版可播放」的提示语音：200、audio/mpeg、ID3 开头，
+            // 所有头部检查都判它合法，只有时长露馅。判假就整条换源重来。
+            if await AudioProbe.isFake(url, expected: song.duration) {
+                Diag.shared.record(
+                    source: song.source, op: "resolve.fake", ok: false,
+                    ms: Int(Date().timeIntervalSince(t0) * 1000),
+                    detail: label + " · 提示音/试听片段，改换源"
+                )
+                Log.add("fake audio: \(song.source) \(label)")
+                url = try await fallbackAnywhere(song)
+            }
+
             Diag.shared.record(
                 source: song.source, op: "resolve", ok: true,
                 ms: Int(Date().timeIntervalSince(t0) * 1000),
@@ -516,19 +536,38 @@ enum SourceRegistry {
 
     static func fallbackAnywhere(_ song: Song) async throws -> String {
         let started = Date()
-        func room() -> Bool { Date().timeIntervalSince(started) < 15 }
+        func room() -> Bool { Date().timeIntervalSince(started) < 18 }
+
+        // 每条候选都要过两道闸：不是网页、也不是提示音。
+        // 第二道（时长）是这次补的——「仅在酷我手机端播放」就是一段语音，
+        // 前一道闸拦不住它。
+        func accept(_ u: String?) async -> String? {
+            guard let u, !u.isEmpty else { return nil }
+            if await AudioProbe.isFake(u, expected: song.duration) { return nil }
+            return u
+        }
 
         // 1) 咪咕：一次查询回歌名/歌手/时长/直链，最快
-        if let u = try? await MiguClient.resolve(song) { return u }
+        var cand = try? await MiguClient.resolve(song)
+        if let u = await accept(cand) { return u }
 
         // 2) 聚合站
-        if room(), let u = await JBSou.pick(song, kinds: [.qq, .kugou, .netease, .kuwo]) { return u }
+        if room() {
+            cand = await JBSou.pick(song, kinds: [.qq, .kugou, .netease, .kuwo])
+            if let u = await accept(cand) { return u }
+        }
 
         // 3) 酷我：搜回来按分数挑，逐个试
-        if room(), let u = await pickFromKuwo(song) { return u }
+        if room() {
+            cand = await pickFromKuwo(song)
+            if let u = await accept(cand) { return u }
+        }
 
         // 4) 网易官方搜索 + 外链
-        if room(), let u = await pickFromNetease(song) { return u }
+        if room() {
+            cand = await pickFromNetease(song)
+            if let u = await accept(cand) { return u }
+        }
 
         throw HTTPError.empty
     }

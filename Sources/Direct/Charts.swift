@@ -13,15 +13,30 @@ struct ChartInfo: Identifiable, Hashable {
     let plat: String      // qq / ne / kg / ap
 }
 
-/// 推荐歌单（网易云人工歌单流）。跟「榜单」是两回事：
-/// 榜单是编辑维护的固定 Top N，歌单是主题化的合辑，带播放量和推荐语。
+/// 推荐歌单。跟「榜单」是两回事：榜单是编辑维护的固定 Top N，
+/// 歌单是主题化的合辑，带播放量和推荐语。
+///
+/// `plat` 必须留着：四个平台的歌单 id 空间是重叠的（都有 3170369961 这种数字），
+/// 取歌时得知道该问哪一家。
 struct CuratedPlaylist: Identifiable, Hashable {
-    let id: String
+    let plat: String      // ne / qq / kg / kw
+    let key: String       // 平台自己的歌单 id
     let name: String
     let desc: String
     let cover: String
     let playCount: Int
     let creator: String
+
+    var id: String { "\(plat):\(key)" }
+
+    var platName: String {
+        switch plat {
+        case "qq": return "QQ音乐"
+        case "kg": return "酷狗"
+        case "kw": return "酷我"
+        default: return "网易云"
+        }
+    }
 
     /// 34.1 万 / 1.2 亿
     var playText: String {
@@ -123,52 +138,274 @@ enum Charts {
 
     // MARK: 推荐歌单
     //
-    // 之前这块是假的：拿的是网易云「排行榜」那批 playlist id（3778678 热歌榜…），
-    // 所以主页上「推荐歌单」和「排行榜」点进去是同一批歌，怪不得看着没区别。
+    // 以前这块只问网易一家。问题是实打实的：手机走的是运营商出口 IP，
+    // 网易 personalized 接口对这类 IP 经常直接回空（或者 460），
+    // 于是整块变成「歌单没取到，点这里重试」——点几次也没用，因为源只有一个。
     //
-    // 现在换成网易云真正的人工歌单流（/api/personalized/playlist）：
-    // 每条都带封面、播放量、编辑推荐语，跟 QQ/网易客户端首页那排是一个东西。
+    // 现在四家并发问：网易 / QQ / 酷狗 / 酷我。谁回来都能出内容，
+    // 结果按平台轮流插进列表，保证一屏里能看到不同平台的歌单。
+    // 单源 12 秒超时，挂掉的接口不能拖住整块。
 
     private static var playlistCache: (items: [CuratedPlaylist], at: Date)?
+    private static let playlistLock = NSLock()
 
-    static func playlists(limit: Int = 12) async -> [CuratedPlaylist] {
-        if let c = playlistCache, Date().timeIntervalSince(c.at) < 600, !c.items.isEmpty {
+    static func playlists(limit: Int = 12, force: Bool = false) async -> [CuratedPlaylist] {
+        playlistLock.lock()
+        let cached = playlistCache
+        playlistLock.unlock()
+        if !force, let c = cached, Date().timeIntervalSince(c.at) < 600, !c.items.isEmpty {
             return c.items
         }
-        guard let root = try? await HTTP.json(
-            "https://music.163.com/api/personalized/playlist?limit=\(limit)",
-            referer: "https://music.163.com/"
-        ), let rows = J.arr(J.value(root, "result")) else {
-            return playlistCache?.items ?? []
-        }
 
+        async let a = nePlaylists(8)
+        async let b = qqPlaylists(8)
+        async let c2 = kgPlaylists(8)
+        async let d = kwPlaylists(8)
+        let groups = await [a, b, c2, d]
+
+        // 轮流取：第一轮每家出 1 条，第二轮再各出 1 条……
+        // 直接拼接的话前 12 条会全是网易，等于又回到「只靠一家」。
         var out: [CuratedPlaylist] = []
-        for row in rows {
-            guard let d = J.dict(row) else { continue }
-            let id = J.string(d["id"])
-            guard !id.isEmpty else { continue }
-
-            let name = Entities.decode(J.string(d["name"]))
-            let copy = Entities.decode(J.string(d["copywriter"]))
-            let creator = J.string(J.value(d, "creator.nickname"))
-            let cover = CoverURL.normalize(J.string(d["coverImgUrl"]))
-            guard !name.isEmpty, !cover.isEmpty else { continue }
-
-            out.append(CuratedPlaylist(
-                id: id,
-                name: name,
-                desc: copy.isEmpty ? (creator.isEmpty ? "网易云精选" : creator) : copy,
-                cover: cover,
-                playCount: J.int(d["playCount"]),
-                creator: creator
-            ))
+        var round = 0
+        var progressed = true
+        while out.count < limit, progressed {
+            progressed = false
+            for g in groups where round < g.count {
+                out.append(g[round])
+                progressed = true
+                if out.count >= limit { break }
+            }
+            round += 1
         }
-        if !out.isEmpty { playlistCache = (out, Date()) }
-        return out.isEmpty ? (playlistCache?.items ?? []) : out
+
+        if !out.isEmpty {
+            playlistLock.lock(); playlistCache = (out, Date()); playlistLock.unlock()
+            return out
+        }
+        return cached?.items ?? []
     }
 
-    static func playlistTracks(_ id: String, limit: Int = 200) async -> [Song] {
-        await neteaseId(id, offset: 0, limit: limit)
+    /// 单个源最多等 12 秒。超时就返回 fallback，不让它拖住其他三家。
+    private static func race<T>(_ seconds: Double, _ fallback: T, _ work: @escaping () async -> T) async -> T {
+        await withTaskGroup(of: T?.self) { group in
+            group.addTask { await work() }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                return nil
+            }
+            var result = fallback
+            for await r in group {
+                if let r { result = r }
+                group.cancelAll()
+                break
+            }
+            return result
+        }
+    }
+
+    // MARK: 四个平台的歌单列表
+
+    private static func nePlaylists(_ n: Int) async -> [CuratedPlaylist] {
+        await race(12, []) {
+            let u = "https://music.163.com/api/personalized/playlist?limit=\(max(n, 12))&_=\(Int(Date().timeIntervalSince1970))"
+            guard let root = try? await HTTP.json(
+                u,
+                headers: ["Cookie": "os=ios; appver=8.7.01; osver=18.0; channel= AppStore"],
+                referer: "https://music.163.com/"
+            ), let rows = J.arr(J.value(root, "result")) else { return [] }
+
+            return rows.compactMap { row -> CuratedPlaylist? in
+                guard let d = J.dict(row) else { return nil }
+                let id = J.string(d["id"])
+                let name = Entities.decode(J.string(d["name"]))
+                let cover = CoverURL.normalize(J.string(d["coverImgUrl"]))
+                guard !id.isEmpty, !name.isEmpty, !cover.isEmpty else { return nil }
+                let copy = Entities.decode(J.string(d["copywriter"]))
+                let who = J.string(J.value(d, "creator.nickname"))
+                return CuratedPlaylist(
+                    plat: "ne", key: id, name: name,
+                    desc: copy.isEmpty ? (who.isEmpty ? "网易云精选" : who) : copy,
+                    cover: cover, playCount: J.int(d["playCount"]), creator: who
+                )
+            }
+        }
+    }
+
+    private static func qqPlaylists(_ n: Int) async -> [CuratedPlaylist] {
+        await race(12, []) {
+            let u = "https://c.y.qq.com/splcloud/fcgi-bin/fcg_get_diss_by_tag.fcg"
+                + "?picmid=1&rnd=\(Int(Date().timeIntervalSince1970))&g_tk=5381&loginUin=0&hostUin=0"
+                + "&format=json&inCharset=utf8&outCharset=utf-8&notice=0&platform=yqq.json&needNewCode=0"
+                + "&categoryId=10000000&sortId=5&sin=0&ein=\(max(n, 10) - 1)"
+            guard let root = try? await HTTP.json(u, referer: "https://y.qq.com/"),
+                  let rows = J.arr(J.value(root, "data.list")) else { return [] }
+
+            return rows.compactMap { row -> CuratedPlaylist? in
+                guard let d = J.dict(row) else { return nil }
+                let id = J.string(d["dissid"])
+                let name = Entities.decode(J.string(d["dissname"]))
+                let cover = CoverURL.normalize(J.string(d["imgurl"]))
+                guard !id.isEmpty, !name.isEmpty, !cover.isEmpty else { return nil }
+                let who = J.string(J.value(d, "creator.name"))
+                let intro = Entities.decode(J.string(d["introduction"]))
+                return CuratedPlaylist(
+                    plat: "qq", key: id, name: name,
+                    desc: intro.isEmpty ? (who.isEmpty ? "QQ音乐精选" : who) : intro,
+                    cover: cover, playCount: J.int(d["listennum"]), creator: who
+                )
+            }
+        }
+    }
+
+    private static func kgPlaylists(_ n: Int) async -> [CuratedPlaylist] {
+        await race(12, []) {
+            guard let root = try? await HTTP.json("https://m.kugou.com/plist/index&json=true",
+                                                  referer: "https://m.kugou.com/"),
+                  let rows = J.arr(J.value(root, "plist.list.info")) else { return [] }
+
+            return rows.prefix(max(n, 8)).compactMap { row -> CuratedPlaylist? in
+                guard let d = J.dict(row) else { return nil }
+                let id = J.string(d["specialid"])
+                let name = Entities.decode(J.string(d["specialname"]))
+                // imgurl 是带 {size} 的模版，不归一就是 404
+                let cover = CoverURL.normalize(J.string(d["imgurl"]))
+                guard !id.isEmpty, !name.isEmpty, !cover.isEmpty else { return nil }
+                let intro = Entities.decode(J.string(d["intro"]))
+                let who = J.string(d["username"])
+                return CuratedPlaylist(
+                    plat: "kg", key: id, name: name,
+                    desc: intro.isEmpty ? (who.isEmpty ? "酷狗精选" : who) : intro,
+                    cover: cover, playCount: J.int(d["playcount"]), creator: who
+                )
+            }
+        }
+    }
+
+    private static func kwPlaylists(_ n: Int) async -> [CuratedPlaylist] {
+        await race(12, []) {
+            let u = "https://www.kuwo.cn/api/pc/classify/playlist/getRcmPlayList?pn=1&rn=\(max(n, 8))&order=hot"
+            guard let root = try? await HTTP.json(u, referer: "https://www.kuwo.cn/"),
+                  let rows = J.arr(J.value(root, "data.data")) else { return [] }
+
+            return rows.compactMap { row -> CuratedPlaylist? in
+                guard let d = J.dict(row) else { return nil }
+                let id = J.string(d["id"])
+                let name = Entities.decode(J.string(d["name"]))
+                let cover = CoverURL.normalize(J.string(d["img"]))
+                guard !id.isEmpty, !name.isEmpty, !cover.isEmpty else { return nil }
+                let who = J.string(d["uname"])
+                let intro = Entities.decode(J.string(d["desc"]))
+                return CuratedPlaylist(
+                    plat: "kw", key: id, name: name,
+                    desc: intro.isEmpty ? (who.isEmpty ? "酷我精选" : who) : intro,
+                    cover: cover, playCount: J.int(d["listencnt"]), creator: who
+                )
+            }
+        }
+    }
+
+    // MARK: 歌单里的歌（按平台分发）
+
+    static func playlistTracks(_ p: CuratedPlaylist, limit: Int = 200) async -> [Song] {
+        switch p.plat {
+        case "qq": return await qqPlaylistTracks(p.key, limit: limit)
+        case "kg": return await kgPlaylistTracks(p.key, limit: limit)
+        case "kw": return await kwPlaylistTracks(p.key, limit: limit)
+        default: return await neteaseId(p.key, offset: 0, limit: limit)
+        }
+    }
+
+    /// QQ 歌单详情。注意 `fcg_ucc_getcdinfo_byids` 会回 "check privacy error"，
+    /// 别用那个；`fcg_v8_playlist_cp` 免登录且字段齐全。
+    private static func qqPlaylistTracks(_ id: String, limit: Int) async -> [Song] {
+        let u = "https://c.y.qq.com/v8/fcg-bin/fcg_v8_playlist_cp.fcg"
+            + "?id=\(id)&format=json&newsong=1&platform=yqq.json"
+        guard let root = try? await HTTP.json(u, referer: "https://y.qq.com/"),
+              let rows = J.arr(J.value(root, "data.cdlist.0.songlist")) else { return [] }
+
+        var out: [Song] = []
+        for row in rows.prefix(limit) {
+            guard let d = J.dict(row) else { continue }
+            let mid = J.string(d["mid"])
+            guard !mid.isEmpty else { continue }
+
+            let singers = (J.arr(d["singer"]) ?? [])
+                .compactMap { J.dict($0) }
+                .map { Entities.decode(J.string($0["name"])) }
+                .filter { !$0.isEmpty }
+
+            let albumMid = J.string(J.value(d, "album.mid"))
+            out.append(Song(
+                id: mid,
+                name: Entities.decode(J.string(d["name"])),
+                artist: singers.joined(separator: "/"),
+                album: Entities.decode(J.string(J.value(d, "album.name"))),
+                cover: albumMid.isEmpty ? "" : CoverURL.normalize("https://y.gtimg.cn/music/photo_new/T002R300x300M000\(albumMid).jpg"),
+                duration: J.double(d["interval"]),
+                source: SourceID.qq
+            ))
+        }
+        return out
+    }
+
+    /// 酷狗歌单详情：`list.list.info`，filename 是「歌手 - 歌名」
+    private static func kgPlaylistTracks(_ id: String, limit: Int) async -> [Song] {
+        guard let root = try? await HTTP.json("https://m.kugou.com/plist/list/\(id)?json=true",
+                                              referer: "https://m.kugou.com/"),
+              let rows = J.arr(J.value(root, "list.list.info")) else { return [] }
+
+        var out: [Song] = []
+        for row in rows.prefix(limit) {
+            guard let d = J.dict(row) else { continue }
+            let hash = J.string(d["hash"])
+            guard !hash.isEmpty else { continue }
+
+            let file = J.string(d["filename"])
+            var singer = ""
+            var name = file
+            if let r = file.range(of: " - ") {
+                singer = String(file[..<r.lowerBound])
+                name = String(file[r.upperBound...])
+            }
+
+            out.append(Song(
+                id: hash,
+                name: Entities.decode(name).trimmingCharacters(in: .whitespaces),
+                artist: Entities.decode(singer).trimmingCharacters(in: .whitespaces),
+                album: Entities.decode(J.string(d["remark"])),
+                cover: "",
+                duration: J.double(d["duration"]),
+                source: SourceID.kugou
+            ))
+        }
+        return out
+    }
+
+    /// 酷我歌单详情：nplserver 免签，一次最多 200 首
+    private static func kwPlaylistTracks(_ id: String, limit: Int) async -> [Song] {
+        let u = "https://nplserver.kuwo.cn/pl.svc?op=getlistinfo&pid=\(id)"
+            + "&pn=0&rn=\(min(limit, 200))&encode=utf8&keyset=pl2012&identity=kuwo&pcmp4=1&vipver=MUSIC_9.1.1.2"
+        guard let root = try? await HTTP.json(u, referer: "https://www.kuwo.cn/"),
+              let rows = J.arr(J.value(root, "musiclist")) else { return [] }
+
+        var out: [Song] = []
+        for row in rows {
+            guard let d = J.dict(row) else { continue }
+            let rid = J.string(d["id"])
+            guard !rid.isEmpty else { continue }
+
+            let pic = J.string(d["albumpic"])
+            out.append(Song(
+                id: rid,
+                name: Entities.decode(J.string(d["name"])),
+                artist: Entities.decode(J.string(d["artist"])),
+                album: Entities.decode(J.string(d["album"])),
+                cover: CoverURL.normalize(pic),
+                duration: J.double(d["duration"]),
+                source: SourceID.kuwo
+            ))
+        }
+        return out
     }
 
     // MARK: 榜单封面
