@@ -389,14 +389,16 @@ final class MusicEngine: NSObject, ObservableObject {
         duration = song.duration
         time = 0
 
-        let asset = AVURLAsset(url: url, options: [AVURLAssetHTTPHeaderFieldsKey: Self.playHeaders(for: song)])
+        // AVURLAssetHTTPHeaderFieldsKey 从来不是公开 API，新版 SDK 里连符号都没了，
+        // 只能用字符串键。取不到就退回不带头的版本，不要因此整首播不了。
+        let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": Self.playHeaders(for: song)])
         let item = AVPlayerItem(asset: asset)
         item.preferredForwardBufferDuration = 4
 
-        // 监听就绪/失败，只处理当前 item
-        item.publisher(for: \.status)
+        // 监听就绪/失败，只处理当前 item（显式写根类型，避免类型推断失败）
+        item.publisher(for: \AVPlayerItem.status)
             .receive(on: DispatchQueue.main)
-            .sink { [weak self, weak item] status in
+            .sink { [weak self, weak item] (status: AVPlayerItem.Status) in
                 let d = item?.duration.seconds
                 Task { @MainActor in
                     guard let self, let item, item === self.player.currentItem else { return }
