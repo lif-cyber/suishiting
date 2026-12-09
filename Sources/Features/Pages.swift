@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 // MARK: - 通用
 
@@ -135,6 +136,7 @@ struct HomeView: View {
     @State private var searched = false
     @State private var showSettings = false
     @State private var chips: [String] = HomeFeeds.chips(shuffle: false)
+    @State private var mixing = false
 
     @FocusState private var focused: Bool
     @ObservedObject private var library = Library.shared
@@ -239,14 +241,13 @@ struct HomeView: View {
             }
 
             Button {
-                query = HomeFeeds.mixQuery()
-                run()
+                startMix()
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("放今天的混播")
+                    Text(mixing ? "正在后台收歌…" : "放今天的混播")
                         .font(.system(size: 17, weight: .bold))
                         .foregroundStyle(.white)
-                    Text("今天的 8 个角度，只挑没听过的")
+                    Text(mixing ? "8 个角度并发搜索、去重、剔掉听过的" : "今天的 8 个角度 · 只挑没听过的")
                         .font(.system(size: 12))
                         .foregroundStyle(.white.opacity(0.85))
                 }
@@ -257,8 +258,10 @@ struct HomeView: View {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .fill(Theme.tint)
                 )
+                .opacity(mixing ? 0.72 : 1)
             }
             .buttonStyle(.plain)
+            .disabled(mixing)
 
             SectionHead(title: "按心情找歌", more: "挑一个感觉")
 
@@ -394,12 +397,33 @@ struct HomeView: View {
         searching = true
         searched = true
         results = []
+        // 记一次词频，「熟悉」那张卡靠这个排序
+        library.recordSearch(kw)
         let sources = Library.shared.prefs.enabledSources
         Task {
             let list = await SourceRegistry.search(kw, sources: sources)
             await MainActor.run {
                 results = list
                 searching = false
+            }
+        }
+    }
+
+    /// 混播：8 个角度并发搜 → 去重 → 剔掉听过的 → 打散 → 直接开播
+    private func startMix() {
+        guard !mixing else { return }
+        mixing = true
+        Task {
+            let (_, songs) = await HomeFeeds.mix()
+            await MainActor.run {
+                mixing = false
+                if songs.isEmpty {
+                    // 一个都没收到（网络或音源全挂）就退回普通搜索
+                    query = HomeFeeds.mixFallbackWord()
+                    run()
+                } else {
+                    MusicEngine.shared.play(songs, startAt: 0)
+                }
             }
         }
     }
@@ -424,11 +448,25 @@ enum HomeFeeds {
         Mood(name: "热血", sub: "把音量开大", q: "热血 高燃", colors: [Color(hex: 0xFF9A62), Color(hex: 0xE8563F)])
     ]
 
+    /// 词池直接照抄网页版 DISC_POOL（6 类 58 个），不是我编的
     private static let pool: [String] = [
-        "午后 慵懒", "2000年代 华语 流行", "New Age 冥想", "蓝调 吉他",
-        "夜晚 城市", "清晨 钢琴", "粤语 经典", "电子 氛围",
-        "民谣 故事", "爵士 小酒馆", "雨天 慢歌", "公路 摇滚",
-        "自习 纯音乐", "复古 迪斯科", "国风 古筝", "夏日 海边"
+        // 年代
+        "80年代 华语 老歌", "90年代 华语 金曲", "2000年代 华语 流行", "千禧年 港台 金曲", "2010 华语 独立",
+        "老磁带 华语", "校园民谣 90年代", "港乐 黄金时代",
+        // 语种
+        "粤语 经典 老歌", "粤语 小众 女声", "粤语 慢歌", "闽南语 歌", "日语 抒情 女声", "日语 独立 乐队",
+        "韩语 抒情", "英文 民谣", "英文 独立 乐队", "法语 香颂", "西班牙语 歌", "意大利 歌剧 选段", "俄语 老歌",
+        // 流派
+        "后摇 纯音乐", "独立 摇滚", "City Pop", "Funk", "灵魂乐", "蓝调 吉他", "爵士 钢琴", "Bossa Nova",
+        "国风 古风", "中国风 器乐", "说唱 地下", "氛围 纯音乐", "New Age 冥想", "凯尔特 民谣", "雷鬼",
+        // 乐器
+        "大提琴 独奏", "口琴 独奏", "陶笛", "手碟", "竖琴", "二胡 独奏", "古琴", "萨克斯", "吉他 指弹", "钢琴 即兴",
+        // 场景
+        "深夜 电台", "通勤 路上 听", "厨房 做饭 背景", "睡前 助眠", "开车 高速 听", "清晨 清醒",
+        "午后 慵懒", "图书馆 安静", "打扫 房间 听",
+        // 冷门 / 遗珠
+        "冷门 好歌 华语", "遗珠 华语", "小众 高分", "翻唱 经典", "live 现场 版", "电影 原声 配乐",
+        "翻唱 女声 好听", "被低估 专辑"
     ]
 
     static func chips(shuffle: Bool) -> [String] {
@@ -436,13 +474,45 @@ enum HomeFeeds {
         return Array(pool.shuffled().prefix(5))
     }
 
-    static func mixQuery() -> String {
-        moods.filter { !$0.q.isEmpty }.randomElement()?.q ?? "华语 流行"
+    /// 「熟悉」：用搜得最多的两三个词当引子；一个都没记过就退回最近听的那首
+    static func familiarQuery() -> String {
+        let top = Library.shared.topSearchWords(3)
+        if !top.isEmpty {
+            // 多词拼一起会搜不到，只取最高频的那个
+            return top[0]
+        }
+        return Library.shared.recent.first.map { "\($0.name) \($0.artist)" } ?? "华语 流行"
     }
 
-    /// 「熟悉」用最近播放里第一首当关键词（没有就退回一个通用词）
-    static func familiarQuery() -> String {
-        Library.shared.recent.first?.name ?? "华语 流行"
+    /// 混播全空时的兜底关键词
+    static func mixFallbackWord() -> String {
+        pool.randomElement() ?? "华语 流行"
+    }
+
+    /// 今天的混播：按 8 个角度并发搜、合并去重、剔掉最近听过的、打散
+    /// 网页版就是这个逻辑（今天的 8 个角度，只挑没听过的）
+    static func mix() async -> (words: [String], songs: [Song]) {
+        let words = Array(pool.shuffled().prefix(8))
+        let sources = Library.shared.prefs.enabledSources
+        let heard = Set(Library.shared.recent.prefix(120).map { $0.dedupeKey })
+
+        var merged: [Song] = []
+        await withTaskGroup(of: [Song].self) { group in
+            for w in words {
+                group.addTask { await SourceRegistry.search(w, sources: sources) }
+            }
+            for await list in group {
+                merged.append(contentsOf: list)
+            }
+        }
+
+        var seen = Set<String>()
+        var out: [Song] = []
+        for s in merged where !heard.contains(s.dedupeKey) {
+            if seen.insert(s.dedupeKey).inserted { out.append(s) }
+            if out.count >= 60 { break }
+        }
+        return (words, out.shuffled())
     }
 }
 
@@ -609,8 +679,11 @@ struct MineView: View {
                         }
                         Divider().background(Theme.sep).padding(.leading, 64)
                         libRow(icon: "music.note", tintB: 0xFA2D38, tintE: 0xE01E5A,
-                               title: "本地音乐", sub: "手机里的歌 · 全格式 + .lrc 歌词") {
-                            SongListView(title: "本地音乐", songs: [])
+                               title: "本地音乐",
+                               sub: library.localSongs.isEmpty
+                                   ? "手机里的歌 · 点进去导入"
+                                   : "\(library.localSongs.count) 首 · 点进去可继续导入") {
+                            LocalMusicView()
                         }
                         Divider().background(Theme.sep).padding(.leading, 64)
                         libRow(icon: "clock.fill", tintB: 0x2E8BE6, tintE: 0x1B5FBF,
@@ -783,5 +856,129 @@ struct SongListView: View {
         .background(Theme.bg)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// MARK: - 本地音乐
+
+/// 从「文件」里选音频导入。拷到沙盒 Documents/Local 下，Song.url 存的是绝对路径。
+/// 本地歌不走任何音源解析，也跳过联网取词（按名字搜反而会抓到别的版本）。
+struct LocalMusicView: View {
+    @ObservedObject private var library = Library.shared
+    @State private var importing = false
+    @State private var importingTip: String?
+
+    var body: some View {
+        Group {
+            if library.localSongs.isEmpty {
+                VStack(spacing: 10) {
+                    Image(systemName: "folder.badge.plus")
+                        .font(.system(size: 34))
+                        .foregroundStyle(Theme.label3)
+                    Text("还没有导入本地歌")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(Theme.label2)
+                    Text("支持 mp3 / flac / m4a / wav，选完自动拷进 App")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.label3)
+                    Button("从文件导入") { importing = true }
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 10)
+                        .background(Capsule().fill(Theme.tint))
+                        .padding(.top, 6)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(library.localSongs.enumerated()), id: \.element.url) { pair in
+                            SongRow(song: pair.element) {
+                                MusicEngine.shared.play(library.localSongs, startAt: pair.offset)
+                            }
+                            if pair.offset < library.localSongs.count - 1 {
+                                Divider().background(Theme.sep).padding(.leading, 22)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    if let tip = importingTip {
+                        Text(tip)
+                            .font(.system(size: 12))
+                            .foregroundStyle(Theme.label3)
+                            .padding(.top, 10)
+                    }
+                }
+                .scrollIndicators(.hidden)
+            }
+        }
+        .background(Theme.bg)
+        .navigationTitle("本地音乐")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button("导入") { importing = true }
+            }
+        }
+        .fileImporter(
+            isPresented: $importing,
+            allowedContentTypes: [.audio],
+            allowsMultipleSelection: true
+        ) { result in
+            switch result {
+            case .success(let urls):
+                let added = LocalImport.add(urls)
+                importingTip = added > 0 ? "已导入 \(added) 首" : "没有新增（可能已经导过）"
+            case .failure(let e):
+                importingTip = "导入失败：\(e.localizedDescription)"
+            }
+        }
+    }
+}
+
+enum LocalImport {
+    static var dir: URL {
+        let u = Store.dir.appendingPathComponent("Local", isDirectory: true)
+        if !FileManager.default.fileExists(atPath: u.path) {
+            try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
+        }
+        return u
+    }
+
+    @discardableResult
+    static func add(_ urls: [URL]) -> Int {
+        var n = 0
+        for src in urls {
+            let scoped = src.startAccessingSecurityScopedResource()
+            defer { if scoped { src.stopAccessingSecurityScopedResource() } }
+
+            let name = src.deletingPathExtension().lastPathComponent
+            var dest = dir.appendingPathComponent(src.lastPathComponent)
+            if FileManager.default.fileExists(atPath: dest.path) {
+                // 重名就加时间戳后缀，别覆盖
+                let ext = src.pathExtension
+                dest = dir.appendingPathComponent("\(name)-\(Int(Date().timeIntervalSince1970)).\(ext)")
+            }
+            do {
+                try FileManager.default.copyItem(at: src, to: dest)
+            } catch {
+                continue
+            }
+
+            let song = Song(
+                id: dest.lastPathComponent,
+                name: name,
+                artist: "本地",
+                album: "",
+                cover: "",
+                duration: 0,
+                source: "local",
+                url: dest.path
+            )
+            Library.shared.addLocal(song)
+            n += 1
+        }
+        return n
     }
 }

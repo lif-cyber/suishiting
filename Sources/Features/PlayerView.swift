@@ -55,12 +55,14 @@ struct PlayerView: View {
 
     private var backdrop: some View {
         ZStack {
-            if let art = engine.artwork, library.prefs.dynamicBackground {
+            if let art = engine.artworkBlur, library.prefs.dynamicBackground {
+                // 引擎已经把它降到 32×32，这里不再跑 blur，交给插值拉伸
                 Image(uiImage: art)
                     .resizable()
+                    .interpolation(.medium)
                     .scaledToFill()
-                    .blur(radius: 60, opaque: true)
-                    .overlay(Color.white.opacity(0.55))
+                    // 深色模式下必须用黑蒙版，否则整页刷白、白字全看不见
+                    .overlay(Color.dyn(light: 0xFFFFFF, dark: 0x000000).opacity(0.55))
                     .ignoresSafeArea()
             } else {
                 LinearGradient(
@@ -106,6 +108,20 @@ struct PlayerView: View {
                 }
             }
             .frame(maxHeight: .infinity)
+
+            if let err = engine.errorText {
+                // 取址失败以前是完全静默的，用户只听到「这首怎么没声」
+                Text(err)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.tint)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    .background(Capsule().fill(Theme.tint.opacity(0.12)))
+                    .padding(.bottom, 4)
+                    .transition(.opacity)
+            }
 
             titleBlock
             iconRow
@@ -170,7 +186,7 @@ struct PlayerView: View {
                     .foregroundStyle(Theme.label)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
-                Text(song?.artist.isEmpty == false ? song!.artist : (song?.sourceLabel ?? ""))
+                Text(artistLine)
                     .font(.system(size: 13))
                     .foregroundStyle(Theme.label2)
                     .lineLimit(1)
@@ -264,11 +280,17 @@ struct PlayerView: View {
     @State private var dragging = false
     @State private var dragValue: Double = 0
 
+    private var artistLine: String {
+        guard let s = song else { return "" }
+        return s.artist.isEmpty ? s.sourceLabel : s.artist
+    }
+
     private var qualityLine: some View {
         HStack(spacing: 4) {
             Image(systemName: "waveform")
                 .font(.system(size: 9))
-            Text(qualityLabel)
+            // 如实显示这一首实际拿到的容器，不再假装「优先音质」生效
+            Text(engine.currentFormat.isEmpty ? song?.sourceLabel ?? "" : engine.currentFormat)
                 .font(.system(size: 10, weight: .medium))
         }
         .foregroundStyle(Theme.label3)
@@ -342,15 +364,6 @@ struct PlayerView: View {
         let seq: [Double] = [1.0, 1.25, 1.5, 2.0, 0.75]
         let i = seq.firstIndex { abs($0 - engine.rate) < 0.01 } ?? 0
         engine.rate = seq[(i + 1) % seq.count]
-    }
-
-    private var qualityLabel: String {
-        switch library.prefs.quality {
-        case "192": return "192k"
-        case "128": return "128k"
-        case "lossless": return "无损"
-        default: return "320k"
-        }
     }
 
     static func mmss(_ t: Double) -> String {

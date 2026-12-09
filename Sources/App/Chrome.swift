@@ -78,8 +78,16 @@ struct MiniBar: View {
 
     private var subtitle: String {
         guard let s = engine.current else { return "搜索一首歌开始" }
+        if engine.isLoading { return "加载中…" }
+
+        // 「播放条显示歌词」打开时优先显示当前歌词行（网页版就是这个行为）
+        if Library.shared.prefs.lyricInBar,
+           engine.lyricLines.indices.contains(engine.lineIndex) {
+            let line = engine.lyricLines[engine.lineIndex].text
+            if !line.isEmpty { return line }
+        }
         if !s.artist.isEmpty { return s.artist }
-        return engine.isLoading ? "加载中…" : "未知歌手"
+        return "未知歌手"
     }
 
     /// 原网页是一整条 2px 的轨道 + tint 填充，贴在最顶部，被圆角裁掉

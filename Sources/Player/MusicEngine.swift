@@ -32,6 +32,12 @@ final class MusicEngine: NSObject, ObservableObject {
     @Published private(set) var lineIndex: Int = -1
     /// 封面主色，取不到就是品牌红
     @Published private(set) var accentHex: String = AccentPalette.fallback
+    /// 当前实际拿到的音频容器（MP3 / FLAC / M4A）。
+    /// 之前设置页那个「优先音质」是假的——聚合站不吃音质参数，
+    /// 与其骗人，不如如实显示这一首到底是什么格式。
+    @Published private(set) var currentFormat: String = ""
+    /// 封面降采样后的模糊背景（32×32，交给系统拉伸）
+    @Published private(set) var artworkBlur: UIImage?
 
     @Published var mode: PlayMode = .sequential {
         didSet { persist(); notifyNowPlaying() }
@@ -125,6 +131,8 @@ final class MusicEngine: NSObject, ObservableObject {
     private func loadLyrics(_ song: Song) {
         lyricLines = Lyrics.cached(song) ?? []
         lineIndex = Lyrics.index(at: time, in: lyricLines)
+        // 本地文件不联外网取词：按名字搜回来十有八九是别的版本
+        guard song.source != "local" else { return }
         guard lyricLines.isEmpty else { return }
 
         Task { [weak self] in
@@ -279,6 +287,7 @@ final class MusicEngine: NSObject, ObservableObject {
 
     private func loadArtwork(_ song: Song) {
         artwork = nil
+        artworkBlur = nil
         accentHex = AccentPalette.fallback
         guard let url = URL(string: song.cover), !song.cover.isEmpty else { return }
         Task { [weak self] in
@@ -287,6 +296,9 @@ final class MusicEngine: NSObject, ObservableObject {
             guard let image else { return }
             guard self.current?.id == song.id else { return }   // 切歌后丢弃旧封面
             self.artwork = image
+            // 播放页背景要一张「糊成一片色」的图。缩小到 32×32 再由系统拉伸，
+            // 比每帧对全屏图跑 blur(60) 便宜几个数量级。
+            self.artworkBlur = Self.downscaled(image, side: 32)
             // 主色在这里顺手算掉：12×12 缩略图取最饱和的一格，代价可以忽略
             self.accentHex = AccentPalette.hex(from: image) ?? AccentPalette.fallback
             self.notifyNowPlaying()
@@ -294,8 +306,21 @@ final class MusicEngine: NSObject, ObservableObject {
         }
     }
 
-    private static func fetchImage(_ url: URL) async -> UIImage? {
-        var req = URLRequest(url: url)
+    /// 等比缩到最长边 side 像素。给模糊背景用，失真无所谓，要的是快。
+    private static func downscaled(_ image: UIImage, side: CGFloat) -> UIImage {
+        let w = image.size.width, h = image.size.height
+        guard w > 0, h > 0 else { return image }
+        let k = side / max(w, h)
+        let size = CGSize(width: max(1, w * k), height: max(1, h * k))
+        let fmt = UIGraphicsImageRendererFormat.default()
+        fmt.scale = 1
+        fmt.opaque = true
+        return UIGraphicsImageRenderer(size: size, format: fmt).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
+    }
+
+    private static func fetchImage(_ url: URL) async -> UIImage? {        var req = URLRequest(url: url)
         req.timeoutInterval = 12
         req.setValue("https://music.163.com/", forHTTPHeaderField: "Referer")
         guard let (data, _) = try? await URLSession.shared.data(for: req) else { return nil }
@@ -335,6 +360,15 @@ final class MusicEngine: NSObject, ObservableObject {
 
     private func loadCurrent(autoPlay: Bool) {
         guard let song = current else { return }
+
+        // 本地文件直接按路径播，不走任何源
+        if song.source == "local", !song.url.isEmpty {
+            let p = song.url.hasPrefix("file://")
+                ? URL(string: song.url)!
+                : URL(fileURLWithPath: song.url)
+            startPlayback(url: p, autoPlay: autoPlay)
+            return
+        }
 
         // 只用内存缓存里的直链（10 分钟内有效）；
         // 不用歌对象自带的 url —— 它可能来自上次启动，早就过期了
@@ -420,6 +454,8 @@ final class MusicEngine: NSObject, ObservableObject {
             .store(in: &cancellables)
 
         player.replaceCurrentItem(with: item)
+        currentFormat = Self.formatOf(url)
+        prefetchNext()
 
         loadArtwork(song)
         loadLyrics(song)
@@ -451,11 +487,56 @@ final class MusicEngine: NSObject, ObservableObject {
     func resume() {
         guard current != nil else { return }
         try? AVAudioSession.sharedInstance().setActive(true)
+        fadeIn()
         player.play()
         player.rate = Float(rate)
         isPlaying = true
         notifyNowPlaying()
         pushLiveActivity()
+    }
+
+    /// 150 毫秒音量渐入。开关关掉就直接给目标音量。
+    private func fadeIn() {
+        let target = Float(volume)
+        guard Library.shared.prefs.fadeIn, target > 0 else {
+            player.volume = target
+            return
+        }
+        player.volume = 0
+        let steps = 6
+        for i in 1...steps {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.025) { [weak self] in
+                guard let self, self.isPlaying else { return }
+                self.player.volume = target * Float(i) / Float(steps)
+            }
+        }
+    }
+
+    /// 提前把下一首的地址解析好放进缓存。关闭开关或队列就一首时不做。
+    private func prefetchNext() {
+        guard Library.shared.prefs.prefetchNext,
+              queue.count > 1,
+              index >= 0,
+              mode != .single else { return }
+
+        let ni = (index + 1) % queue.count
+        guard queue.indices.contains(ni) else { return }
+        let next = queue[ni]
+        guard cachedURL(for: next) == nil else { return }
+
+        Task { [weak self] in
+            guard let raw = try? await SourceRegistry.resolve(next) else { return }
+            self?.cacheURL(raw, for: next)
+        }
+    }
+
+    /// 按直链后缀判断容器。判断不出来就留空，界面不显示。
+    private static func formatOf(_ url: URL) -> String {
+        let s = url.absoluteString.lowercased()
+        if s.contains(".flac") { return "FLAC" }
+        if s.contains(".m4a") { return "M4A" }
+        if s.contains(".mp3") || s.contains("audio/mpeg") { return "MP3" }
+        return ""
     }
 
     func pause() {
@@ -640,8 +721,10 @@ final class MusicEngine: NSObject, ObservableObject {
     func resumeFromRestore() {
         guard current != nil, player.currentItem == nil else { return }
         let t = time
-        loadCurrent(autoPlay: false)
+        // 「启动自动播放」关掉时只把歌和进度准备好，不出声
+        let auto = Library.shared.prefs.autoplayOnLaunch
+        loadCurrent(autoPlay: auto)
         if t > 0 { seek(to: t) }
-        resume()
+        if auto { resume() }
     }
 }

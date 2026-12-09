@@ -17,10 +17,6 @@ struct SettingsSheet: View {
 
     @State private var tab: Tab = .play
 
-    private let qualities: [(key: String, label: String)] = [
-        ("320", "320k"), ("192", "192k"), ("128", "128k"), ("lossless", "无损")
-    ]
-
     private let sources: [(id: String, name: String, note: String)] = [
         (SourceID.kuwo, "酷我", "最稳，直连"),
         (SourceID.netease, "网易云", "靠聚合站，音质 320k"),
@@ -76,32 +72,6 @@ struct SettingsSheet: View {
         VStack(spacing: 10) {
             card {
                 toggle("启动自动播放", "打开就接着上次那首继续", $library.prefs.autoplayOnLaunch)
-                Divider().background(Theme.sep)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("优先音质").font(.system(size: 15)).foregroundStyle(Theme.label)
-                    Text("要不到就自动降级，不会卡住播放")
-                        .font(.system(size: 11)).foregroundStyle(Theme.label2)
-                    HStack(spacing: 6) {
-                        ForEach(qualities, id: \.key) { q in
-                            Button {
-                                library.prefs.quality = q.key
-                            } label: {
-                                Text(q.label)
-                                    .font(.system(size: 13, weight: library.prefs.quality == q.key ? .semibold : .regular))
-                                    .foregroundStyle(library.prefs.quality == q.key ? .white : Theme.label)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 9)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                            .fill(library.prefs.quality == q.key ? AnyShapeStyle(Theme.tint) : AnyShapeStyle(Theme.fill))
-                                    )
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.top, 2)
-                }
-                .padding(.vertical, 11)
                 Divider().background(Theme.sep)
                 toggle("使用动态背景", "跟着当前封面缓慢流动的模糊底图", $library.prefs.dynamicBackground)
                 Divider().background(Theme.sep)

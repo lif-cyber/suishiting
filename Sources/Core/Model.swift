@@ -185,17 +185,25 @@ final class Library: ObservableObject {
     @Published var playlists: [Playlist] = []
     @Published var recent: [Song] = []
     @Published var prefs: Prefs = Prefs()
+    /// 搜过的词按次数记，用来支撑「熟悉」那张卡（网页版就是这套加权）
+    @Published var searchWords: [String: Int] = [:]
+    /// 从手机里导入的本地歌
+    @Published var localSongs: [Song] = []
 
     private let favoritesFile = "favorites.json"
     private let playlistsFile = "playlists.json"
     private let recentFile = "recent.json"
     private let prefsFile = "prefs.json"
+    private let searchFile = "searchwords.json"
+    private let localFile = "localsongs.json"
 
     private init() {
         favorites = Store.load([Song].self, favoritesFile) ?? []
         playlists = Store.load([Playlist].self, playlistsFile) ?? []
         recent = Store.load([Song].self, recentFile) ?? []
         prefs = Store.load(Prefs.self, prefsFile) ?? Prefs()
+        searchWords = Store.load([String: Int].self, searchFile) ?? [:]
+        localSongs = Store.load([Song].self, localFile) ?? []
     }
 
     func flush() {
@@ -203,6 +211,38 @@ final class Library: ObservableObject {
         Store.save(playlists, playlistsFile)
         Store.save(recent, recentFile)
         Store.save(prefs, prefsFile)
+        Store.save(searchWords, searchFile)
+        Store.save(localSongs, localFile)
+    }
+
+    // MARK: 搜索词加权
+    func recordSearch(_ word: String) {
+        let w = word.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !w.isEmpty else { return }
+        searchWords[w, default: 0] += 1
+        if searchWords.count > 120 {
+            // 只留用得最多的 60 个，避免无限膨胀
+            let kept = searchWords.sorted { $0.value > $1.value }.prefix(60)
+            searchWords = Dictionary(uniqueKeysWithValues: kept.map { ($0.key, $0.value) })
+        }
+        Store.save(searchWords, searchFile)
+    }
+
+    /// 「熟悉」用：按次数从高到低取几个词
+    func topSearchWords(_ n: Int) -> [String] {
+        searchWords.sorted { $0.value > $1.value }.prefix(n).map { $0.key }
+    }
+
+    // MARK: 本地音乐
+    func addLocal(_ song: Song) {
+        guard !localSongs.contains(where: { $0.url == song.url }) else { return }
+        localSongs.insert(song, at: 0)
+        flush()
+    }
+
+    func removeLocal(_ song: Song) {
+        localSongs.removeAll { $0.url == song.url }
+        flush()
     }
 
     // MARK: 收藏
