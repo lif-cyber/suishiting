@@ -129,17 +129,14 @@ struct Cover: View {
     var radius: CGFloat = 10
 
     var body: some View {
-        AsyncImage(url: URL(string: url)) { phase in
-            switch phase {
-            case .success(let img):
-                img.resizable().scaledToFill()
-            default:
-                ZStack {
-                    Theme.fill
-                    Image(systemName: "music.note")
-                        .font(.system(size: size * 0.34))
-                        .foregroundStyle(Theme.label3)
-                }
+        ZStack {
+            Theme.fill
+            Image(systemName: "music.note")
+                .font(.system(size: size * 0.34))
+                .foregroundStyle(Theme.label3)
+            if !url.isEmpty {
+                RemoteImage(url: url)
+                    .frame(width: size, height: size)
             }
         }
         .frame(width: size, height: size)
@@ -163,13 +160,7 @@ struct ChartCover: View {
             )
 
             if let url, !url.isEmpty {
-                AsyncImage(url: URL(string: url)) { phase in
-                    if case .success(let img) = phase {
-                        img.resizable().scaledToFill()
-                    } else {
-                        Color.clear
-                    }
-                }
+                RemoteImage(url: url)
             } else {
                 Image(systemName: "music.note.list")
                     .font(.system(size: size * 0.26))
@@ -200,13 +191,7 @@ struct ShelfCard: View {
             )
 
             if let url, !url.isEmpty {
-                AsyncImage(url: URL(string: url)) { phase in
-                    if case .success(let img) = phase {
-                        img.resizable().scaledToFill()
-                    } else {
-                        Color.clear
-                    }
-                }
+                RemoteImage(url: url)
             }
 
             LinearGradient(

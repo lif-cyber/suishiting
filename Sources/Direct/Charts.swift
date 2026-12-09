@@ -178,7 +178,9 @@ enum Charts {
             let rid = chart.id.replacingOccurrences(of: "kg:", with: "")
             if let root = try? await HTTP.json("https://m.kugou.com/rank/info/?rankid=\(rid)&page=1&json=true",
                                                referer: "https://m.kugou.com/") {
-                url = J.string(J.value(root, "info.imgurl"))
+                // imgurl 是「模版地址」，里面带 {size} 占位符，不换成具体尺寸就是 404
+                let raw = J.string(J.value(root, "info.imgurl"))
+                url = raw.isEmpty ? J.string(J.value(root, "info.img_cover")) : raw
             }
         case "kw":
             let bid = chart.id.replacingOccurrences(of: "kw:", with: "")
@@ -198,10 +200,16 @@ enum Charts {
             let u = "https://c.y.qq.com/v8/fcg-bin/fcg_v8_toplist_cp.fcg"
                 + "?topid=\(topid)&format=json&page=detail&tpl=3&type=top&song_begin=0&song_num=1"
             if let root = try? await HTTP.json(u, referer: "https://y.qq.com/") {
-                url = J.string(J.value(root, "topinfo.pic"))
+                // pic 有时候是空的（不同榜返回的字段不一样），按优先级兜底
+                for key in ["topinfo.pic", "topinfo.pic_v12", "topinfo.MacListPicUrl", "topinfo.headPic_v12"] {
+                    let s = J.string(J.value(root, key))
+                    if s.hasPrefix("http") { url = s; break }
+                }
             }
         }
 
+        // 酷狗的 {size} 模版、以及部分图床返回的 http 地址，统一在这里归一
+        url = url.replacingOccurrences(of: "{size}", with: "240")
         if url.hasPrefix("http://") { url = "https://" + url.dropFirst(7) }
         if !url.isEmpty { storeCover(chart.id, url) }
         return url.isEmpty ? nil : url
