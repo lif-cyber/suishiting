@@ -61,8 +61,12 @@ struct RootView: View {
         .animation(.spring(response: 0.38, dampingFraction: 0.86), value: showPlayer)
         .animation(.easeInOut(duration: 0.18), value: tab)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            // 原网页底部是不带底的浮动层，内容能从胶囊两侧透出来，所以这里不能加背景
-            DockBar(tab: $tab, collapsed: hub.collapsed, onOpenPlayer: { showPlayer = true })
+            // 播放页打开时把底栏收起来——以前是 fullScreenCover 盖住整屏，
+            // 现在改成 overlay，不隐藏的话胶囊会压在播放页上
+            if !showPlayer {
+                DockBar(tab: $tab, collapsed: hub.collapsed, onOpenPlayer: { showPlayer = true })
+                    .transition(.opacity)
+            }
         }
         .task {
             // 启动时静默拉一次音源配置；失败就用本地缓存，不打扰
