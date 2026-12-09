@@ -26,6 +26,14 @@ struct RemoteSource: Codable, Identifiable {
     var resolve: RemoteResolve?
 }
 
+/// 需要先拿一个 cookie 才能用的源（jbsou 这类反爬站）
+/// 首页把 cookie 写在 JS 里而不是 Set-Cookie 头，所以只能抓 HTML 再按前缀截。
+struct RemoteCookie: Codable {
+    var url: String = ""            // 抓 cookie 的页面
+    var marker: String = ""         // 页面里的前缀，例如 "mk_visit="
+    var ttl: Int = 1200             // 秒；过期重抓
+}
+
 struct RemoteSearch: Codable {
     var url: String
     var method: String = "GET"          // GET / POST
@@ -34,6 +42,8 @@ struct RemoteSearch: Codable {
     var body: String?
     var listPath: String = ""           // 例如 "data.list"
     var fields: RemoteFields
+    /// 需要预热的 cookie（可选）
+    var cookie: RemoteCookie?
 }
 
 struct RemoteFields: Codable {
@@ -57,6 +67,12 @@ struct RemoteResolve: Codable {
     var path: String = ""               // 结果里取直链的路径
     var method: String = "GET"
     var body: String?
+    /// 结果给的是相对地址时用它拼（例如 "https://www.jbsou.cn/"）
+    var base: String = ""
+    /// 直链还要再 302 一跳才算拿到 CDN：置 true 时跟随并返回最终地址
+    var follow: Bool = false
+    /// 需要预热的 cookie（可选）
+    var cookie: RemoteCookie?
 }
 
 // MARK: - 容错解码
@@ -95,6 +111,16 @@ extension RemoteSearch {
         body = (try? c.decodeIfPresent(String.self, forKey: .body)) ?? nil ?? nil
         listPath = (try? c.decodeIfPresent(String.self, forKey: .listPath)) ?? "" ?? ""
         fields = (try? c.decode(RemoteFields.self, forKey: .fields)) ?? RemoteFields(id: "", name: "")
+        cookie = (try? c.decodeIfPresent(RemoteCookie.self, forKey: .cookie)) ?? nil ?? nil
+    }
+}
+
+extension RemoteCookie {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        url = (try? c.decode(String.self, forKey: .url)) ?? ""
+        marker = (try? c.decode(String.self, forKey: .marker)) ?? ""
+        ttl = (try? c.decodeIfPresent(Int.self, forKey: .ttl)) ?? 1200 ?? 1200
     }
 }
 
@@ -126,6 +152,9 @@ extension RemoteResolve {
         path = (try? c.decodeIfPresent(String.self, forKey: .path)) ?? "" ?? ""
         method = (try? c.decodeIfPresent(String.self, forKey: .method)) ?? "GET" ?? "GET"
         body = (try? c.decodeIfPresent(String.self, forKey: .body)) ?? nil ?? nil
+        base = (try? c.decodeIfPresent(String.self, forKey: .base)) ?? "" ?? ""
+        follow = (try? c.decodeIfPresent(Bool.self, forKey: .follow)) ?? false ?? false
+        cookie = (try? c.decodeIfPresent(RemoteCookie.self, forKey: .cookie)) ?? nil ?? nil
     }
 }
 
@@ -205,6 +234,47 @@ final class RemoteSources: ObservableObject {
     }
 }
 
+// MARK: - cookie 预热
+//
+// 有些站（jbsou）反爬：首页不通过 Set-Cookie 下发，而是 document.cookie="mk_visit=..."，
+// 不带这个 cookie 搜索一律 403「请刷新页面后重试」。这里抓一次 HTML、按前缀截出来缓存，
+// 过期重抓。拿不到就返回空串，让请求照常发出去（拿不到自然会失败，上层还有本地音源兜着）。
+
+enum RemoteCookies {
+    private static let lock = NSLock()
+    private static var cache: [String: (value: String, at: Date)] = [:]
+
+    static func value(for spec: RemoteCookie?) async -> String {
+        guard let spec, !spec.url.isEmpty, !spec.marker.isEmpty else { return "" }
+        let key = spec.url + "|" + spec.marker
+        let ttl = Double(max(60, spec.ttl))
+
+        lock.lock()
+        let hit = cache[key]
+        lock.unlock()
+        if let hit, Date().timeIntervalSince(hit.at) < ttl { return hit.value }
+
+        guard let html = try? await HTTP.text(spec.url, headers: [
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+        ]) else { return "" }
+        guard let r = html.range(of: spec.marker) else { return "" }
+
+        // 截到 ; " ' 或换行为止，别把后面的 path=/ 一起吞进去
+        var v = ""
+        for ch in html[r.upperBound...] {
+            if ch == ";" || ch == "\"" || ch == "'" || ch == "\n" || ch == "<" { break }
+            v.append(ch)
+        }
+        guard !v.isEmpty else { return "" }
+
+        let header = spec.marker + v
+        lock.lock()
+        cache[key] = (header, Date())
+        lock.unlock()
+        return header
+    }
+}
+
 // MARK: - 通用执行器
 
 enum RemoteRunner {
@@ -213,13 +283,14 @@ enum RemoteRunner {
         let escaped = HTTP.escape(kw)
         var url = spec.url.replacingOccurrences(of: "{{kw}}", with: escaped)
         url = url.replacingOccurrences(of: "{{kw_raw}}", with: kw)
+        let headers = await headersWithCookie(spec.headers, cookie: spec.cookie)
 
         var root: Any?
         if spec.method.uppercased() == "POST" {
             let body = (spec.body ?? "").replacingOccurrences(of: "{{kw}}", with: escaped)
-            root = try? await HTTP.postBody(url, body: body, headers: spec.headers)
+            root = try? await HTTP.postBody(url, body: body, headers: headers)
         } else {
-            root = try? await HTTP.json(url, headers: spec.headers)
+            root = try? await HTTP.json(url, headers: headers)
         }
         guard let root else { return [] }
 
@@ -272,22 +343,67 @@ enum RemoteRunner {
         url = url.replacingOccurrences(of: "{{name}}", with: HTTP.escape(song.name))
 
         var root: Any?
+        let headers = await headersWithCookie(spec.headers, cookie: spec.cookie)
         if spec.method.uppercased() == "POST" {
             let body = (spec.body ?? "")
                 .replacingOccurrences(of: "{{id}}", with: HTTP.escape(song.id))
                 .replacingOccurrences(of: "{{name}}", with: HTTP.escape(song.name))
                 .replacingOccurrences(of: "{{artist}}", with: HTTP.escape(song.artist))
-            root = try? await HTTP.postBody(url, body: body, headers: spec.headers)
+            root = try? await HTTP.postBody(url, body: body, headers: headers)
         } else {
-            root = try? await HTTP.json(url, headers: spec.headers)
+            root = try? await HTTP.json(url, headers: headers)
         }
         guard let root else { throw HTTPError.empty }
 
-        let link = text(root, spec.path)
-        guard link.hasPrefix("http") else { throw HTTPError.empty }
+        var link = text(root, spec.path)
+        guard !link.isEmpty else { throw HTTPError.empty }
+        // 聚合站返回的是相对地址（api.php?get=url&...），拼成绝对地址再跟 302
+        if !link.hasPrefix("http") {
+            guard !spec.base.isEmpty else { throw HTTPError.empty }
+            link = spec.base + link
+        }
         let fixed = link.hasPrefix("http://") ? "https://" + link.dropFirst(7) : link
+
+        if spec.follow {
+            let final = try await followFinal(fixed, headers: headers)
+            guard await HTTP.looksLikeAudio(final) else { throw HTTPError.empty }
+            return final
+        }
         guard await HTTP.looksLikeAudio(fixed) else { throw HTTPError.empty }
         return fixed
+    }
+
+    /// 把 {{cookie}} 展开；配置了 cookie 规格时，没写 Cookie 头也自动补上
+    static func headersWithCookie(_ raw: [String: String], cookie spec: RemoteCookie?) async -> [String: String] {
+        var headers = raw
+        let ck = await RemoteCookies.value(for: spec)
+        guard !ck.isEmpty else { return headers }
+        for (k, v) in headers {
+            headers[k] = v.replacingOccurrences(of: "{{cookie}}", with: ck)
+        }
+        if !headers.keys.contains(where: { $0.lowercased() == "cookie" }) {
+            headers["Cookie"] = ck
+        }
+        return headers
+    }
+
+    /// 跟随 302 拿到 CDN 最终地址。
+    /// 不用 HEAD：这类站对 HEAD 经常直接掐连接，带 Range 的 GET 只取 1 字节最稳。
+    static func followFinal(_ url: String, headers: [String: String]) async throws -> String {
+        guard let u = URL(string: url) else { throw HTTPError.badURL }
+        var req = URLRequest(url: u)
+        req.timeoutInterval = 12
+        req.setValue(HTTP.ua, forHTTPHeaderField: "User-Agent")
+        req.setValue("bytes=0-0", forHTTPHeaderField: "Range")
+        for (k, v) in headers where k.lowercased() != "range" {
+            req.setValue(v, forHTTPHeaderField: k)
+        }
+        let (_, resp) = try await URLSession.shared.data(for: req)
+        guard let http = resp as? HTTPURLResponse, http.statusCode < 400 else { throw HTTPError.empty }
+        let ct = (http.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased()
+        if ct.contains("text/html") { throw HTTPError.notAudio }
+        guard let final = http.url?.absoluteString, final.hasPrefix("http") else { throw HTTPError.empty }
+        return final
     }
 
     // MARK: 取值

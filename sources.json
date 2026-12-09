@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "updated": "2026-12-09",
   "note": "音源热更新配置。改这个文件并提交，App 下次启动（或设置里点检查更新）就会拉到，不需要重新编译/重新签名。字段缺省都有默认值。",
   "sources": [
@@ -21,6 +21,166 @@
           "duration": "trackTimeMillis",
           "durationUnit": "ms"
         }
+      }
+    },
+    {
+      "id": "jbqq",
+      "name": "QQ · 煎饼直取",
+      "note": "免登录、免 key。实测 320kbps 整首；默认关闭，可在设置里打开",
+      "enabled": false,
+      "search": {
+        "url": "https://www.jbsou.cn/",
+        "method": "POST",
+        "headers": {
+          "X-Requested-With": "XMLHttpRequest",
+          "Origin": "https://www.jbsou.cn",
+          "Referer": "https://www.jbsou.cn/"
+        },
+        "body": "input={{kw}}&filter=name&type=qq&page=1",
+        "listPath": "data",
+        "cookie": { "url": "https://www.jbsou.cn/", "marker": "mk_visit=", "ttl": 1200 },
+        "fields": {
+          "id": "songid",
+          "name": "name",
+          "artist": "artist",
+          "album": "album",
+          "cover": "cover",
+          "coverTemplate": "https://www.jbsou.cn/{{cover}}"
+        }
+      },
+      "resolve": {
+        "url": "https://www.jbsou.cn/",
+        "method": "POST",
+        "headers": {
+          "X-Requested-With": "XMLHttpRequest",
+          "Origin": "https://www.jbsou.cn",
+          "Referer": "https://www.jbsou.cn/"
+        },
+        "body": "input={{id}}&filter=id&type=qq&page=1",
+        "path": "data.0.url",
+        "base": "https://www.jbsou.cn/",
+        "follow": true,
+        "cookie": { "url": "https://www.jbsou.cn/", "marker": "mk_visit=", "ttl": 1200 }
+      }
+    },
+    {
+      "id": "jbkg",
+      "name": "酷狗 · 煎饼直取",
+      "note": "免登录。实测可给 320kbps MP3，部分 VIP 歌直接给 FLAC",
+      "enabled": false,
+      "search": {
+        "url": "https://www.jbsou.cn/",
+        "method": "POST",
+        "headers": {
+          "X-Requested-With": "XMLHttpRequest",
+          "Origin": "https://www.jbsou.cn",
+          "Referer": "https://www.jbsou.cn/"
+        },
+        "body": "input={{kw}}&filter=name&type=kugou&page=1",
+        "listPath": "data",
+        "cookie": { "url": "https://www.jbsou.cn/", "marker": "mk_visit=", "ttl": 1200 },
+        "fields": {
+          "id": "songid",
+          "name": "name",
+          "artist": "artist",
+          "album": "album",
+          "cover": "cover",
+          "coverTemplate": "https://www.jbsou.cn/{{cover}}"
+        }
+      },
+      "resolve": {
+        "url": "https://www.jbsou.cn/",
+        "method": "POST",
+        "headers": {
+          "X-Requested-With": "XMLHttpRequest",
+          "Origin": "https://www.jbsou.cn",
+          "Referer": "https://www.jbsou.cn/"
+        },
+        "body": "input={{id}}&filter=id&type=kugou&page=1",
+        "path": "data.0.url",
+        "base": "https://www.jbsou.cn/",
+        "follow": true,
+        "cookie": { "url": "https://www.jbsou.cn/", "marker": "mk_visit=", "ttl": 1200 }
+      }
+    },
+    {
+      "id": "jbkw",
+      "name": "酷我 · 煎饼直取",
+      "note": "免登录；酷我本地实现失效时的一条备用路",
+      "enabled": false,
+      "search": {
+        "url": "https://www.jbsou.cn/",
+        "method": "POST",
+        "headers": {
+          "X-Requested-With": "XMLHttpRequest",
+          "Origin": "https://www.jbsou.cn",
+          "Referer": "https://www.jbsou.cn/"
+        },
+        "body": "input={{kw}}&filter=name&type=kuwo&page=1",
+        "listPath": "data",
+        "cookie": { "url": "https://www.jbsou.cn/", "marker": "mk_visit=", "ttl": 1200 },
+        "fields": {
+          "id": "songid",
+          "name": "name",
+          "artist": "artist",
+          "album": "album",
+          "cover": "cover",
+          "coverTemplate": "https://www.jbsou.cn/{{cover}}"
+        }
+      },
+      "resolve": {
+        "url": "https://www.jbsou.cn/",
+        "method": "POST",
+        "headers": {
+          "X-Requested-With": "XMLHttpRequest",
+          "Origin": "https://www.jbsou.cn",
+          "Referer": "https://www.jbsou.cn/"
+        },
+        "body": "input={{id}}&filter=id&type=kuwo&page=1",
+        "path": "data.0.url",
+        "base": "https://www.jbsou.cn/",
+        "follow": true,
+        "cookie": { "url": "https://www.jbsou.cn/", "marker": "mk_visit=", "ttl": 1200 }
+      }
+    },
+    {
+      "id": "jbwy",
+      "name": "网易云 · 煎饼直取",
+      "note": "免登录；网易新歌的一条备用路",
+      "enabled": false,
+      "search": {
+        "url": "https://www.jbsou.cn/",
+        "method": "POST",
+        "headers": {
+          "X-Requested-With": "XMLHttpRequest",
+          "Origin": "https://www.jbsou.cn",
+          "Referer": "https://www.jbsou.cn/"
+        },
+        "body": "input={{kw}}&filter=name&type=netease&page=1",
+        "listPath": "data",
+        "cookie": { "url": "https://www.jbsou.cn/", "marker": "mk_visit=", "ttl": 1200 },
+        "fields": {
+          "id": "songid",
+          "name": "name",
+          "artist": "artist",
+          "album": "album",
+          "cover": "cover",
+          "coverTemplate": "https://www.jbsou.cn/{{cover}}"
+        }
+      },
+      "resolve": {
+        "url": "https://www.jbsou.cn/",
+        "method": "POST",
+        "headers": {
+          "X-Requested-With": "XMLHttpRequest",
+          "Origin": "https://www.jbsou.cn",
+          "Referer": "https://www.jbsou.cn/"
+        },
+        "body": "input={{id}}&filter=id&type=netease&page=1",
+        "path": "data.0.url",
+        "base": "https://www.jbsou.cn/",
+        "follow": true,
+        "cookie": { "url": "https://www.jbsou.cn/", "marker": "mk_visit=", "ttl": 1200 }
       }
     }
   ]
