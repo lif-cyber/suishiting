@@ -48,6 +48,10 @@ struct RootView: View {
         .fullScreenCover(isPresented: $showPlayer) {
             PlayerView()
         }
+        .task {
+            // 启动时静默拉一次音源配置；失败就用本地缓存，不打扰
+            RemoteSources.shared.refreshQuietly()
+        }
     }
 
     @ViewBuilder

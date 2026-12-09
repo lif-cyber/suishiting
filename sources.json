@@ -1,9 +1,27 @@
 {
- "updated": "2026-12-08",
- "note": "随身听音源清单。App 启动会拉这份清单，按 version 对比本地脚本，有新版本就自动替换。",
- "packs": [
-  {"name": "长青", "url": "https://raw.githubusercontent.com/pdone/lx-music-source/main/changqing/latest.js", "version": "1.3.0"},
-  {"name": "fish", "url": "https://raw.githubusercontent.com/pdone/lx-music-source/main/fish/latest.js", "version": "1.9.0"},
-  {"name": "非常刀", "url": "https://raw.githubusercontent.com/pdone/lx-music-source/main/feichangdao/latest.js", "version": "4.0.0"}
- ]
+  "version": 1,
+  "updated": "2026-12-09",
+  "note": "音源热更新配置。改这个文件并提交，App 下次启动（或设置里点检查更新）就会拉到，不需要重新编译/重新签名。字段缺省都有默认值。",
+  "sources": [
+    {
+      "id": "itunes",
+      "name": "iTunes 搜索",
+      "note": "远程配置示例 · 只搜不取址（取址走按名重搜）",
+      "enabled": false,
+      "search": {
+        "url": "https://itunes.apple.com/search?term={{kw}}&media=music&limit=25&country=cn",
+        "method": "GET",
+        "listPath": "results",
+        "fields": {
+          "id": "trackId",
+          "name": "trackName",
+          "artist": "artistName",
+          "album": "collectionName",
+          "cover": "artworkUrl100",
+          "duration": "trackTimeMillis",
+          "durationUnit": "ms"
+        }
+      }
+    }
+  ]
 }

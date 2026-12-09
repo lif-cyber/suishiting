@@ -84,6 +84,29 @@ enum HTTP {
         return d
     }
 
+    /// 原样发一段表单体（远程音源配置里 body 是模板拼出来的，不能拆成字典）
+    static func postBody(_ url: String, body: String, headers: [String: String] = [:]) async throws -> Any {
+        guard let u = URL(string: url) else { throw HTTPError.badURL }
+        var req = URLRequest(url: u)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 15
+        var h: [String: String] = [
+            "User-Agent": ua,
+            "Accept": "application/json, text/javascript, */*; q=0.01",
+            "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"
+        ]
+        for (k, v) in headers { h[k] = v }
+        req.allHTTPHeaderFields = h
+        req.httpBody = body.data(using: .utf8)
+
+        let (d, resp) = try await session.data(for: req)
+        if let r = resp as? HTTPURLResponse, !(200...299).contains(r.statusCode) {
+            throw HTTPError.status(r.statusCode)
+        }
+        guard !d.isEmpty else { throw HTTPError.empty }
+        return try JSONSerialization.jsonObject(with: d, options: [.allowFragments])
+    }
+
     static func text(_ url: String, headers: [String: String] = [:], referer: String? = nil) async throws -> String {
         decode(try await data(url, headers: headers, referer: referer))
     }

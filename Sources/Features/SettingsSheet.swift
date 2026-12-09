@@ -19,13 +19,22 @@ struct SettingsSheet: View {
     @State private var probe: [String: SourceProbe.Result] = [:]
     @State private var probing: Set<String> = []
 
-    private let sources: [(id: String, name: String, note: String)] = [
-        (SourceID.kuwo, "酷我", "最稳，直连"),
-        (SourceID.netease, "网易云", "靠聚合站，音质 320k"),
-        (SourceID.qq, "QQ音乐", "靠聚合站，官方接口已失效"),
-        (SourceID.kugou, "酷狗", "经聚合站，常有无损 FLAC"),
-        (SourceID.migu, "咪咕", "补位源，只回一条")
-    ]
+    @ObservedObject private var remote = RemoteSources.shared
+
+    /// 内置音源 + 远程配置里新增的音源
+    private var sources: [(id: String, name: String, note: String)] {
+        var base: [(id: String, name: String, note: String)] = [
+            (SourceID.kuwo, "酷我", "最稳，直连"),
+            (SourceID.netease, "网易云", "靠聚合站，音质 320k"),
+            (SourceID.qq, "QQ音乐", "靠聚合站，官方接口已失效"),
+            (SourceID.kugou, "酷狗", "经聚合站，常有无损 FLAC"),
+            (SourceID.migu, "咪咕", "补位源，只回一条")
+        ]
+        for s in remote.sources where !base.contains(where: { $0.id == s.id }) {
+            base.append((s.id, s.name, s.note.isEmpty ? "远程配置 · 可热更新" : s.note))
+        }
+        return base
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -144,6 +153,35 @@ struct SettingsSheet: View {
 
     private var sourceTab: some View {
         VStack(spacing: 10) {
+            // 配置热更新：改仓库里的 sources.json 就能加源，不用重装
+            card {
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("音源配置")
+                            .font(.system(size: 15))
+                            .foregroundStyle(Theme.label)
+                        Text(configLine)
+                            .font(.system(size: 11))
+                            .foregroundStyle(remote.lastError == nil ? Theme.label2 : Theme.tint)
+                            .lineLimit(2)
+                    }
+                    Spacer(minLength: 6)
+                    Button {
+                        Task { await remote.refresh(verbose: true) }
+                    } label: {
+                        HStack(spacing: 4) {
+                            if remote.updating { ProgressView().scaleEffect(0.55) }
+                            Text(remote.updating ? "检查中" : "检查更新")
+                                .font(.system(size: 12, weight: .medium))
+                        }
+                        .foregroundStyle(Theme.tint)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(remote.updating)
+                }
+                .padding(.vertical, 11)
+            }
+
             card {
                 ForEach(Array(sources.enumerated()), id: \.element.id) { pair in
                     let id = pair.element.id
@@ -208,8 +246,15 @@ struct SettingsSheet: View {
         }
     }
 
-    private func statusText(_ id: String) -> String {
-        if probing.contains(id) { return "测试中" }
+    private var configLine: String {
+        if let err = remote.lastError { return "拉取失败：\(err)" }
+        let n = remote.sources.count
+        let v = remote.config.version
+        let upd = remote.config.updated.isEmpty ? "" : " · \(remote.config.updated)"
+        return n == 0 ? "还没有远程音源配置（版本 0）" : "\(n) 个远程音源 · 版本 \(v)\(upd)"
+    }
+
+    private func statusText(_ id: String) -> String {        if probing.contains(id) { return "测试中" }
         guard let r = probe[id] else { return "测" }
         return r.text
     }

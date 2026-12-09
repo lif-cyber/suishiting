@@ -318,7 +318,12 @@ enum SourceRegistry {
                     case SourceID.migu: return await MiguClient.search(kw)
                     // 酷狗没有能直连的搜索接口了，走聚合站（顺带把 FLAC 也带回来）
                     case SourceID.kugou: return (try? await JBSou.search(kw, kind: .kugou)) ?? []
-                    default: return []
+                    default:
+                        // 远程配置里定义的热更新音源
+                        if let spec = await MainActor.run(body: { RemoteSources.shared.source(src)?.search }) {
+                            return await RemoteRunner.search(kw, spec: spec, sourceID: src)
+                        }
+                        return []
                     }
                 }
             }
@@ -369,6 +374,13 @@ enum SourceRegistry {
         // 酷狗只拿到 hash，官方取址要签名，直接走聚合站按名重搜（优先酷狗自己的源）
         if song.source == SourceID.kugou {
             if let u = await JBSou.pick(song, kinds: [.kugou, .kuwo, .netease, .qq]) { return u }
+            return try await fallbackToKuwo(song)
+        }
+
+        // 远程配置定义的热更新音源，用自己的 resolve 规则
+        if let spec = await MainActor.run(body: { RemoteSources.shared.source(song.source)?.resolve }) {
+            if let u = try? await RemoteRunner.resolve(song, spec: spec) { return u }
+            if let u = await JBSou.pick(song) { return u }
             return try await fallbackToKuwo(song)
         }
 
