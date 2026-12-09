@@ -194,7 +194,12 @@ enum JBSou {
     }
 
     static func pick(_ song: Song, kinds: [Kind]? = nil) async -> String? {
-        let order = kinds ?? await preferredKinds()
+        let order: [Kind]
+        if let kinds {
+            order = kinds
+        } else {
+            order = await preferredKinds()
+        }
         let q = song.artist.isEmpty ? song.name : "\(song.name) \(song.artist)"
         let wantName = Song.normalize(song.name)
         let wantArtist = Song.normalize(song.artist)

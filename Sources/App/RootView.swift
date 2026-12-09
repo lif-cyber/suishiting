@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum AppTab: String, CaseIterable, Identifiable {
-    case home, rank, mine
+    case home, rank, mine, search
     var id: String { rawValue }
 
     var title: String {
@@ -9,6 +9,7 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .home: return "主页"
         case .rank: return "排行榜"
         case .mine: return "我的"
+        case .search: return "搜索"
         }
     }
 
@@ -17,6 +18,7 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .home: return "house.fill"
         case .rank: return "chart.bar.fill"
         case .mine: return "heart.fill"
+        case .search: return "magnifyingglass"
         }
     }
 
@@ -26,6 +28,7 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .home: return "house"
         case .rank: return "chart.bar"
         case .mine: return "heart"
+        case .search: return "magnifyingglass"
         }
     }
 }
@@ -153,6 +156,7 @@ struct LegacyRoot: View {
         case .home: HomeView()
         case .rank: RankView()
         case .mine: MineView()
+        case .search: SearchPage()
         }
     }
 }

@@ -32,9 +32,14 @@ struct ModernRoot: View {
                 Tab("排行榜", systemImage: "chart.bar", value: AppTab.rank) {
                     RankView()
                 }
-                // prominent：最小化时它会和当前 tab 一起留下，占住右边那个圆钮
-                Tab("我的", systemImage: "heart", value: AppTab.mine, role: .prominent) {
+                Tab("我的", systemImage: "heart", value: AppTab.mine) {
                     MineView()
+                }
+                // role: .search 是唯一能在最小化后保留下来的标签。
+                // 苹果的 Music 右边那个圆钮就是它——原本想给「我的」用
+                // TabRole.prominent，但 Xcode 26 的 SDK 里还没有这个符号。
+                Tab(value: AppTab.search, role: .search) {
+                    SearchPage()
                 }
             }
             .tabBarMinimizeBehavior(.onScrollDown)
