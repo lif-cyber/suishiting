@@ -125,7 +125,8 @@ enum KuwoClient {
             + "&source=kwplayer_ar_5.1.0.0_B_jiakong_vh.apk"
             + "&type=convert_url_with_sign&br=\(br)&rid=\(HTTP.escape(rid))"
         let root = try await HTTP.json(url, referer: "https://www.kuwo.cn/")
-        guard let u = J.string(J.value(root, "data.url")), u.hasPrefix("http") else { throw HTTPError.empty }
+        let u = J.string(J.value(root, "data.url"))
+        guard u.hasPrefix("http") else { throw HTTPError.empty }
         return u
     }
 
