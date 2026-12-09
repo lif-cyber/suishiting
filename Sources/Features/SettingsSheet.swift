@@ -1,0 +1,299 @@
+import SwiftUI
+
+// MARK: - 设置
+//
+// 网页版的设置是一个大浮层，里面再分「播放 / 外观 / 音源 / 数据 / 关于」五个分组。
+// 这里用同样的结构：顶部分段控件 + 下面跟着分组的开关列表。
+// 所有改动即时写 Library.prefs（onChange 里 flush），没有「保存」按钮。
+
+struct SettingsSheet: View {
+    @ObservedObject private var library = Library.shared
+    @Environment(\.dismiss) private var dismiss
+
+    private enum Tab: String, CaseIterable, Identifiable {
+        case play = "播放", look = "外观", source = "音源", data = "数据", about = "关于"
+        var id: String { rawValue }
+    }
+
+    @State private var tab: Tab = .play
+
+    private let qualities: [(key: String, label: String)] = [
+        ("320", "320k"), ("192", "192k"), ("128", "128k"), ("lossless", "无损")
+    ]
+
+    private let sources: [(id: String, name: String, note: String)] = [
+        (SourceID.kuwo, "酷我", "最稳，直连"),
+        (SourceID.netease, "网易云", "靠聚合站，音质 320k"),
+        (SourceID.qq, "QQ音乐", "靠聚合站，官方接口已失效"),
+        (SourceID.kugou, "酷狗", "经聚合站，常有无损 FLAC"),
+        (SourceID.migu, "咪咕", "补位源，只回一条")
+    ]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("设置").font(.system(size: 17, weight: .semibold))
+                Spacer()
+                Button("完成") { dismiss() }
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Theme.tint)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
+            .padding(.bottom, 10)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(Tab.allCases) { t in
+                        ChipPublic(text: t.rawValue, on: tab == t) { tab = t }
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+            .padding(.bottom, 8)
+
+            ScrollView {
+                VStack(spacing: 10) {
+                    switch tab {
+                    case .play: playTab
+                    case .look: lookTab
+                    case .source: sourceTab
+                    case .data: dataTab
+                    case .about: aboutTab
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 24)
+            }
+        }
+        .background(Theme.bg2)
+        .onChange(of: library.prefs) { _, _ in library.flush() }
+    }
+
+    // MARK: 播放
+
+    private var playTab: some View {
+        VStack(spacing: 10) {
+            card {
+                toggle("启动自动播放", "打开就接着上次那首继续", $library.prefs.autoplayOnLaunch)
+                Divider().background(Theme.sep)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("优先音质").font(.system(size: 15)).foregroundStyle(Theme.label)
+                    Text("要不到就自动降级，不会卡住播放")
+                        .font(.system(size: 11)).foregroundStyle(Theme.label2)
+                    HStack(spacing: 6) {
+                        ForEach(qualities, id: \.key) { q in
+                            Button {
+                                library.prefs.quality = q.key
+                            } label: {
+                                Text(q.label)
+                                    .font(.system(size: 13, weight: library.prefs.quality == q.key ? .semibold : .regular))
+                                    .foregroundStyle(library.prefs.quality == q.key ? .white : Theme.label)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 9)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                            .fill(library.prefs.quality == q.key ? AnyShapeStyle(Theme.tint) : AnyShapeStyle(Theme.fill))
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.top, 2)
+                }
+                .padding(.vertical, 11)
+                Divider().background(Theme.sep)
+                toggle("使用动态背景", "跟着当前封面缓慢流动的模糊底图", $library.prefs.dynamicBackground)
+                Divider().background(Theme.sep)
+                toggle("播放条显示歌词", "播放条上滚动当前歌词；关掉就只显示歌手", $library.prefs.lyricInBar)
+                Divider().background(Theme.sep)
+                toggle("提前解析下一首", "换歌更快更稳；流量紧张时可以先关掉", $library.prefs.prefetchNext)
+                Divider().background(Theme.sep)
+                toggle("切歌淡入", "150 毫秒音量渐入，避免那一下爆音", $library.prefs.fadeIn)
+            }
+
+            card {
+                toggle("实时活动", "锁屏卡片和灵动岛的总开关", $library.prefs.liveActivity)
+                Divider().background(Theme.sep)
+                toggle("锁屏显示歌词", "卡片上显示当前这一句和下一句", $library.prefs.lockLyrics, disabled: !library.prefs.liveActivity)
+                Divider().background(Theme.sep)
+                toggle("灵动岛律动条", "收起时显示 4 根跟拍跳动的条", $library.prefs.islandBars, disabled: !library.prefs.liveActivity)
+            }
+        }
+    }
+
+    // MARK: 外观
+
+    private var lookTab: some View {
+        VStack(spacing: 10) {
+            card {
+                toggle("封面取色", "从专辑图里挑最饱和的一块当强调色", $library.prefs.dynamicAccent)
+                Divider().background(Theme.sep)
+                toggle("点封面看歌词", "播放页点一下封面翻到歌词", $library.prefs.lyricsOnTap)
+                Divider().background(Theme.sep)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("外观").font(.system(size: 15)).foregroundStyle(Theme.label)
+                    Picker("外观", selection: $library.prefs.appearance) {
+                        Text("跟随系统").tag(Appearance.system)
+                        Text("浅色").tag(Appearance.light)
+                        Text("深色").tag(Appearance.dark)
+                    }
+                    .pickerStyle(.segmented)
+                }
+                .padding(.vertical, 11)
+            }
+            Text("律动条是按节拍算出来的，不是真实频谱——系统不给第三方读音频电平。")
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.label3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 4)
+        }
+    }
+
+    // MARK: 音源
+
+    private var sourceTab: some View {
+        VStack(spacing: 10) {
+            card {
+                ForEach(Array(sources.enumerated()), id: \.element.id) { pair in
+                    toggle(pair.element.name, pair.element.note, binding(for: pair.element.id))
+                    if pair.offset < sources.count - 1 { Divider().background(Theme.sep) }
+                }
+            }
+            Text("全关掉就搜不到任何东西。取址失败时仍会自动换源，不依赖这里的开关顺序。")
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.label3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 4)
+        }
+    }
+
+    // MARK: 数据
+
+    private var dataTab: some View {
+        VStack(spacing: 10) {
+            card {
+                row(title: "收藏", sub: "\(library.favorites.count) 首") {
+                    library.favorites.removeAll()
+                    library.flush()
+                }
+                Divider().background(Theme.sep)
+                row(title: "最近播放", sub: "\(library.recent.count) 条") {
+                    library.recent.removeAll()
+                    library.flush()
+                }
+                Divider().background(Theme.sep)
+                row(title: "歌单", sub: "\(library.playlists.count) 张") {
+                    library.playlists.removeAll()
+                    library.flush()
+                }
+            }
+            Text("清掉之后不可恢复。单曲缓存（播放地址）本来就不落盘，不用管。")
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.label3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 4)
+        }
+    }
+
+    // MARK: 关于
+
+    private var aboutTab: some View {
+        VStack(spacing: 10) {
+            card {
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("随身听").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.label)
+                        Text("版本 1.0.0").font(.system(size: 12)).foregroundStyle(Theme.label2)
+                    }
+                    Spacer()
+                }
+                .padding(.vertical, 11)
+            }
+            card {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("说明").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.label)
+                    Text("音源来自公开接口聚合，播放地址有时效。取不到时会自动换源，不保证每首都一定成功。")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.label2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 11)
+            }
+        }
+    }
+
+    // MARK: 零件
+
+    private func card<C: View>(@ViewBuilder _ content: () -> C) -> some View {
+        VStack(spacing: 0) { content() }
+            .padding(.horizontal, 14)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.bg))
+    }
+
+    private func toggle(_ title: String, _ sub: String, _ value: Binding<Bool>, disabled: Bool = false) -> some View {
+        Toggle(isOn: value) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 15)).foregroundStyle(Theme.label)
+                if !sub.isEmpty {
+                    Text(sub).font(.system(size: 11)).foregroundStyle(Theme.label2).lineLimit(1)
+                }
+            }
+        }
+        .tint(Theme.tint)
+        .disabled(disabled)
+        .padding(.vertical, 9)
+        .opacity(disabled ? 0.45 : 1)
+    }
+
+    private func row(title: String, sub: String, action: @escaping () -> Void) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 15)).foregroundStyle(Theme.label)
+                Text(sub).font(.system(size: 11)).foregroundStyle(Theme.label2)
+            }
+            Spacer()
+            Button("清空", action: action)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(Theme.tint)
+                .buttonStyle(.plain)
+        }
+        .padding(.vertical, 11)
+    }
+
+    private func binding(for id: String) -> Binding<Bool> {
+        Binding(
+            get: { library.prefs.enabledSources.contains(id) },
+            set: { on in
+                var set = library.prefs.enabledSources
+                if on {
+                    if !set.contains(id) { set.append(id) }
+                } else {
+                    set.removeAll { $0 == id }
+                }
+                library.prefs.enabledSources = set
+                library.flush()
+            }
+        )
+    }
+}
+
+/// Pages.swift 里的 Chip 是 private，这里要一个同款
+private struct ChipPublic: View {
+    var text: String
+    var on: Bool
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(text)
+                .font(.system(size: 13, weight: on ? .semibold : .regular))
+                .foregroundStyle(on ? .white : Theme.label)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(Capsule().fill(on ? AnyShapeStyle(Theme.tint) : AnyShapeStyle(Theme.bg)))
+        }
+        .buttonStyle(.plain)
+    }
+}

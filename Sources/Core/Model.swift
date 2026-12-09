@@ -113,7 +113,8 @@ enum PlayMode: String, Codable, CaseIterable {
     }
 }
 
-struct Prefs: Codable {
+// onChange(of: prefs) 需要 Equatable
+struct Prefs: Codable, Equatable {
     var appearance: Appearance = .system
     var theme: String = "default"
     var lyricColor: String = ""
@@ -134,6 +135,20 @@ struct Prefs: Codable {
     var dynamicAccent: Bool = true
     /// 播放页点封面切歌词
     var lyricsOnTap: Bool = true
+
+    // MARK: 照网页版「设置 › 播放」补的开关
+    /// 打开就接着上次那首继续
+    var autoplayOnLaunch: Bool = false
+    /// 优先音质，取不到就降级
+    var quality: String = "320"
+    /// 跟着当前封面缓慢流动的模糊底图
+    var dynamicBackground: Bool = true
+    /// 底部播放条上滚动当前歌词
+    var lyricInBar: Bool = true
+    /// 提前把下一首的地址解析好
+    var prefetchNext: Bool = true
+    /// 切歌时音量渐入，避免爆音
+    var fadeIn: Bool = true
 }
 
 // MARK: - 落盘
