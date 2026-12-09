@@ -112,12 +112,13 @@ struct SongRow: View {
                         .frame(width: 28, height: 28)
                         .contentShape(Rectangle())
                 }
+                // 菜单内部的项保持系统样式，别也套一层按压高亮
                 .buttonStyle(.plain)
             }
             .padding(.vertical, 8)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RowPressStyle())
     }
 }
 

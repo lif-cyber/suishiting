@@ -9,6 +9,8 @@ import UIKit
 struct DockBar: View {
     @Binding var tab: AppTab
     var collapsed: Bool = false
+    /// iOS 18 的 zoom 转场要把播放条当「源视图」，这里把 Namespace 传进来
+    var playerNS: Namespace.ID? = nil
     var onOpenPlayer: () -> Void
 
     var body: some View {
@@ -18,12 +20,14 @@ struct DockBar: View {
                 HStack(spacing: 9) {
                     roundTab(.home)
                     MiniPill(onTap: onOpenPlayer)
+                        .modifier(PlayerTransitionSource(ns: playerNS))
                     roundTab(.mine)
                 }
                 .transition(.opacity)
             } else {
                 VStack(spacing: 8) {
                     MiniBar(onTap: onOpenPlayer)
+                        .modifier(PlayerTransitionSource(ns: playerNS))
                     TabBar(selection: $tab)
                 }
                 .transition(.opacity)
@@ -56,6 +60,7 @@ struct DockBar: View {
 struct MiniPill: View {
     @ObservedObject private var engine = MusicEngine.shared
     var onTap: () -> Void = {}
+    @GestureState private var pressed = false
 
     var body: some View {
         HStack(spacing: 9) {
@@ -132,6 +137,8 @@ struct MiniPill: View {
 struct MiniBar: View {
     @ObservedObject private var engine = MusicEngine.shared
     var onTap: () -> Void = {}
+    /// Apple Music 的迷你条按下时整条会轻微内缩，给一点触觉上的重量
+    @GestureState private var pressed = false
 
     private let thumbSide: CGFloat = 46
 
@@ -180,6 +187,12 @@ struct MiniBar: View {
             progressLine
         }
         .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .scaleEffect(pressed ? 0.975 : 1)
+        .animation(.spring(response: 0.26, dampingFraction: 0.72), value: pressed)
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.02)
+                .updating($pressed) { _, state, _ in state = true }
+        )
         .onTapGesture { if engine.current != nil { onTap() } }
     }
 

@@ -8,10 +8,14 @@ import SwiftUI
 // 进度条装在白色胶囊里，底下是三个圆形控制键（中间那个带光晕）。
 
 struct PlayerView: View {
-    /// 现在由 RootView 以 overlay 方式呈现，关闭要回传，不能再用 dismiss()
+    /// 由 RootView 呈现，关闭要回传，不能再用 dismiss()
     var onClose: (() -> Void)? = nil
+    /// iOS 18 走系统 zoom 转场时，关闭手势由系统接管；
+    /// 这时再挂一层自己的 DragGesture 会和系统抢手势，两边都不跟手。
+    var allowsDrag: Bool = true
     @ObservedObject private var engine = MusicEngine.shared
     @ObservedObject private var library = Library.shared
+    @ObservedObject private var volumes = VolumeWatcher.shared
     @Environment(\.dismiss) private var dismiss
 
     @State private var dragY: CGFloat = 0
@@ -52,17 +56,7 @@ struct PlayerView: View {
             .offset(y: max(0, dragY))
             .clipShape(RoundedRectangle(cornerRadius: 40 * dragProgress, style: .continuous))
         }
-        .gesture(
-            DragGesture()
-                .onChanged { v in dragY = max(0, v.translation.height) }
-                .onEnded { v in
-                    if v.translation.height > 120 {
-                        close()
-                    } else {
-                        withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) { dragY = 0 }
-                    }
-                }
-        )
+        .modifier(DragToClose(enabled: allowsDrag, dragY: $dragY, onClose: { close() }))
         .sheet(isPresented: $showingQueue) { QueueSheet().presentationDetents([.medium, .large]) }
         .sheet(isPresented: $showingAdd) { AddToPlaylistSheet(song: song).presentationDetents([.medium]) }
     }
@@ -173,7 +167,29 @@ struct PlayerView: View {
             qualityLine
             controls
                 .padding(.top, 12)
+
+            volumeRow
+                .padding(.top, 2)
         }
+    }
+
+    /// 音量 + AirPlay。两个都是系统控件：
+    /// 音量必须走 MPVolumeView 才能和音量键同步（自己画滑块改不了系统音量），
+    /// AirPlay 必须走 AVRoutePickerView 才能拉起系统输出面板。
+    private var volumeRow: some View {
+        HStack(spacing: 10) {
+            Image(systemName: volumes.icon)
+                .font(.system(size: 10))
+                .foregroundStyle(Theme.label3)
+                .frame(width: 14)
+
+            SystemVolumeSlider(tint: UIColor(Theme.label))
+                .frame(height: 28)
+
+            AirPlayRouteButton(tint: UIColor(Theme.label))
+                .frame(width: 24, height: 24)
+        }
+        .padding(.horizontal, 2)
     }
 
     private var lyricScroll: some View {
@@ -467,6 +483,7 @@ struct PlayerView: View {
 struct AddToPlaylistSheet: View {
     var song: Song?
     @ObservedObject private var library = Library.shared
+    @ObservedObject private var volumes = VolumeWatcher.shared
     @Environment(\.dismiss) private var dismiss
     @State private var draft = ""
 

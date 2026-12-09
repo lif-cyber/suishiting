@@ -37,36 +37,41 @@ struct RootView: View {
     @Environment(\.scenePhase) private var phase
     @ObservedObject private var engine = MusicEngine.shared
 
+    /// 迷你播放条和播放页共用。iOS 18 的 zoom 转场靠这个 Namespace 配对。
+    @Namespace private var playerNS
+
     var body: some View {
+        // iOS 18 起用系统 zoom 转场：封面从播放条的矩形连续放大成全屏，
+        // 圆角、裁剪、阴影、以及「拖到一半能反悔」的交互全部由系统实现。
+        // 这是 Apple Music 自己在 iOS 18 用的同一套。
+        if #available(iOS 18.0, *) {
+            shell
+                .fullScreenCover(isPresented: $showPlayer) {
+                    PlayerView(onClose: { showPlayer = false }, allowsDrag: false)
+                        .navigationTransition(.zoom(sourceID: PlayerAnchor.nowPlaying, in: playerNS))
+                }
+        } else {
+            shell
+                .overlay { legacyPlayer }
+                .animation(.spring(response: 0.42, dampingFraction: 0.88), value: showPlayer)
+        }
+    }
+
+    private var shell: some View {
         ZStack {
             Theme.bg.ignoresSafeArea()
 
             content
                 .environmentObject(hub)
                 .transition(.opacity)
-
-            // 播放页不做 fullScreenCover：那样只能从底部硬滑上来。
-            // 改成自己做一层，从底部放大 + 淡入，观感接近 Apple Music。
-            if showPlayer {
-                PlayerView(onClose: { showPlayer = false })
-                    .zIndex(2)
-                    .transition(
-                        .asymmetric(
-                            insertion: .scale(scale: 0.92, anchor: .bottom).combined(with: .opacity),
-                            removal: .scale(scale: 0.95, anchor: .bottom).combined(with: .opacity)
-                        )
-                    )
-            }
         }
-        // Apple Music 的打开/收起大约是 0.42s、略带过冲的弹簧
-        .animation(.spring(response: 0.42, dampingFraction: 0.88), value: showPlayer)
         .animation(.easeInOut(duration: 0.18), value: tab)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            // 播放页打开时把底栏收起来——以前是 fullScreenCover 盖住整屏，
-            // 现在改成 overlay，不隐藏的话胶囊会压在播放页上
-            if !showPlayer {
-                DockBar(tab: $tab, collapsed: hub.collapsed, onOpenPlayer: { showPlayer = true })
-                    .transition(.opacity)
+            if !hidesDock {
+                DockBar(tab: $tab, collapsed: hub.collapsed, playerNS: playerNS) {
+                    showPlayer = true
+                }
+                .transition(.opacity)
             }
         }
         .task {
@@ -85,6 +90,27 @@ struct RootView: View {
             if now == .active, engine.current != nil, engine.isPlaying, !showPlayer {
                 showPlayer = true
             }
+        }
+    }
+
+    /// zoom 转场在播放页关闭时还要拿播放条当落点，所以这时不能把底栏拿掉
+    /// （fullScreenCover 会盖住它，看不见不影响）。只有自绘 overlay 那条路才需要隐藏。
+    private var hidesDock: Bool {
+        if #available(iOS 18.0, *) { return false }
+        return showPlayer
+    }
+
+    @ViewBuilder
+    private var legacyPlayer: some View {
+        if showPlayer {
+            PlayerView(onClose: { showPlayer = false })
+                .zIndex(2)
+                .transition(
+                    .asymmetric(
+                        insertion: .scale(scale: 0.92, anchor: .bottom).combined(with: .opacity),
+                        removal: .scale(scale: 0.95, anchor: .bottom).combined(with: .opacity)
+                    )
+                )
         }
     }
 
