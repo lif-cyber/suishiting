@@ -5,8 +5,16 @@ import Foundation
 struct LyricLine: Identifiable, Hashable {
     var time: TimeInterval
     var text: String
+    /// 逐字时间轴（来自 TTML / YRC 一类）。没有就是普通行歌词
+    var chars: [LyricChar]? = nil
     /// 时间戳天然唯一，直接拿来当 id，省掉 UUID 让 ForEach 稳定复用
     var id: TimeInterval { time }
+}
+
+struct LyricChar: Hashable {
+    var text: String
+    var start: TimeInterval
+    var end: TimeInterval
 }
 
 // MARK: - 歌词
@@ -20,15 +28,32 @@ struct LyricLine: Identifiable, Hashable {
 
 enum Lyrics {
     private static var cache: [String: [LyricLine]] = [:]
+    /// 访问顺序，用来做 LRU（原来只写不清，长时间用内存只增）
+    private static var order: [String] = []
+    private static let cacheLimit = 40
     private static let lock = NSLock()
 
     static func cached(_ song: Song) -> [LyricLine]? {
         lock.lock(); defer { lock.unlock() }
-        return cache[song.dedupeKey]
+        guard let hit = cache[song.dedupeKey] else { return nil }
+        touch(song.dedupeKey)
+        return hit
+    }
+
+    private static func touch(_ key: String) {
+        order.removeAll { $0 == key }
+        order.append(key)
+        while order.count > cacheLimit {
+            let old = order.removeFirst()
+            cache[old] = nil
+        }
     }
 
     private static func remember(_ song: Song, _ lines: [LyricLine]) {
-        lock.lock(); cache[song.dedupeKey] = lines; lock.unlock()
+        lock.lock()
+        cache[song.dedupeKey] = lines
+        touch(song.dedupeKey)
+        lock.unlock()
     }
 
     /// 本地 .lrc 可能是 UTF-8，也可能是 Windows 下存的 GB18030，两种都试
@@ -51,6 +76,12 @@ enum Lyrics {
             let lines = parse(text)
             remember(song, lines)
             return lines
+        }
+
+        // 第一优先：AMLL 社区词库的 TTML —— 只有它带真正的逐字时间轴
+        if let karaoke = await viaAMLL(song), !karaoke.isEmpty {
+            remember(song, karaoke)
+            return karaoke
         }
 
         var lines: [LyricLine] = []
@@ -139,6 +170,62 @@ enum Lyrics {
         return parse(raw)
     }
 
+    // MARK: 逐字歌词（AMLL TTML 词库）
+    //
+    // QQ/网易的 yrc 接口现在都拿不到逐字了，但社区词库 amll-ttml-db 有，
+    // 而且带公开 API。TTML 长这样：
+    //   <p begin="00:29.231" end="00:32.723"><span begin=".." end="..">故</span>…
+    // 每个字有自己的起止时间，这才是真逐字。
+
+    private static let amllBase = "https://api.amll.dev/v1"
+
+    private static func viaAMLL(_ song: Song) async -> [LyricLine]? {
+        guard !song.name.isEmpty else { return nil }
+
+        var q = "musicName=\(HTTP.escape(song.name))"
+        if !song.artist.isEmpty { q += "&artistName=\(HTTP.escape(song.artist))" }
+
+        guard let root = try? await HTTP.json("\(amllBase)/lyrics/search?\(q)&pageSize=5"),
+              let items = J.arr(J.value(root, "data.items")), !items.isEmpty
+        else { return nil }
+
+        let wantName = Song.normalize(song.name)
+        let wantArtist = Song.normalize(song.artist)
+
+        var bestID = ""
+        var bestScore = 0
+        for it in items {
+            guard let d = J.dict(it) else { continue }
+            let id = J.string(d["id"])
+            guard !id.isEmpty else { continue }
+
+            let names = (J.arr(d["musicNames"]) ?? []).map { Song.normalize(J.string($0)) }
+            let artists = (J.arr(d["artistNames"]) ?? []).map { Song.normalize(J.string($0)) }
+
+            var score = 0
+            if names.contains(wantName) {
+                score += 4
+            } else if names.contains(where: { !$0.isEmpty && ($0.contains(wantName) || wantName.contains($0)) }) {
+                score += 1
+            } else {
+                continue
+            }
+            if !wantArtist.isEmpty,
+               artists.contains(where: { !$0.isEmpty && ($0.contains(wantArtist) || wantArtist.contains($0)) }) {
+                score += 3
+            }
+            if score > bestScore { bestScore = score; bestID = id }
+        }
+        guard !bestID.isEmpty, bestScore >= 2 else { return nil }
+
+        guard let detail = try? await HTTP.json("\(amllBase)/lyrics/get?id=\(bestID)"),
+              let xml = J.value(detail, "data.lyrics") as? String, !xml.isEmpty
+        else { return nil }
+
+        let lines = TTML.parse(xml)
+        return lines.isEmpty ? nil : lines
+    }
+
     // MARK: LRC 解析
     //
     // 手写而不是正则：LRC 里一行可能有多个时间标签（[00:12.3][01:20.5]副歌），
@@ -146,6 +233,14 @@ enum Lyrics {
 
     static func parse(_ raw: String) -> [LyricLine] {
         var out: [LyricLine] = []
+
+        // [offset:±毫秒] 是整体平移量，以前完全没处理，导致部分歌整首偏早/偏晚
+        var shift: TimeInterval = 0
+        if let r = raw.range(of: #"\[offset://s*([+-]?//d+)//s*//]"#, options: .regularExpression) {
+            let tag = String(raw[r])
+            let digits = tag.filter { $0.isNumber || $0 == "-" || $0 == "+" }
+            shift = (Double(digits) ?? 0) / 1000.0
+        }
         for line in raw.split(separator: "\n", omittingEmptySubsequences: false) {
             var rest = Substring(line).trimmingCharacters(in: .whitespaces)
             var stamps: [TimeInterval] = []
@@ -166,7 +261,7 @@ enum Lyrics {
             // 词:xxx / 曲:xxx / 【版权声明】这类不是歌词，丢掉
             guard !isCredit(text) else { continue }
             for t in stamps {
-                out.append(LyricLine(time: t, text: text))
+                out.append(LyricLine(time: max(0, t + shift), text: text))
             }
         }
         return normalize(out)
@@ -263,5 +358,80 @@ enum Lyrics {
             i += 1
         }
         return (cur, next)
+    }
+}
+
+// MARK: - TTML 解析
+//
+// 只取两样东西：段落 `<p begin end>` 和字级 `<span begin end>字</span>`。
+// 别的标注（agent / itunes:key / 翻译）先不管，把逐字时间拿准就够了。
+
+enum TTML {
+    static func parse(_ xml: String) -> [LyricLine] {
+        guard let pRe = try? NSRegularExpression(
+            pattern: #"<p\b([^>]*)>(.*?)</p>"#,
+            options: [.dotMatchesLineSeparators]
+        ) else { return [] }
+
+        let ns = xml as NSString
+        let pMatches = pRe.matches(in: xml, range: NSRange(location: 0, length: ns.length))
+
+        var out: [LyricLine] = []
+        for pm in pMatches {
+            let attrs = ns.substring(with: pm.range(at: 1))
+            let body = ns.substring(with: pm.range(at: 2))
+            guard let start = attrTime(attrs, "begin") else { continue }
+
+            var chars: [LyricChar] = []
+            if let sRe = try? NSRegularExpression(
+                pattern: #"<span\b([^>]*)>(.*?)</span>"#,
+                options: [.dotMatchesLineSeparators]
+            ) {
+                let bns = body as NSString
+                for sm in sRe.matches(in: body, range: NSRange(location: 0, length: bns.length)) {
+                    let sa = bns.substring(with: sm.range(at: 1))
+                    let st = plain(bns.substring(with: sm.range(at: 2)))
+                    guard !st.isEmpty, let sb = attrTime(sa, "begin") else { continue }
+                    let se = attrTime(sa, "end") ?? (sb + 0.3)
+                    chars.append(LyricChar(text: st, start: sb, end: se))
+                }
+            }
+
+            let text = chars.isEmpty ? plain(body) : chars.map { $0.text }.joined()
+            guard !text.isEmpty || !chars.isEmpty else { continue }
+            out.append(LyricLine(time: start, text: text, chars: chars.isEmpty ? nil : chars))
+        }
+        return out.sorted { $0.time < $1.time }
+    }
+
+    /// 从属性串里取 begin="00:29.231"
+    private static func attrTime(_ attrs: String, _ key: String) -> TimeInterval? {
+        guard let re = try? NSRegularExpression(pattern: key + #"\s*=\s*"([^"]+)""#) else { return nil }
+        let ns = attrs as NSString
+        guard let m = re.firstMatch(in: attrs, range: NSRange(location: 0, length: ns.length)) else { return nil }
+        return seconds(ns.substring(with: m.range(at: 1)))
+    }
+
+    /// "00:29.231" / "1:02:03.456" / "29.231" -> 秒
+    private static func seconds(_ raw: String) -> TimeInterval? {
+        let parts = raw.trimmingCharacters(in: .whitespaces).split(separator: ":")
+        guard !parts.isEmpty else { return nil }
+        var total: TimeInterval = 0
+        for p in parts {
+            guard let v = Double(p.replacingOccurrences(of: ",", with: ".")) else { return nil }
+            total = total * 60 + v
+        }
+        return total.isFinite && total >= 0 ? total : nil
+    }
+
+    /// 去掉标签、还原实体、压掉多余空白
+    private static func plain(_ s: String) -> String {
+        var t = s
+        if let re = try? NSRegularExpression(pattern: #"<[^>]+>"#) {
+            t = re.stringByReplacingMatches(in: t, range: NSRange(location: 0, length: (t as NSString).length), withTemplate: " ")
+        }
+        return Entities.decode(t)
+            .replacingOccurrences(of: "\u{200B}", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

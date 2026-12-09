@@ -214,7 +214,30 @@ enum Charts {
 
     // MARK: 取歌
 
+    /// 榜单歌曲缓存：10 分钟。以前每次进入都重新请求，来回切榜会一直打接口。
+    private static var songsCache: [String: (songs: [Song], at: Date)] = [:]
+    private static let songsLock = NSLock()
+
     static func songs(_ chart: ChartInfo, offset: Int = 0, limit: Int = 40) async -> [Song] {
+        let key = "\(chart.id)#\(offset)#\(limit)"
+
+        songsLock.lock()
+        let hit = songsCache[key]
+        songsLock.unlock()
+        if let hit, Date().timeIntervalSince(hit.at) < 600, !hit.songs.isEmpty {
+            return hit.songs
+        }
+
+        let fresh = await fetchSongs(chart, offset: offset, limit: limit)
+        if !fresh.isEmpty {
+            songsLock.lock()
+            songsCache[key] = (fresh, Date())
+            songsLock.unlock()
+        }
+        return fresh
+    }
+
+    private static func fetchSongs(_ chart: ChartInfo, offset: Int, limit: Int) async -> [Song] {
         if chart.plat == "ne" {
             let pid = chart.id.replacingOccurrences(of: "ne:", with: "")
             return await neteaseId(pid, offset: offset, limit: limit)

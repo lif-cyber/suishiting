@@ -8,6 +8,8 @@ import SwiftUI
 // 进度条装在白色胶囊里，底下是三个圆形控制键（中间那个带光晕）。
 
 struct PlayerView: View {
+    /// 现在由 RootView 以 overlay 方式呈现，关闭要回传，不能再用 dismiss()
+    var onClose: (() -> Void)? = nil
     @ObservedObject private var engine = MusicEngine.shared
     @ObservedObject private var library = Library.shared
     @Environment(\.dismiss) private var dismiss
@@ -55,7 +57,7 @@ struct PlayerView: View {
                 .onChanged { v in dragY = max(0, v.translation.height) }
                 .onEnded { v in
                     if v.translation.height > 120 {
-                        dismiss()
+                        close()
                     } else {
                         withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) { dragY = 0 }
                     }
@@ -63,6 +65,10 @@ struct PlayerView: View {
         )
         .sheet(isPresented: $showingQueue) { QueueSheet().presentationDetents([.medium, .large]) }
         .sheet(isPresented: $showingAdd) { AddToPlaylistSheet(song: song).presentationDetents([.medium]) }
+    }
+
+    private func close() {
+        if let onClose { onClose() } else { dismiss() }
     }
 
     /// 0…1，下拉 320pt 到满
@@ -104,7 +110,7 @@ struct PlayerView: View {
     // MARK: 顶部
 
     private var topPill: some View {
-        Button { dismiss() } label: {
+        Button { close() } label: {
             Color.clear
                 .frame(width: 60, height: 28)
                 .glassSurface(Capsule(style: .continuous))
@@ -189,8 +195,7 @@ struct PlayerView: View {
                             Group {
                                 if on {
                                     // 当前行逐字染色；别再叠 foregroundStyle，会盖掉逐字颜色
-                                    Text(karaoke(line.text.isEmpty ? "♪" : line.text,
-                                                 progress: engine.progressInLine(pair.offset)))
+                                    Text(karaoke(line, index: pair.offset, now: engine.time))
                                         .font(.system(size: 23, weight: .bold))
                                 } else {
                                     Text(line.text.isEmpty ? "♪" : line.text)
@@ -333,13 +338,26 @@ struct PlayerView: View {
     /// 逐字染色：已唱的字用强调色，没唱的字保持灰。
     /// 没有真逐字时间轴（QQ/网易的 yrc 现在都取不到），按行时长 × 字数铺开，
     /// 观感上是一颗一颗点亮，而不是整行一次性变色。
-    private func karaoke(_ text: String, progress: Double) -> AttributedString {
-        var out = AttributedString()
-        let chars = Array(text)
-        guard !chars.isEmpty else { return AttributedString(text) }
-        let filled = Int((Double(chars.count) * progress).rounded(.down))
+    /// 有 TTML 逐字数据就按字自己的时间点亮；没有才退化成「行内均分」
+    private func karaoke(_ line: LyricLine, index: Int, now: Double) -> AttributedString {
+        if let chars = line.chars, !chars.isEmpty {
+            var out = AttributedString()
+            for c in chars {
+                var piece = AttributedString(c.text)
+                piece.foregroundColor = now >= c.start ? lyricTint : Theme.label2.opacity(0.7)
+                out.append(piece)
+            }
+            return out
+        }
 
-        for (i, c) in chars.enumerated() {
+        let text = line.text.isEmpty ? "♪" : line.text
+        let progress = engine.progressInLine(index)
+        let all = Array(text)
+        guard !all.isEmpty else { return AttributedString(text) }
+        let filled = Int((Double(all.count) * progress).rounded(.down))
+
+        var out = AttributedString()
+        for (i, c) in all.enumerated() {
             var piece = AttributedString(String(c))
             piece.foregroundColor = i < filled ? lyricTint : Theme.label2.opacity(0.7)
             out.append(piece)

@@ -40,19 +40,39 @@ struct RootView: View {
     var body: some View {
         ZStack {
             Theme.bg.ignoresSafeArea()
+
             content
                 .environmentObject(hub)
+                .transition(.opacity)
+
+            // 播放页不做 fullScreenCover：那样只能从底部硬滑上来。
+            // 改成自己做一层，从底部放大 + 淡入，观感接近 Apple Music。
+            if showPlayer {
+                PlayerView(onClose: { showPlayer = false })
+                    .zIndex(2)
+                    .transition(
+                        .asymmetric(
+                            insertion: .scale(scale: 0.92, anchor: .bottom).combined(with: .opacity),
+                            removal: .scale(scale: 0.95, anchor: .bottom).combined(with: .opacity)
+                        )
+                    )
+            }
         }
+        .animation(.spring(response: 0.38, dampingFraction: 0.86), value: showPlayer)
+        .animation(.easeInOut(duration: 0.18), value: tab)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             // 原网页底部是不带底的浮动层，内容能从胶囊两侧透出来，所以这里不能加背景
             DockBar(tab: $tab, collapsed: hub.collapsed, onOpenPlayer: { showPlayer = true })
         }
-        .fullScreenCover(isPresented: $showPlayer) {
-            PlayerView()
-        }
         .task {
             // 启动时静默拉一次音源配置；失败就用本地缓存，不打扰
             RemoteSources.shared.refreshQuietly()
+            // 封面/榜单图走大一点的 URLCache，别每次进页面都重新下
+            URLCache.shared = URLCache(
+                memoryCapacity: 64 * 1024 * 1024,
+                diskCapacity: 512 * 1024 * 1024,
+                diskPath: "suishiting-images"
+            )
         }
         .onChange(of: phase) { _, now in
             // 从锁屏点开（或从桌面回来）时，只要在播就直接进播放页——
