@@ -164,6 +164,40 @@ struct SettingsSheet: View {
             card {
                 toggle("启动自动播放", "打开就接着上次那首继续", $library.prefs.autoplayOnLaunch)
                 Divider().background(Theme.sep)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("启动时播放")
+                        .font(.system(size: 15))
+                        .foregroundStyle(Theme.label)
+                    Text("选一个榜单，每次打开 App 就从它第一首开始放；选「继续上次播放」就接上一首和进度。")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.label2)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 6) {
+                        ForEach(LaunchChart.options) { opt in
+                            Button {
+                                library.prefs.launchPlaylist = opt.id
+                                library.flush()
+                            } label: {
+                                Text(opt.title)
+                                    .font(.system(size: 12, weight: library.prefs.launchPlaylist == opt.id ? .semibold : .regular))
+                                    .foregroundStyle(library.prefs.launchPlaylist == opt.id ? .white : Theme.label)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 8)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                            .fill(library.prefs.launchPlaylist == opt.id
+                                                  ? AnyShapeStyle(Theme.tint)
+                                                  : AnyShapeStyle(Theme.fill))
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.top, 2)
+                }
+                .padding(.vertical, 11)
+                Divider().background(Theme.sep)
                 toggle("使用动态背景", "跟着当前封面缓慢流动的模糊底图", $library.prefs.dynamicBackground)
                 Divider().background(Theme.sep)
                 toggle("播放条显示歌词", "播放条上滚动当前歌词；关掉就只显示歌手", $library.prefs.lyricInBar)

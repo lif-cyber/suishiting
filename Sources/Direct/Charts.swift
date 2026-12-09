@@ -743,3 +743,35 @@ enum Charts {
         return out
     }
 }
+
+// MARK: - 启动时播放哪个榜单
+
+/// 设置里「启动时播放」的选项。空字符串 = 接着上次那首（老行为）。
+/// 存的是 "chart:qq:26" 这种串，取的时候再去 Charts.list 里查回 ChartInfo，
+/// 这样以后改了榜单 id 也不会把用户设置读坏——查不到就退回「接着上次」。
+struct LaunchOption: Identifiable {
+    let id: String
+    let title: String
+}
+
+enum LaunchChart {
+    static let options: [LaunchOption] = [
+        LaunchOption(id: "", title: "继续上次播放"),
+        LaunchOption(id: "chart:qq:26", title: "QQ·热歌榜"),
+        LaunchOption(id: "chart:qq:60", title: "抖音热歌榜"),
+        LaunchOption(id: "chart:ne:3778678", title: "网易·热歌榜"),
+        LaunchOption(id: "chart:kw:16", title: "酷我·热歌榜"),
+        LaunchOption(id: "chart:kg:82831", title: "酷狗·热歌榜")
+    ]
+
+    static func title(_ raw: String) -> String {
+        options.first { $0.id == raw }?.title ?? "继续上次播放"
+    }
+
+    static func resolve(_ raw: String) -> ChartInfo? {
+        guard raw.hasPrefix("chart:") else { return nil }
+        let id = String(raw.dropFirst("chart:".count))
+        guard let plat = id.split(separator: ":").first.map(String.init) else { return nil }
+        return Charts.list(plat).first { $0.id == id }
+    }
+}

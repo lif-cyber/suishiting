@@ -107,6 +107,8 @@ struct LegacyRoot: View {
                 diskCapacity: 512 * 1024 * 1024,
                 diskPath: "suishiting-images"
             )
+            // 冷启动自动播放：选了「启动时播放」的榜单就放那个榜，否则按开关接上次
+            MusicEngine.shared.launchAutoPlaySoon()
         }
         .onChange(of: engine.current == nil) { _, isEmpty in
             // 从「没歌」变成「有歌」时展开一次，别让用户一放歌就看到缩起来的条子

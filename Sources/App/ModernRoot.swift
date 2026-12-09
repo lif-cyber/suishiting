@@ -80,6 +80,8 @@ struct ModernRoot: View {
                 diskCapacity: 512 * 1024 * 1024,
                 diskPath: "suishiting-images"
             )
+            // 冷启动自动播放：选了「启动时播放」的榜单就放那个榜，否则按开关接上次
+            MusicEngine.shared.launchAutoPlaySoon()
         }
     }
 

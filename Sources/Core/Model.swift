@@ -141,6 +141,8 @@ struct Prefs: Codable, Equatable {
     // MARK: 照网页版「设置 › 播放」补的开关
     /// 打开就接着上次那首继续
     var autoplayOnLaunch: Bool = false
+    /// 启动时播放哪个歌单/榜单：空串 = 接着上次那首，其余形如 "chart:qq:26"
+    var launchPlaylist: String = ""
     /// 优先音质，取不到就降级
     var quality: String = "320"
     /// 跟着当前封面缓慢流动的模糊底图
@@ -165,7 +167,7 @@ struct Prefs: Codable, Equatable {
     enum CodingKeys: String, CodingKey {
         case appearance, theme, lyricColor, glass, enabledSources, playMode, rate, volume
         case liveActivity, lockLyrics, islandBars, dynamicAccent, lyricsOnTap
-        case autoplayOnLaunch, quality, dynamicBackground, lyricInBar, prefetchNext, fadeIn
+        case autoplayOnLaunch, launchPlaylist, quality, dynamicBackground, lyricInBar, prefetchNext, fadeIn
         case lyricScale, lyricOffset
     }
 
@@ -203,6 +205,7 @@ struct Prefs: Codable, Equatable {
         lyricsOnTap = bool(.lyricsOnTap, true)
 
         autoplayOnLaunch = bool(.autoplayOnLaunch, false)
+        launchPlaylist = str(.launchPlaylist, "")
         quality = str(.quality, "320")
         dynamicBackground = bool(.dynamicBackground, true)
         lyricInBar = bool(.lyricInBar, true)

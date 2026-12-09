@@ -836,6 +836,37 @@ final class MusicEngine: NSObject, ObservableObject {
         notifyNowPlaying()
     }
 
+    /// 启动自动播放。
+    ///
+    /// 之前这个入口根本没被任何人调用（resumeFromRestore 搜遍全工程只有定义、没有调用），
+    /// 所以「启动自动播放」一直在设置里亮着、实际冷启动后一声不出。
+    /// 现在的规则：
+    ///   1. 设置里选了「启动时播放」的榜单 → 直接拉这个榜（每日固定的热歌榜）从头放；
+    ///   2. 没选榜单且「启动自动播放」开着 → 接着上次那首和进度；
+    ///   3. 都没有 → 什么都不做，只是把界面恢复出来。
+    func launchAutoPlay() async {
+        let prefs = Library.shared.prefs
+        if let chart = LaunchChart.resolve(prefs.launchPlaylist) {
+            let songs = await Charts.songs(chart, offset: 0, limit: 40)
+            if !songs.isEmpty {
+                play(songs)
+                return
+            }
+            // 榜单没取到（源挂了/超时）：退回到「接着上次」，别让用户打开就是空白
+            errorText = "启动歌单「\(chart.name)」没取到歌，已退回到上次播放"
+        }
+        guard prefs.autoplayOnLaunch else { return }
+        resumeFromRestore()
+    }
+
+    /// 等界面铺好再放：冷启动一瞬间就抢音频会话，系统偶尔会吞掉播放请求
+    func launchAutoPlaySoon() {
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            await launchAutoPlay()
+        }
+    }
+
     /// 冷启动后点了播放：把恢复的队列从上次位置接上
     func resumeFromRestore() {
         guard current != nil, player.currentItem == nil else { return }
