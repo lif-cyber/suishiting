@@ -102,46 +102,41 @@ private struct LockCard: View {
     private var accent: Color { Color.accent(state.accent) }
 
     var body: some View {
-        VStack(spacing: 9) {
-            HStack(spacing: 11) {
-                ArtBlock(accent: accent, playing: state.isPlaying, size: 46)
+        VStack(spacing: 8) {
+            // 顶行刻意做小：系统那张卡已经把「封面+歌名+歌手」讲清楚了，
+            // 这里再重复一遍只会显得两张卡在打架。我们的重点全给歌词。
+            HStack(spacing: 7) {
+                ArtBlock(accent: accent, playing: state.isPlaying, size: 22)
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(state.title)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                    Text(state.artist)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.white.opacity(0.6))
-                        .lineLimit(1)
-                }
+                Text(state.artist.isEmpty ? state.title : "\(state.title) · \(state.artist)")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.white.opacity(0.62))
+                    .lineLimit(1)
 
-                Spacer(minLength: 0)
+                Spacer(minLength: 4)
 
                 Text(state.total > 0 ? Player.mmss(state.total) : "")
-                    .font(.system(size: 11).monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.45))
+                    .font(.system(size: 10).monospacedDigit())
+                    .foregroundStyle(.white.opacity(0.4))
             }
 
-            // 歌词是这张卡的主角：当前行亮、下一句暗
-            if !state.lyric.isEmpty {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(state.lyric)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.white)
+            // 歌词才是这张卡的主体
+            VStack(alignment: .leading, spacing: 2) {
+                Text(state.lyric.isEmpty ? "♪" : state.lyric)
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(.white)
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                if !state.nextLyric.isEmpty {
+                    Text(state.nextLyric)
+                        .font(.system(size: 13))
+                        .foregroundStyle(.white.opacity(0.45))
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    if !state.nextLyric.isEmpty {
-                        Text(state.nextLyric)
-                            .font(.system(size: 12))
-                            .foregroundStyle(.white.opacity(0.45))
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             HStack(spacing: 8) {
                 Equalizer(bars: state.bars, tint: accent, height: 10)
