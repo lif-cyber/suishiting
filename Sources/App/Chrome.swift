@@ -12,28 +12,42 @@ struct DockBar: View {
     var onOpenPlayer: () -> Void
 
     var body: some View {
-        VStack(spacing: 8) {
-            // 展开：整条；收起：缩成左边一个窄胶囊（Apple Music 那种）
+        Group {
             if collapsed {
-                HStack {
+                // 收起：播放条缩到中间，左右各剩一个圆形入口（苹果是 主页 / 搜索，我们是 主页 / 我的）
+                HStack(spacing: 9) {
+                    roundTab(.home)
                     MiniPill(onTap: onOpenPlayer)
-                    Spacer(minLength: 0)
+                    roundTab(.mine)
                 }
-                .transition(
-                    .scale(scale: 0.86, anchor: .bottomLeading).combined(with: .opacity)
-                )
+                .transition(.opacity)
             } else {
-                MiniBar(onTap: onOpenPlayer)
-                    .transition(
-                        .scale(scale: 0.98, anchor: .bottom).combined(with: .opacity)
-                    )
+                VStack(spacing: 8) {
+                    MiniBar(onTap: onOpenPlayer)
+                    TabBar(selection: $tab)
+                }
+                .transition(.opacity)
             }
-
-            TabBar(selection: $tab)
         }
         .padding(.horizontal, 10)
         .padding(.bottom, 6)
-        .animation(.spring(response: 0.36, dampingFraction: 0.82), value: collapsed)
+        .animation(.spring(response: 0.38, dampingFraction: 0.84), value: collapsed)
+    }
+
+    private func roundTab(_ item: AppTab) -> some View {
+        let on = tab == item
+        return Button {
+            guard !on else { return }
+            withAnimation(.spring(response: 0.34, dampingFraction: 0.62)) { tab = item }
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        } label: {
+            Image(systemName: on ? item.icon : item.iconOutline)
+                .font(.system(size: 19, weight: on ? .semibold : .regular))
+                .foregroundStyle(on ? Theme.tint : Theme.label2)
+                .frame(width: 54, height: 54)
+                .glassSurface(Circle())
+        }
+        .buttonStyle(SpringPressStyle(pressed: 0.88))
     }
 }
 
@@ -88,9 +102,10 @@ struct MiniPill: View {
             .disabled(engine.current == nil)
         }
         .padding(.leading, 6)
-        .padding(.trailing, 10)
+        .padding(.trailing, 12)
         .padding(.vertical, 5)
-        .frame(maxWidth: 250)
+        // 夹在左右两个圆钮之间，占满剩余宽度
+        .frame(maxWidth: .infinity)
         .glassSurface(Capsule(style: .continuous))
         .overlay(alignment: .bottom) {
             GeometryReader { geo in
