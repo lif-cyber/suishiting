@@ -1,21 +1,23 @@
 import SwiftUI
-import UIKit
 
-/// 全屏播放页：封面 + 进度 + 传输控制 + 播放队列
+// MARK: - 播放页
+//
+// 照网页版重做：这一页**没有大封面**，是「歌词优先」。
+// 背景是封面糊掉的一片色 + 当前强调色的渐变；中间是滚动的歌词（当前行蓝色高亮），
+// 左下角歌名/歌手，右侧圆形收藏与加入歌单，一行小图标（歌词/倍速/随机/队列），
+// 进度条装在白色胶囊里，底下是三个圆形控制键（中间那个带光晕）。
+
 struct PlayerView: View {
     @ObservedObject private var engine = MusicEngine.shared
     @ObservedObject private var library = Library.shared
     @Environment(\.dismiss) private var dismiss
 
-    @State private var dragging = false
-    @State private var dragValue: Double = 0
-    @State private var showQueue = false
-    /// 点封面在「封面 / 歌词」之间切换
-    @State private var showLyrics = false
+    @State private var dragY: CGFloat = 0
+    @State private var showingQueue = false
+    @State private var showingAdd = false
+    @State private var showingLyrics = true
 
     private var song: Song? { engine.current }
-
-    /// 强调色：开了封面取色就跟着专辑转，否则用品牌红
     private var accent: Color {
         library.prefs.dynamicAccent ? Color.accent(engine.accentHex) : Theme.tint
     }
@@ -23,323 +25,395 @@ struct PlayerView: View {
     var body: some View {
         ZStack {
             backdrop
+
             VStack(spacing: 0) {
-                topBar
-                Spacer(minLength: 0)
-                if showLyrics, !engine.lyricLines.isEmpty {
-                    lyricsPanel
+                topPill
+
+                if song == nil {
+                    empty
                 } else {
-                    cover
+                    main
                 }
-                Spacer(minLength: 0)
-                titles
-                progress
-                controls
-                Spacer(minLength: 8)
             }
-            .padding(.horizontal, 26)
-            .padding(.bottom, 18)
+            .padding(.horizontal, 22)
+            .padding(.bottom, 10)
+            .offset(y: max(0, dragY))
         }
-        .sheet(isPresented: $showQueue) {
-            QueueSheet().presentationDetents([.medium, .large])
-        }
-        .onChange(of: song?.id) { _, _ in
-            // 换歌时回到封面，避免看着上一首的歌词
-            showLyrics = false
-        }
+        .gesture(
+            DragGesture()
+                .onChanged { v in dragY = v.translation.height }
+                .onEnded { v in
+                    if v.translation.height > 110 { dismiss() }
+                    else { withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { dragY = 0 } }
+                }
+        )
+        .sheet(isPresented: $showingQueue) { QueueSheet().presentationDetents([.medium, .large]) }
+        .sheet(isPresented: $showingAdd) { AddToPlaylistSheet(song: song).presentationDetents([.medium]) }
     }
 
-    // MARK: - 背景
+    // MARK: 背景
 
     private var backdrop: some View {
         ZStack {
-            Theme.bg.ignoresSafeArea()
-            if let art = engine.artwork {
+            if let art = engine.artwork, library.prefs.dynamicBackground {
                 Image(uiImage: art)
                     .resizable()
                     .scaledToFill()
                     .blur(radius: 60, opaque: true)
-                    .opacity(0.42)
+                    .overlay(Color.white.opacity(0.55))
                     .ignoresSafeArea()
-            }
-            LinearGradient(
-                colors: [.black.opacity(0.06), .black.opacity(0.34)],
-                startPoint: .top, endPoint: .bottom
-            )
-            .ignoresSafeArea()
-        }
-        .animation(.easeOut(duration: 0.25), value: engine.artwork)
-    }
-
-    // MARK: - 顶部
-
-    private var topBar: some View {
-        HStack {
-            Button { dismiss() } label: {
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 17, weight: .semibold))
-                    .frame(width: 38, height: 38)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            Spacer()
-
-            // 中间这枚胶囊兼任「歌词开关」：有词才可点
-            Button {
-                guard !engine.lyricLines.isEmpty else { return }
-                withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
-                    showLyrics.toggle()
-                }
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            } label: {
-                HStack(spacing: 4) {
-                    if showLyrics {
-                        Image(systemName: "chevron.up").font(.system(size: 9, weight: .bold))
-                    }
-                    Text(showLyrics ? "收起歌词" : (song?.sourceLabel ?? "正在播放"))
-                        .font(.system(size: 11, weight: .medium))
-                }
-                .foregroundStyle(showLyrics ? accent : Theme.label2)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
-                .background(Capsule().fill(Theme.fill))
-            }
-            .buttonStyle(.plain)
-            .disabled(engine.lyricLines.isEmpty)
-
-            Spacer()
-
-            Button { showQueue = true } label: {
-                Image(systemName: "list.bullet")
-                    .font(.system(size: 16, weight: .medium))
-                    .frame(width: 38, height: 38)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
-        .foregroundStyle(Theme.label)
-        .padding(.top, 6)
-    }
-
-    // MARK: - 封面
-
-    private var cover: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(Theme.fill)
-                .aspectRatio(1, contentMode: .fit)
-                .overlay(
-                    Image(systemName: "music.note")
-                        .font(.system(size: 54, weight: .light))
-                        .foregroundStyle(Theme.label3)
-                )
-            if let art = engine.artwork {
-                Image(uiImage: art)
-                    .resizable()
-                    .scaledToFill()
-                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                    .transition(.opacity)
-            }
-        }
-        .frame(maxWidth: 320, maxHeight: 320)
-        .shadow(color: .black.opacity(0.18), radius: 18, y: 10)
-        .scaleEffect(engine.isPlaying ? 1 : 0.94)
-        .animation(.spring(response: 0.45, dampingFraction: 0.8), value: engine.isPlaying)
-        .padding(.vertical, 10)
-        // 点一下翻到歌词。没有歌词就保持原样，不做无反馈的假交互
-        .onTapGesture {
-            guard library.prefs.lyricsOnTap, !engine.lyricLines.isEmpty else { return }
-            withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
-                showLyrics = true
-            }
-            UIImpactFeedbackGenerator(style: .soft).impactOccurred()
-        }
-    }
-
-    // MARK: - 歌词
-
-    private var lyricsPanel: some View {
-        ScrollViewReader { proxy in
-            ScrollView(showsIndicators: false) {
-                LazyVStack(alignment: .leading, spacing: 15) {
-                    ForEach(Array(engine.lyricLines.enumerated()), id: \.element.id) { pair in
-                        let i = pair.offset
-                        let line = pair.element
-                        Text(line.text.isEmpty ? "♪" : line.text)
-                            .font(.system(size: i == engine.lineIndex ? 19 : 15,
-                                          weight: i == engine.lineIndex ? .bold : .regular))
-                            .foregroundStyle(i == engine.lineIndex ? accent : Theme.label2)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
-                            .id(line.id)
-                            .onTapGesture { engine.seek(to: line.time) }
-                    }
-                }
-                .padding(.vertical, 60)
-            }
-            .frame(maxWidth: 330, maxHeight: 330)
-            .mask(
+            } else {
                 LinearGradient(
-                    colors: [.clear, .black, .black, .clear],
+                    colors: [accent.opacity(0.30), accent.opacity(0.08), Theme.bg],
                     startPoint: .top, endPoint: .bottom
                 )
-            )
-            .onAppear {
-                // 进来先落在当前行附近，别从第一句滚起
-                if engine.lineIndex >= 0, engine.lyricLines.indices.contains(engine.lineIndex) {
-                    proxy.scrollTo(engine.lyricLines[engine.lineIndex].id, anchor: .center)
+                .ignoresSafeArea()
+            }
+        }
+        .animation(.easeOut(duration: 0.35), value: engine.accentHex)
+    }
+
+    // MARK: 顶部
+
+    private var topPill: some View {
+        Button { dismiss() } label: {
+            Capsule()
+                .fill(Theme.fill)
+                .frame(width: 60, height: 28)
+                .overlay(
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Theme.label2)
+                )
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 8)
+    }
+
+    // MARK: 主区
+
+    private var main: some View {
+        VStack(spacing: 0) {
+            // 歌词 / 封面
+            Group {
+                if showingLyrics {
+                    lyricScroll
+                } else {
+                    Spacer(minLength: 0)
+                    Cover(url: song?.cover ?? "", size: 280, radius: 18)
+                        .shadow(color: .black.opacity(0.18), radius: 24, y: 12)
+                    Spacer(minLength: 0)
                 }
+            }
+            .frame(maxHeight: .infinity)
+
+            titleBlock
+            iconRow
+            progressPill
+            qualityLine
+            controls
+                .padding(.top, 12)
+        }
+    }
+
+    private var lyricScroll: some View {
+        ScrollViewReader { proxy in
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 16) {
+                    Color.clear.frame(height: 60)
+
+                    if engine.lyricLines.isEmpty {
+                        Text(engine.isLoading ? "正在取歌词…" : "这首歌没有歌词")
+                            .font(.system(size: 15))
+                            .foregroundStyle(Theme.label3)
+                            .padding(.top, 60)
+                    } else {
+                        ForEach(Array(engine.lyricLines.enumerated()), id: \.element.id) { pair in
+                            let line = pair.element
+                            let on = pair.offset == engine.lineIndex
+                            Text(line.text.isEmpty ? "♪" : line.text)
+                                .font(.system(size: on ? 23 : 16, weight: on ? .bold : .regular))
+                                .foregroundStyle(on ? Theme.blue : Theme.label2)
+                                .multilineTextAlignment(.center)
+                                .frame(maxWidth: .infinity)
+                                .id(line.id)
+                                .onTapGesture { engine.seek(to: line.time) }
+                        }
+                    }
+
+                    Color.clear.frame(height: 80)
+                }
+                .padding(.horizontal, 6)
             }
             .onChange(of: engine.lineIndex) { _, idx in
                 guard idx >= 0, engine.lyricLines.indices.contains(idx) else { return }
-                withAnimation(.easeOut(duration: 0.35)) {
+                withAnimation(.easeInOut(duration: 0.28)) {
                     proxy.scrollTo(engine.lyricLines[idx].id, anchor: .center)
                 }
             }
         }
-        .padding(.vertical, 10)
+        .mask(
+            LinearGradient(stops: [
+                .init(color: .clear, location: 0),
+                .init(color: .black, location: 0.12),
+                .init(color: .black, location: 0.88),
+                .init(color: .clear, location: 1)
+            ], startPoint: .top, endPoint: .bottom)
+        )
     }
 
-    // MARK: - 标题
-
-    private var titles: some View {
-        HStack(alignment: .center, spacing: 10) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(song?.name ?? "未播放")
-                    .font(.system(size: 20, weight: .bold))
+    private var titleBlock: some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(song?.name ?? "")
+                    .font(.system(size: 22, weight: .bold))
                     .foregroundStyle(Theme.label)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
-                Text(song?.artist ?? "")
+                Text(song?.artist.isEmpty == false ? song!.artist : (song?.sourceLabel ?? ""))
                     .font(.system(size: 13))
                     .foregroundStyle(Theme.label2)
                     .lineLimit(1)
             }
+
             Spacer(minLength: 0)
-            // 律动条：App 内用 TimelineView 跑，30fps 丝滑；灵动岛里只能是 1 秒一帧
-            LiveBars(tint: accent, playing: engine.isPlaying && engine.isLoading == false)
-                .opacity(song == nil ? 0 : 1)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, 4)
-    }
 
-    // MARK: - 进度
-
-    private var progress: some View {
-        VStack(spacing: 2) {
-            Slider(
-                value: Binding(
-                    get: { dragging ? dragValue : engine.progress },
-                    set: { dragValue = $0 }
-                ),
-                in: 0...1,
-                onEditingChanged: { editing in
-                    if editing {
-                        dragging = true
-                        dragValue = engine.progress
-                    } else {
-                        dragging = false
-                        engine.seek(to: dragValue * max(engine.duration, 0.001))
-                    }
-                }
-            )
-            .tint(accent)
-
-            HStack {
-                Text(Self.mmss(dragging ? dragValue * engine.duration : engine.time))
-                Spacer()
-                Text(Self.mmss(engine.duration))
+            circleButton("heart.fill", on: song.map { library.isFavorite($0) } == true) {
+                if let s = song { _ = library.toggleFavorite(s) }
             }
-            .font(.system(size: 10, weight: .medium).monospacedDigit())
-            .foregroundStyle(Theme.label2)
+            circleButton("plus", on: false) { showingAdd = true }
         }
-        .padding(.top, 8)
+        .padding(.top, 6)
     }
 
-    // MARK: - 控制
+    private var iconRow: some View {
+        HStack {
+            Button { withAnimation(.easeInOut(duration: 0.25)) { showingLyrics.toggle() } } label: {
+                Image(systemName: showingLyrics ? "text.alignleft" : "textformat.size")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Theme.label2)
+            }
+            .buttonStyle(.plain)
+
+            Spacer()
+
+            Button { cycleRate() } label: {
+                Text(rateLabel)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(engine.rate == 1.0 ? Theme.label2 : Theme.blue)
+            }
+            .buttonStyle(.plain)
+
+            Spacer()
+
+            Button { engine.mode = engine.mode == .shuffle ? .loop : .shuffle } label: {
+                Image(systemName: "shuffle")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(engine.mode == .shuffle ? Theme.blue : Theme.label2)
+            }
+            .buttonStyle(.plain)
+
+            Spacer()
+
+            Button { showingQueue = true } label: {
+                Image(systemName: "list.bullet")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Theme.label2)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 26)
+        .padding(.top, 14)
+        .padding(.bottom, 10)
+    }
+
+    private var progressPill: some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 10) {
+                Text(Self.mmss(dragging ? dragValue : engine.time))
+                    .font(.system(size: 11).monospacedDigit())
+                    .foregroundStyle(Theme.label2)
+                    .frame(width: 40, alignment: .leading)
+
+                Slider(
+                    value: Binding(
+                        get: { dragging ? dragValue : engine.time },
+                        set: { dragValue = $0; dragging = true }
+                    ),
+                    in: 0...max(engine.duration, 1),
+                    onEditingChanged: { editing in
+                        if !editing {
+                            engine.seek(to: dragValue)
+                            dragging = false
+                        }
+                    }
+                )
+                .tint(Theme.blue)
+
+                Text(Self.mmss(engine.duration))
+                    .font(.system(size: 11).monospacedDigit())
+                    .foregroundStyle(Theme.label2)
+                    .frame(width: 40, alignment: .trailing)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(Capsule().fill(Theme.bg.opacity(0.75)))
+        }
+    }
+
+    @State private var dragging = false
+    @State private var dragValue: Double = 0
+
+    private var qualityLine: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "waveform")
+                .font(.system(size: 9))
+            Text(qualityLabel)
+                .font(.system(size: 10, weight: .medium))
+        }
+        .foregroundStyle(Theme.label3)
+        .padding(.top, 6)
+    }
 
     private var controls: some View {
-        HStack(spacing: 0) {
-            Button {
-                engine.mode = engine.mode.next
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            } label: {
-                Image(systemName: engine.mode.icon)
-                    .font(.system(size: 17))
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(engine.mode == .sequential ? Theme.label2 : accent)
-
-            Spacer(minLength: 0)
-
-            Button { engine.previous() } label: {
-                Image(systemName: "backward.fill")
-                    .font(.system(size: 24))
-                    .frame(width: 56, height: 56)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            Spacer(minLength: 0)
-
-            Button {
+        HStack(spacing: 34) {
+            controlButton("backward.fill", size: 46) { engine.previous() }
+            controlButton(engine.isPlaying ? "pause.fill" : "play.fill", size: 66, primary: true) {
                 engine.toggle()
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            } label: {
-                ZStack {
-                    Circle().fill(Theme.label)
-                    if engine.isLoading {
-                        ProgressView().tint(Theme.bg)
-                    } else {
-                        Image(systemName: engine.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 26, weight: .bold))
-                            .foregroundStyle(Theme.bg)
-                            .offset(x: engine.isPlaying ? 0 : 2)
-                    }
-                }
-                .frame(width: 66, height: 66)
             }
-            .buttonStyle(.plain)
-            .disabled(song == nil)
-
-            Spacer(minLength: 0)
-
-            Button { engine.next() } label: {
-                Image(systemName: "forward.fill")
-                    .font(.system(size: 24))
-                    .frame(width: 56, height: 56)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            Spacer(minLength: 0)
-
-            Button {
-                guard let s = song else { return }
-                Library.shared.toggleFavorite(s)
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            } label: {
-                Image(systemName: library.isFavorite(song ?? Song(name: "", source: "")) ? "heart.fill" : "heart")
-                    .font(.system(size: 17))
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(song.map { library.isFavorite($0) } == true ? accent : Theme.label2)
-            .disabled(song == nil)
+            controlButton("forward.fill", size: 46) { engine.next() }
         }
-        .foregroundStyle(Theme.label)
-        .padding(.top, 12)
+        .padding(.bottom, 14)
+    }
+
+    private var empty: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "music.note")
+                .font(.system(size: 34))
+                .foregroundStyle(Theme.label3)
+            Text("还没有正在播放的歌")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(Theme.label2)
+            Text("回主页搜一首，或者点开一个榜单")
+                .font(.system(size: 12))
+                .foregroundStyle(Theme.label3)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    // MARK: 零件
+
+    private func circleButton(_ icon: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(on ? Theme.tint : Theme.label)
+                .frame(width: 34, height: 34)
+                .background(Circle().fill(Theme.fill))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func controlButton(_ icon: String, size: CGFloat, primary: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: size * 0.36, weight: .semibold))
+                .foregroundStyle(primary ? Color.white : Theme.label)
+                .frame(width: size, height: size)
+                .background(
+                    Circle().fill(primary ? AnyShapeStyle(Theme.label) : AnyShapeStyle(Theme.bg.opacity(0.9)))
+                )
+                .overlay(
+                    Circle()
+                        .stroke(Theme.sep, lineWidth: primary ? 0 : 1)
+                )
+                .shadow(color: primary ? accent.opacity(0.45) : .clear, radius: primary ? 18 : 0)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var rateLabel: String {
+        let r = engine.rate
+        if abs(r - 1.0) < 0.01 { return "1×" }
+        return String(format: "%.2g×", r)
+    }
+
+    private func cycleRate() {
+        let seq: [Double] = [1.0, 1.25, 1.5, 2.0, 0.75]
+        let i = seq.firstIndex { abs($0 - engine.rate) < 0.01 } ?? 0
+        engine.rate = seq[(i + 1) % seq.count]
+    }
+
+    private var qualityLabel: String {
+        switch library.prefs.quality {
+        case "192": return "192k"
+        case "128": return "128k"
+        case "lossless": return "无损"
+        default: return "320k"
+        }
     }
 
     static func mmss(_ t: Double) -> String {
         guard t.isFinite, t > 0 else { return "0:00" }
         let s = Int(t.rounded())
         return String(format: "%d:%02d", s / 60, s % 60)
+    }
+}
+
+// MARK: - 加入歌单
+
+struct AddToPlaylistSheet: View {
+    var song: Song?
+    @ObservedObject private var library = Library.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft = ""
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("已有歌单") {
+                    if library.playlists.isEmpty {
+                        Text("还没有歌单").foregroundStyle(Theme.label3)
+                    }
+                    ForEach(library.playlists) { p in
+                        Button {
+                            if let s = song { library.add(s, toPlaylist: p.id) }
+                            dismiss()
+                        } label: {
+                            HStack {
+                                Text(p.name).foregroundStyle(Theme.label)
+                                Spacer()
+                                Text("\(p.songs.count) 首")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(Theme.label3)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                Section("新建") {
+                    HStack {
+                        TextField("歌单名", text: $draft)
+                        Button("创建") {
+                            let n = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard !n.isEmpty else { return }
+                            let p = library.createPlaylist(named: n)
+                            if let s = song { library.add(s, toPlaylist: p.id) }
+                            draft = ""
+                            dismiss()
+                        }
+                        .disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+                }
+            }
+            .navigationTitle("加入歌单")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("取消") { dismiss() }
+                }
+            }
+        }
     }
 }
 
@@ -352,28 +426,28 @@ struct QueueSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                ForEach(Array(engine.queue.enumerated()), id: \.element.id) { i, s in
+                ForEach(Array(engine.queue.enumerated()), id: \.element.id) { pair in
                     Button {
-                        engine.jump(to: i)
+                        engine.jump(to: pair.offset)
                     } label: {
                         HStack(spacing: 10) {
-                            if i == engine.index {
+                            if pair.offset == engine.index {
                                 Image(systemName: engine.isPlaying ? "speaker.wave.2.fill" : "speaker.fill")
                                     .font(.system(size: 12))
                                     .foregroundStyle(Theme.tint)
                                     .frame(width: 16)
                             } else {
-                                Text("\(i + 1)")
+                                Text("\(pair.offset + 1)")
                                     .font(.system(size: 12).monospacedDigit())
                                     .foregroundStyle(Theme.label3)
                                     .frame(width: 16)
                             }
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(s.name).font(.system(size: 14, weight: .medium)).lineLimit(1)
-                                Text(s.artist).font(.system(size: 11)).foregroundStyle(Theme.label2).lineLimit(1)
+                                Text(pair.element.name).font(.system(size: 14, weight: .medium)).lineLimit(1)
+                                Text(pair.element.artist).font(.system(size: 11)).foregroundStyle(Theme.label2).lineLimit(1)
                             }
                             Spacer()
-                            Text(PlayerView.mmss(s.duration))
+                            Text(PlayerView.mmss(pair.element.duration))
                                 .font(.system(size: 11).monospacedDigit())
                                 .foregroundStyle(Theme.label3)
                         }
@@ -422,42 +496,5 @@ extension PlayMode {
         case .single: return .shuffle
         case .shuffle: return .sequential
         }
-    }
-}
-
-// MARK: - 律动条
-
-/// 一条「跟节奏在跳」的假频谱。
-///
-/// 再说一次：拿不到真实音频电平（音频走 AVPlayer，不在我们手里），
-/// 这里是用播放时间算的双正弦包络 —— 每根条子速度/相位不同，看着像在跟拍，
-/// 暂停时压成一条平线。App 内 TimelineView 给到 24~30fps，看着是连续的。
-struct LiveBars: View {
-    var tint: Color
-    var playing: Bool
-    var height: CGFloat = 16
-    var count: Int = 4
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: !playing)) { ctx in
-            let t = ctx.date.timeIntervalSinceReferenceDate
-            HStack(alignment: .center, spacing: 2.2) {
-                ForEach(0..<count, id: \.self) { i in
-                    Capsule()
-                        .fill(tint)
-                        .frame(width: 3, height: max(3, height * level(t, i)))
-                }
-            }
-            .frame(height: height, alignment: .center)
-        }
-    }
-
-    private func level(_ t: Double, _ i: Int) -> Double {
-        guard playing else { return 0.14 }
-        let speed = 2.6 + Double(i) * 1.45
-        let phase = Double(i) * 2.1
-        let a = sin(t * speed + phase)
-        let b = sin(t * speed * 0.47 + phase * 1.7)
-        return 0.28 + 0.72 * abs(a * 0.62 + b * 0.38)
     }
 }
