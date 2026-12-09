@@ -64,7 +64,8 @@ struct SettingsSheet: View {
                 .padding(.bottom, 24)
             }
         }
-        .background(Theme.bg2)
+        // 设置是浮层，用系统材质当底，跟底部玻璃胶囊同一套观感
+        .presentationBackground(.ultraThinMaterial)
         .onChange(of: library.prefs) { _, _ in library.flush() }
     }
 

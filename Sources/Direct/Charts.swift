@@ -167,12 +167,17 @@ enum Charts {
                 name = String(file[r.upperBound...])
             }
 
+            // 酷狗给的封面模板里带 {size} 占位，换成 240 就是可用地址
+            let tpl = J.string(d["album_sizable_cover"])
+            var cover = tpl.replacingOccurrences(of: "{size}", with: "240")
+            if cover.hasPrefix("http://") { cover = "https://" + cover.dropFirst(7) }
+
             out.append(Song(
                 id: hash,
                 name: name.trimmingCharacters(in: .whitespaces),
                 artist: singer.trimmingCharacters(in: .whitespaces),
-                album: "",
-                cover: "",
+                album: J.string(d["albumname"]),
+                cover: cover,
                 duration: J.double(d["duration"]),
                 source: SourceID.kugou
             ))

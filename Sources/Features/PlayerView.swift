@@ -93,16 +93,16 @@ struct PlayerView: View {
 
     private var topPill: some View {
         Button { dismiss() } label: {
-            Capsule()
-                .fill(Theme.fill)
+            Color.clear
                 .frame(width: 60, height: 28)
+                .glassSurface(Capsule(style: .continuous))
                 .overlay(
                     Image(systemName: "chevron.down")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Theme.label2)
                 )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SpringPressStyle(pressed: 0.92))
         .padding(.top, 8)
     }
 
@@ -289,7 +289,7 @@ struct PlayerView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
-            .background(Capsule().fill(Theme.bg.opacity(0.75)))
+            .glassSurface(Capsule(style: .continuous))
         }
     }
 
@@ -343,13 +343,16 @@ struct PlayerView: View {
 
     private func circleButton(_ icon: String, on: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(on ? Theme.tint : Theme.label)
+            Color.clear
                 .frame(width: 34, height: 34)
-                .background(Circle().fill(Theme.fill))
+                .glassSurface(Circle())
+                .overlay(
+                    Image(systemName: icon)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(on ? Theme.tint : Theme.label)
+                )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SpringPressStyle(pressed: 0.88))
     }
 
     private func controlButton(_ icon: String, size: CGFloat, primary: Bool = false, action: @escaping () -> Void) -> some View {

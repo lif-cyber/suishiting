@@ -89,11 +89,30 @@ struct SongRow: View {
                         .foregroundStyle(Theme.tint)
                 }
 
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Theme.label3)
-                    .padding(.leading, 2)
-                    .onTapGesture { }
+                Menu {
+                    Button {
+                        _ = library.toggleFavorite(song)
+                    } label: {
+                        Label(library.isFavorite(song) ? "取消收藏" : "收藏", systemImage: "heart")
+                    }
+                    Button {
+                        engine.playNext(song)
+                    } label: {
+                        Label("下一首播放", systemImage: "text.insert")
+                    }
+                    Button {
+                        engine.append([song])
+                    } label: {
+                        Label("添加到队列末尾", systemImage: "text.append")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Theme.label3)
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
             .padding(.vertical, 8)
             .contentShape(Rectangle())
