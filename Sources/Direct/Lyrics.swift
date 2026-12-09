@@ -115,35 +115,73 @@ enum Lyrics {
         return lines
     }
 
-    /// 逐字歌词：磁盘缓存 → AMLL TTML。拿不到返回 nil（界面保持行级）
+    /// 逐字歌词。顺序就是「谁的时间轴跟音源同源」：
+    /// 1. QQ 音乐 yrc —— 每个字带毫秒起止，跟酷我/QQ/网易那批母带是同一版，
+    ///    网页版就是靠它准的（`[2250,2250]词(2250,450)：…`）。
+    /// 2. 网易 yrc —— 同一套格式，换个方向。
+    /// 3. AMLL TTML 兜底 —— 词库是 Apple Music 那一版，前奏常差一两秒，只当最后手段。
     static func fetchKaraoke(_ song: Song) async -> [LyricLine]? {
         guard song.source != "local" else { return nil }
 
-        if let disk = loadTTMLFromDisk(song), !disk.isEmpty { return disk }
-        guard let lines = await viaAMLL(song), !lines.isEmpty else { return nil }
-        saveTTMLToDisk(song, lines)
+        if let disk = loadKaraokeFromDisk(song), !disk.isEmpty { return disk }
+
+        // 音源是哪家，就先问哪家的逐字词——同一版母带，时间轴天然对齐。
+        // 剩下那家再兜一次，最后才用 AMLL。
+        var got: [LyricLine]?
+        func usable(_ lines: [LyricLine]?) -> Bool {
+            lines?.contains(where: { $0.chars != nil }) == true
+        }
+
+        if song.source == SourceID.netease {
+            got = await viaNeteaseYRC(song)
+            if !usable(got) { got = await viaQQYRC(song) }
+        } else {
+            got = await viaQQYRC(song)
+            if !usable(got) { got = await viaNeteaseYRC(song) }
+        }
+        if !usable(got), let lines = await viaAMLL(song), !lines.isEmpty {
+            got = lines
+        }
+
+        guard let lines = got, !lines.isEmpty else { return nil }
+        let cleaned = trimTitleLine(lines, song)
+        saveKaraokeToDisk(song, cleaned)
+        return cleaned
+    }
+
+    /// yrc 第一行常常是「晴天 - 周杰伦」这种标题行，别让它混进歌词
+    private static func trimTitleLine(_ lines: [LyricLine], _ song: Song) -> [LyricLine] {
+        guard let first = lines.first, first.time <= 1.2 else { return lines }
+        let name = Song.normalize(song.name)
+        guard name.count >= 2 else { return lines }
+        if Song.normalize(first.text).contains(name) {
+            return Array(lines.dropFirst())
+        }
         return lines
     }
 
-    // MARK: TTML 磁盘缓存（第三方 API 不能当命根子）
+    // MARK: 逐字磁盘缓存（第三方 API 不能当命根子）
+    //
+    // 文件名后缀从 .ttml.json 换成 .yrc.json：老缓存里全是 AMLL 的时间轴，
+    // 留着它就会一直读到那版偏移的词，换源等于白换。
 
-    private static func ttmlURL(_ song: Song) -> URL {
+    private static func karaokeURL(_ song: Song) -> URL {
         let raw = song.dedupeKey
         let safe = raw.map { $0.isLetter || $0.isNumber ? String($0) : "_" }.joined()
         let dir = Store.dir.appendingPathComponent("Lyrics", isDirectory: true)
         if !FileManager.default.fileExists(atPath: dir.path) {
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         }
-        return dir.appendingPathComponent("\(safe).ttml.json")
+        return dir.appendingPathComponent("\(safe).yrc.json")
     }
 
-    private static func saveTTMLToDisk(_ song: Song, _ lines: [LyricLine]) {
+    private static func saveKaraokeToDisk(_ song: Song, _ lines: [LyricLine]) {
         guard let data = try? JSONEncoder().encode(lines) else { return }
-        try? data.write(to: ttmlURL(song))
+        try? data.write(to: karaokeURL(song))
     }
 
-    private static func loadTTMLFromDisk(_ song: Song) -> [LyricLine]? {
-        let url = ttmlURL(song)
+    private static func loadKaraokeFromDisk(_ song: Song) -> [LyricLine]? {
+        let url = karaokeURL(song)
         guard let data = try? Data(contentsOf: url),
               let lines = try? JSONDecoder().decode([LyricLine].self, from: data),
               lines.contains(where: { $0.chars != nil }) else { return nil }
@@ -209,12 +247,268 @@ enum Lyrics {
         return parse(raw)
     }
 
-    // MARK: 逐字歌词（AMLL TTML 词库）
+    // MARK: 逐字歌词（QQ / 网易 yrc）
     //
-    // QQ/网易的 yrc 接口现在都拿不到逐字了，但社区词库 amll-ttml-db 有，
-    // 而且带公开 API。TTML 长这样：
-    //   <p begin="00:29.231" end="00:32.723"><span begin=".." end="..">故</span>…
-    // 每个字有自己的起止时间，这才是真逐字。
+    // 网页版对得准的原因就是这一条：歌词不是「按歌名去词库猜一首同名歌」，
+    // 而是拿到跟音源同一版母带的 yrc，每个字带自己的绝对毫秒时间。
+    // 格式（QQ）：
+    //   [2250,2250]词(2250,450)：(2700,450)周(3150,450)杰(3600,450)伦(4050,450)
+    // 格式（网易）：
+    //   [2250,2250](2250,450)词(2700,450)：(3150,450)周…
+    // 前者「字在前、时间组在后」，后者「时间组在前」，解析器两种都吃。
+
+    private static let vkeysBase = "https://api.vkeys.cn/v2/music"
+
+    private static func viaQQYRC(_ song: Song) async -> [LyricLine]? {
+        guard let mid = await qqMID(song), !mid.isEmpty else { return nil }
+        let u = "\(vkeysBase)/tencent/lyric?mid=\(HTTP.escape(mid))"
+        guard let root = try? await HTTP.json(u),
+              let data = J.dict(J.value(root, "data")),
+              let yrc = data["yrc"] as? String, !yrc.isEmpty else { return nil }
+        let lines = parseYRC(yrc)
+        return lines.count >= 3 ? lines : nil
+    }
+
+    private static func viaNeteaseYRC(_ song: Song) async -> [LyricLine]? {
+        guard let nid = await neteaseID(song), !nid.isEmpty else { return nil }
+        let u = "\(vkeysBase)/netease/lyric?id=\(HTTP.escape(nid))"
+        guard let root = try? await HTTP.json(u),
+              let data = J.dict(J.value(root, "data")),
+              let yrc = data["yrc"] as? String, !yrc.isEmpty else { return nil }
+        let lines = parseYRC(yrc)
+        return lines.count >= 3 ? lines : nil
+    }
+
+    /// QQ mid：本来就是 QQ 源就直接用 id，否则按「歌名 歌手」搜一次
+    private static func qqMID(_ song: Song) async -> String? {
+        if song.source == SourceID.qq, !song.id.hasPrefix(JBSou.mark), song.id.count >= 10 {
+            return song.id
+        }
+        let kw = song.artist.isEmpty ? song.name : "\(song.name) \(song.artist)"
+        guard let hits = try? await QQClient.search(kw), !hits.isEmpty else { return nil }
+        return pick(hits, for: song)?.id
+    }
+
+    /// 网易 id：同上
+    private static func neteaseID(_ song: Song) async -> String? {
+        if song.source == SourceID.netease, !song.id.hasPrefix(JBSou.mark) { return song.id }
+        let u = "\(vkeysBase)/netease?word=\(HTTP.escape(song.name))&num=20"
+        guard let root = try? await HTTP.json(u),
+              let list = J.arr(J.value(root, "data")) else { return nil }
+
+        let wantName = Song.normalize(song.name)
+        let wantArtist = Song.normalize(firstSinger(song.artist))
+
+        var best: (id: String, score: Int)?
+        for item in list {
+            guard let d = J.dict(item) else { continue }
+            let id = J.string(d["id"])
+            let name = Song.normalize(Entities.decode(J.string(d["song"])))
+            guard !id.isEmpty, !name.isEmpty else { continue }
+            if isJunkTitle(name) { continue }
+
+            var score = 0
+            if name == wantName { score += 100 }
+            else if name.hasPrefix(wantName), !wantName.isEmpty { score += 65 }
+            else { continue }
+
+            let artist = Song.normalize(Entities.decode(J.string(d["singer"])))
+            if wantArtist.isEmpty || artist.contains(wantArtist) || wantArtist.contains(artist) {
+                score += 25
+            } else {
+                score -= 60        // 同名不同人 = 十有八九翻唱，不要
+            }
+            if score > (best?.score ?? Int.min) { best = (id, score) }
+        }
+        guard let b = best, b.score >= 65 else { return nil }
+        return b.id
+    }
+
+    /// 从一批搜索结果里挑「真同一首」：歌名要等、歌手要沾、时长要接近
+    private static func pick(_ hits: [Song], for song: Song) -> Song? {
+        let wantName = Song.normalize(song.name)
+        let wantArtist = Song.normalize(firstSinger(song.artist))
+        var best: (Song, Int)?
+
+        for h in hits {
+            let name = Song.normalize(h.name)
+            guard !name.isEmpty, !isJunkTitle(name) else { continue }
+            var score = 0
+            if name == wantName { score += 100 }
+            else if name.hasPrefix(wantName), !wantName.isEmpty { score += 65 }
+            else { continue }
+
+            let artist = Song.normalize(firstSinger(h.artist))
+            if wantArtist.isEmpty || artist.contains(wantArtist) || wantArtist.contains(artist) {
+                score += 25
+            } else {
+                score -= 60
+            }
+            // 时长差太多说明是另一个版本（现场/片段），逐字会整套错位
+            if song.duration > 5, h.duration > 5 {
+                if abs(h.duration - song.duration) <= 4 { score += 15 }
+                else if abs(h.duration - song.duration) > 12 { score -= 45 }
+            }
+            if score > (best?.1 ?? Int.min) { best = (h, score) }
+        }
+        guard let b = best, b.1 >= 65 else { return nil }
+        return b.0
+    }
+
+    private static func firstSinger(_ raw: String) -> String {
+        raw.split(whereSeparator: { $0 == "/" || $0 == "&" || $0 == "、" || $0 == "," || $0 == "，" })
+            .first.map(String.init) ?? raw
+    }
+
+    // MARK: yrc 解析
+
+    /// `[行起ms,行时长ms]` 开头，后面是「文本(起ms,时ms)」的重复。
+    /// 一个字的时间是绝对值；某些行（伴奏、间奏）没有字，只有行时间，照样保留。
+    static func parseYRC(_ raw: String) -> [LyricLine] {
+        let timeGroup = #"\((\d+),(\d+)(?:,\d+)?\)"#
+        guard let re = try? NSRegularExpression(pattern: timeGroup) else { return [] }
+
+        var out: [LyricLine] = []
+        for rawLine in raw.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = String(rawLine)
+            guard line.hasPrefix("[") else { continue }
+
+            // 头部 [ti:] [ar:] [offset:] 一律跳过
+            guard let close = line.firstIndex(of: "]") else { continue }
+            let head = String(line[line.index(after: line.startIndex)..<close])
+            let hp = head.split(separator: ",")
+            guard hp.count == 2,
+                  let lsMs = Double(hp[0]), let ldMs = Double(hp[1]),
+                  lsMs.isFinite, ldMs.isFinite else { continue }
+
+            let lineStart = lsMs / 1000
+            let lineDur = ldMs / 1000
+            let body = String(line[line.index(after: close)...])
+            let bns = body as NSString
+            let matches = re.matches(in: body, range: NSRange(location: 0, length: bns.length))
+            guard !matches.isEmpty else { continue }
+
+            func ms(_ m: NSTextCheckingResult, _ idx: Int) -> Double {
+                Double(bns.substring(with: m.range(at: idx))) ?? 0
+            }
+
+            var chars: [LyricChar] = []
+            // 第一个时间组就在开头 → 网易写法（时间在前、字在后）
+            let timeFirst = matches[0].range.location == 0
+
+            if timeFirst {
+                for (i, m) in matches.enumerated() {
+                    let textStart = m.range.location + m.range.length
+                    let textEnd = i + 1 < matches.count ? matches[i + 1].range.location : bns.length
+                    guard textEnd >= textStart else { continue }
+                    let text = bns.substring(with: NSRange(location: textStart, length: textEnd - textStart))
+                    guard !text.isEmpty else { continue }
+                    let s = ms(m, 1) / 1000
+                    let d = ms(m, 2) / 1000
+                    chars.append(LyricChar(text: text, start: s, end: s + max(0, d)))
+                }
+            } else {
+                var prev = 0
+                for m in matches {
+                    let text = prev < m.range.location
+                        ? bns.substring(with: NSRange(location: prev, length: m.range.location - prev))
+                        : ""
+                    prev = m.range.location + m.range.length
+                    guard !text.isEmpty else { continue }
+                    let s = ms(m, 1) / 1000
+                    let d = ms(m, 2) / 1000
+                    chars.append(LyricChar(text: text, start: s, end: s + max(0, d)))
+                }
+                // 结尾还有没跟上时间组的字，按行末补齐，别丢
+                if prev < bns.length {
+                    let tail = bns.substring(from: prev)
+                    if !tail.isEmpty {
+                        let s = lineStart + max(0.2, lineDur - 0.2)
+                        chars.append(LyricChar(text: tail, start: s, end: s + 0.2))
+                    }
+                }
+            }
+
+            guard !chars.isEmpty else { continue }
+
+            // 英文/数字按「词」并起来：yrc 给的是逐字母时间，
+            // 逐字母涂色在英文句子上像跳蚤，而且会把单词拦腰换行
+            var merged: [LyricChar] = []
+            for c in chars {
+                if let last = merged.last,
+                   isLatin(last.text.last), isLatin(c.text.first),
+                   abs(c.start - last.end) < 0.06 {
+                    merged[merged.count - 1].text += c.text
+                    merged[merged.count - 1].end = c.end
+                } else {
+                    merged.append(c)
+                }
+            }
+            chars = merged
+
+            // 时长为 0 的字会退化成瞬时点亮，用「下一个字的起点」或 0.25s 兜一下
+            for i in chars.indices {
+                if chars[i].end - chars[i].start < 0.05 {
+                    let next = i + 1 < chars.count ? chars[i + 1].start : chars[i].start + 0.25
+                    chars[i].end = max(next, chars[i].start + 0.12)
+                }
+            }
+
+            let text = chars.map { $0.text }.joined()
+                .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+                .trimmingCharacters(in: .whitespaces)
+            guard !text.isEmpty, !isJunkLyr(text) else { continue }
+
+            out.append(LyricLine(time: max(0, lineStart), text: text, chars: chars))
+        }
+
+        guard out.count >= 3 else { return [] }
+        return out.sorted { $0.time < $1.time }
+    }
+
+    /// 拉丁字母/数字（含撇号）：这些字符按词合并，中文按字保留
+    private static func isLatin(_ ch: Character?) -> Bool {
+        guard let ch else { return false }
+        return ch.isASCII && (ch.isLetter || ch.isNumber || ch == "'" || ch == "’")
+    }
+
+    /// 「作词：」「编曲：」「录音工程：」这一批制作人员名单，yrc 里也算正经行，
+    /// 但没人想在播放页看滚动字幕。
+    ///
+    /// 判断的是**冒号左边那一小段**：只看开头几个字里有没有出现这些词。
+    /// 不能写成「前缀完全等于关键词」，否则「录音助理」「混音工程」这种
+    /// 带后缀的全漏，一首歌前 30 秒全是字幕组名单。
+    static func isJunkLyr(_ raw: String) -> Bool {
+        let t = raw.trimmingCharacters(in: .whitespaces)
+        guard t.count <= 60 else { return false }
+        guard let colon = t.firstIndex(where: { $0 == "：" || $0 == ":" }) else { return false }
+
+        let head = t[..<colon].trimmingCharacters(in: .whitespaces)
+        guard !head.isEmpty, head.count <= 8 else { return false }
+
+        let keys = ["作词", "作曲", "词曲", "编曲", "制作", "出品", "监制", "统筹", "策划",
+                    "企划", "发行", "录音", "混音", "母带", "吉他", "贝斯", "鼓手", "钢琴",
+                    "弦乐", "和声", "合声", "和音", "配唱", "演唱", "原唱", "翻唱", "改编",
+                    "导演", "文案", "封面", "版权", "未经许可", "人声", "后期", "混音师",
+                    "录音师", "词", "曲", "鼓"]
+        for k in keys where head.contains(k) { return true }
+        return false
+    }
+
+    private static func isJunkTitle(_ name: String) -> Bool {
+        var t = name
+        for w in ["伴奏", "纯音乐", "karaoke", "instrumental", "remix", "dj"] {
+            t = t.replacingOccurrences(of: w, with: "", options: .caseInsensitive)
+        }
+        return t.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+
+
+    // MARK: 逐字歌词兜底（AMLL TTML 词库）
+    //
+    // 社区词库，覆盖比大厂接口全，但时间轴跟的是 Apple Music 那一版母带，
+    // 换到酷我/QQ 直链上整首常差一两秒。yrc 拿不到时的最后手段。
 
     private static let amllBase = "https://api.amll.dev/v1"
 

@@ -104,8 +104,8 @@ final class MusicEngine: NSObject, ObservableObject {
     }
 
     private func installTimeObserver() {
-        // 0.25s 足够驱动歌词滚动，又不至于让主线程被刷屏
-        let interval = CMTime(seconds: 0.25, preferredTimescale: 600)
+        // 0.1s：行切换（滚动 + 高亮）靠这个推，太粗会「唱到第二句了才翻页」
+        let interval = CMTime(seconds: 0.1, preferredTimescale: 600)
         timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] t in
             Task { @MainActor in
                 guard let self else { return }
@@ -114,38 +114,55 @@ final class MusicEngine: NSObject, ObservableObject {
                     self.duration = d
                 }
                 self.refreshLyricLine()
-                self.pushLiveActivity()
+                // 实时活动有系统级刷新预算，0.1s 推一次纯属浪费，0.9s 一次足够
+                self.pushLiveActivityThrottled()
             }
         }
     }
 
-    // MARK: - 歌词与实时活动
+    private var lastLivePush: TimeInterval = 0
 
-    /// 当前行唱到哪儿了（0…1）。用于逐字染色。
-    /// 有逐字数据时应该用字自己的时间；现在两家接口都拿不到 yrc，只能按行时长铺开。
-    func progressInLine(_ i: Int) -> Double {
-        guard lyricLines.indices.contains(i) else { return 1 }
-        let start = lyricLines[i].time
-        let end = (i + 1 < lyricLines.count) ? lyricLines[i + 1].time : start + 4
-        guard end > start else { return 1 }
-        return min(max((lyricNow - start) / (end - start), 0), 1)
+    private func pushLiveActivityThrottled() {
+        let now = Date().timeIntervalSince1970
+        guard now - lastLivePush > 0.9 else { return }
+        lastLivePush = now
+        pushLiveActivity()
     }
 
+    // MARK: - 歌词与实时活动
+
     /// 歌词专用时间轴。
-    /// TTML 对的是 Apple Music 那一版，换源后播的常常是另一版（前奏长短不同），
-    /// 整首会差一两秒。用户能在设置里微调，这里统一走这个时间。
+    /// yrc/TTML 的时间是「媒体时间」，直接取播放器的 currentTime，
+    /// 不再用 0.25s 定时器缓存的那个值（那东西最多滞后 250ms，
+    /// 一个字才 300ms，看上去就是一颗一颗跳）。
+    /// 用户能再加一个全局延迟，兜那些版本来去对不上的歌。
     var lyricNow: Double { time + Library.shared.prefs.lyricOffset }
+
+    /// 逐帧读的真实时间：给歌词涂色用，不走 @Published。
+    /// AVPlayer.currentTime() 是本地计算，60Hz 调用没有代价；
+    /// 一旦用状态变量，SwiftUI 就得为每帧重建整棵播放页。
+    func liveTime() -> Double {
+        let t = player.currentTime().seconds
+        let base = t.isFinite && t >= 0 ? t : time
+        return base
+    }
+
+    var lyricNowLive: Double { liveTime() + Library.shared.prefs.lyricOffset }
+
+    /// 行判定用的时间。跟字内涂色一样提前 45ms：
+    /// 人耳听到某字比它的时间戳略晚，不补这一点换行总是差一口气。
+    private var lineNow: Double { lyricNow + 0.045 }
 
     private func refreshLyricLine() {
         guard !lyricLines.isEmpty else { return }
-        let idx = Lyrics.index(at: lyricNow, in: lyricLines)
+        let idx = Lyrics.index(at: lineNow, in: lyricLines)
         if idx != lineIndex { lineIndex = idx }
     }
 
     /// 先用缓存秒开，再异步补一次网络。取不到词就保持空数组，界面自动退回封面视图
     private func loadLyrics(_ song: Song) {
         lyricLines = Lyrics.cached(song) ?? []
-        lineIndex = Lyrics.index(at: lyricNow, in: lyricLines)
+        lineIndex = Lyrics.index(at: lineNow, in: lyricLines)
         // 本地文件不联外网取词：按名字搜回来十有八九是别的版本
         guard song.source != "local" else { return }
         guard lyricLines.isEmpty else { return }
@@ -156,7 +173,7 @@ final class MusicEngine: NSObject, ObservableObject {
             guard let self, self.current?.id == song.id else { return }
             if !quick.isEmpty, self.lyricLines.isEmpty {
                 self.lyricLines = quick
-                self.lineIndex = Lyrics.index(at: self.lyricNow, in: quick)
+                self.lineIndex = Lyrics.index(at: self.lineNow, in: quick)
                 self.pushLiveActivity()
             }
 
@@ -165,7 +182,7 @@ final class MusicEngine: NSObject, ObservableObject {
                karaoke.contains(where: { $0.chars != nil }) {
                 guard self.current?.id == song.id else { return }
                 self.lyricLines = karaoke
-                self.lineIndex = Lyrics.index(at: self.lyricNow, in: karaoke)
+                self.lineIndex = Lyrics.index(at: self.lineNow, in: karaoke)
                 self.pushLiveActivity()
             }
         }

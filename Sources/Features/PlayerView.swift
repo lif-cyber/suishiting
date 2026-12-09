@@ -213,9 +213,13 @@ struct PlayerView: View {
 
                             Group {
                                 if on {
-                                    // 当前行走真逐字：每个字内部按它自己的起止时间
-                                    // 从左到右涂过去，而不是整块跳色
-                                    karaokeLine(line, now: engine.lyricNow)
+                                    // 当前行走真逐字。时间轴交给 TimelineView 逐帧推，
+                                    // 而不是等 0.1s 的状态刷新：字只有 0.3s，
+                                    // 靠状态推必然是一格一格跳。
+                                    // 不设 paused：暂停后拖进度条也要立刻重画。
+                                    TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { _ in
+                                        karaokeLine(line, now: engine.lyricNowLive)
+                                    }
                                 } else {
                                     Text(line.text.isEmpty ? "♪" : line.text)
                                         .font(.system(size: 16 * lyricScale))

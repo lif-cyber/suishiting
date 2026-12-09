@@ -269,10 +269,10 @@ struct SettingsSheet: View {
                             .font(.system(size: 12, weight: .medium).monospacedDigit())
                             .foregroundStyle(Theme.label2)
                     }
-                    Text("歌词比人声慢就往左调、快就往右调。换源之后播的版本和歌词不是同一版时，用它对齐。")
+                    Text("歌词比人声慢就往左调、快就往右调。换源后播的版本和歌词不是同一版时，用它对齐。")
                         .font(.system(size: 11)).foregroundStyle(Theme.label2)
 
-                    Slider(value: $library.prefs.lyricOffset, in: -2...2, step: 0.1)
+                    Slider(value: $library.prefs.lyricOffset, in: -5...5, step: 0.1)
                         .tint(Theme.tint)
 
                     Button {
