@@ -151,6 +151,7 @@ struct ChartCover: View {
     var radius: CGFloat = 12
 
     @State private var url: String?
+    @State private var tries = 0
 
     var body: some View {
         ZStack {
@@ -162,6 +163,8 @@ struct ChartCover: View {
             if let url, !url.isEmpty {
                 RemoteImage(url: url)
             } else {
+                // 取图期间也给个明确的图形，不要只剩一块渐变 + 标题，
+                // 那样看起来像「这张卡本来就只有字」
                 Image(systemName: "music.note.list")
                     .font(.system(size: size * 0.26))
                     .foregroundStyle(.white.opacity(0.9))
@@ -169,56 +172,62 @@ struct ChartCover: View {
         }
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-        .task {
-            guard url == nil else { return }
-            url = await Charts.cover(chart)
+        .task(id: tries) {
+            guard url == nil, tries < 2 else { return }
+            if let u = await Charts.cardArt(chart), !u.isEmpty {
+                url = u
+            } else if tries < 2 {
+                // 接口偶尔抽风：隔一秒再来一次，而不是让这块永远空着
+                try? await Task.sleep(nanoseconds: 900_000_000)
+                tries += 1
+            }
         }
     }
 }
 
 // MARK: - 推荐歌单卡
 
-/// 两列大方卡：封面铺满 + 底部压暗 + 标题叠在左下角（照网页版）
-struct ShelfCard: View {
-    let item: ShelfItem
-    @State private var url: String?
+/// 歌单卡：1:1 封面 + 右上角播放量 + 两行标题（Apple Music / QQ 音乐都是这个结构）。
+/// 跟榜单卡的区别是「有播放量、有编辑推荐语、点进去是合辑」。
+struct PlaylistCard: View {
+    let item: CuratedPlaylist
 
     var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            LinearGradient(
-                colors: [Color(hex: 0x6E7A8A), Color(hex: 0x38424F)],
-                startPoint: .topLeading, endPoint: .bottomTrailing
-            )
-
-            if let url, !url.isEmpty {
-                RemoteImage(url: url)
-            }
-
-            LinearGradient(
-                colors: [.black.opacity(0), .black.opacity(0.62)],
-                startPoint: .center, endPoint: .bottom
-            )
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.title)
-                    .font(.system(size: 16, weight: .bold))
+        VStack(alignment: .leading, spacing: 7) {
+            ZStack(alignment: .topTrailing) {
+                LinearGradient(
+                    colors: [Color(hex: 0x8A94A6), Color(hex: 0x39424F)],
+                    startPoint: .topLeading, endPoint: .bottomTrailing
+                )
+                RemoteImage(url: item.cover)
+                if item.playCount > 0 {
+                    HStack(spacing: 3) {
+                        Image(systemName: "headphones")
+                            .font(.system(size: 9, weight: .semibold))
+                        Text(item.playText)
+                            .font(.system(size: 10, weight: .medium))
+                    }
                     .foregroundStyle(.white)
-                    .lineLimit(1)
-                Text(item.desc)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.white.opacity(0.85))
-                    .lineLimit(1)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(.black.opacity(0.35)))
+                    .padding(7)
+                }
             }
-            .padding(10)
-        }
-        .frame(height: 132)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .task {
-            guard url == nil else { return }
-            url = await Charts.cover(
-                ChartInfo(id: "ne:\(item.id)", name: item.title, desc: item.desc, plat: "ne")
-            )
+            .aspectRatio(1, contentMode: .fit)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+            Text(item.name)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Theme.label)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Text(item.desc)
+                .font(.system(size: 10.5))
+                .foregroundStyle(Theme.label3)
+                .lineLimit(1)
         }
     }
 }
@@ -243,6 +252,8 @@ struct HomeView: View {
     @State private var recommend: [Song] = []
     @State private var mixCount: Int?
     @State private var loadingRec = false
+    @State private var playlists: [CuratedPlaylist] = []
+    @State private var loadingPlaylists = false
 
     @FocusState private var focused: Bool
     @ObservedObject private var library = Library.shared
@@ -275,6 +286,9 @@ struct HomeView: View {
             .navigationBarHidden(true)
             .task {
                 if recommend.isEmpty { loadRecommend() }
+                if playlists.isEmpty { loadPlaylists() }
+                // 六张榜单卡的封面在进页面时就预热，别等滚动到才开始下载
+                Charts.prefetchCovers(Charts.featured)
             }
             .onChange(of: query) { _, q in
                 // 打字停顿 700ms 自动搜一次；手动回车/点按钮走 run()
@@ -562,27 +576,56 @@ struct HomeView: View {
                 }
                 .padding(.vertical, 10)
             }
-            SectionHead(title: "推荐歌单", more: "平台原版")
+            SectionHead(title: "推荐歌单", more: loadingPlaylists ? "正在取…" : "每日更新") {
+                loadPlaylists()
+            }
 
-            // 网页版是两列大方卡、标题压在图片左下角，不是横着小卡
-            LazyVGrid(
-                columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)],
-                spacing: 10
-            ) {
-                ForEach(Charts.shelfToday()) { s in
-                    NavigationLink(value: s) {
-                        ShelfCard(item: s)
+            // 这里是**真正的歌单**，不是榜单：来自网易云的人工歌单流，
+            // 每条带封面、播放量和编辑推荐语。之前用的是榜单 id，
+            // 所以「推荐歌单」和上面的「排行榜」点进去是同一批歌。
+            if playlists.isEmpty {
+                if loadingPlaylists {
+                    HStack(spacing: 8) {
+                        ProgressView().scaleEffect(0.7)
+                        Text("正在取今天的歌单…").font(.system(size: 12)).foregroundStyle(Theme.label2)
+                    }
+                    .padding(.vertical, 16)
+                } else {
+                    Button {
+                        loadPlaylists()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 12, weight: .semibold))
+                            Text("歌单没取到，点这里重试")
+                                .font(.system(size: 12, weight: .medium))
+                        }
+                        .foregroundStyle(Theme.tint)
+                        .padding(.vertical, 14)
                     }
                     .buttonStyle(.plain)
                 }
+            } else {
+                LazyVGrid(
+                    columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)],
+                    alignment: .leading,
+                    spacing: 16
+                ) {
+                    ForEach(playlists) { p in
+                        NavigationLink(value: p) {
+                            PlaylistCard(item: p)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.vertical, 12)
             }
-            .padding(.vertical, 10)
         }
         .navigationDestination(for: ChartInfo.self) { c in
             ChartDetailView(chart: c)
         }
-        .navigationDestination(for: ShelfItem.self) { s in
-            ShelfDetailView(item: s)
+        .navigationDestination(for: CuratedPlaylist.self) { p in
+            PlaylistDetailView(item: p)
         }
     }
 
@@ -706,6 +749,18 @@ struct HomeView: View {
     }
 
     /// 混播：8 个角度并发搜 → 去重 → 剔掉听过的 → 打散 → 直接开播
+    private func loadPlaylists() {
+        guard !loadingPlaylists else { return }
+        loadingPlaylists = true
+        Task {
+            let list = await Charts.playlists()
+            await MainActor.run {
+                playlists = list
+                loadingPlaylists = false
+            }
+        }
+    }
+
     private func loadRecommend() {
         guard !loadingRec else { return }
         loadingRec = true
@@ -1072,53 +1127,143 @@ struct ChartDetailView: View {
     }
 }
 
-// MARK: - 推荐歌单详情
+// MARK: - 歌单详情
 
-struct ShelfDetailView: View {
-    let item: ShelfItem
+struct PlaylistDetailView: View {
+    let item: CuratedPlaylist
 
     @State private var songs: [Song] = []
     @State private var loading = true
 
     var body: some View {
-        Group {
-            if loading {
-                VStack(spacing: 10) {
-                    ProgressView()
-                    Text("正在取歌单…").font(.system(size: 13)).foregroundStyle(Theme.label2)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if songs.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "wifi.slash").font(.system(size: 30)).foregroundStyle(Theme.label3)
-                    Text("歌单取不到").font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.label2)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(Array(songs.enumerated()), id: \.element.id) { pair in
-                            SongRow(song: pair.element, index: pair.offset) {
-                                MusicEngine.shared.play(songs, startAt: pair.offset)
-                            }
-                            if pair.offset < songs.count - 1 {
-                                Divider().background(Theme.sep).padding(.leading, 22)
-                            }
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                header
+
+                if loading {
+                    VStack(spacing: 10) {
+                        ProgressView()
+                        Text("正在取歌单…").font(.system(size: 13)).foregroundStyle(Theme.label2)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 40)
+                } else if songs.isEmpty {
+                    VStack(spacing: 8) {
+                        Image(systemName: "wifi.slash").font(.system(size: 30)).foregroundStyle(Theme.label3)
+                        Text("这个歌单取不到").font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.label2)
+                        Text("换一个试试，或者过一会儿再来")
+                            .font(.system(size: 12)).foregroundStyle(Theme.label3)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 40)
+                } else {
+                    ForEach(Array(songs.enumerated()), id: \.element.id) { pair in
+                        SongRow(song: pair.element, index: pair.offset) {
+                            MusicEngine.shared.play(songs, startAt: pair.offset)
+                        }
+                        if pair.offset < songs.count - 1 {
+                            Divider().background(Theme.sep).padding(.leading, 22)
                         }
                     }
-                    .padding(.horizontal, 16)
                 }
-                .scrollIndicators(.hidden)
             }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 16)
         }
+        .scrollIndicators(.hidden)
         .background(Theme.bg)
-        .navigationTitle(item.title)
+        .navigationTitle(item.name)
         .navigationBarTitleDisplayMode(.inline)
         .task {
             guard songs.isEmpty else { return }
-            songs = await Charts.shelfTracks(item.id)
+            songs = await Charts.playlistTracks(item.id)
             loading = false
         }
+    }
+
+    private var countLine: String {
+        let n = songs.isEmpty ? "…" : "\(songs.count)"
+        if item.playCount > 0 { return "\(item.playText)次播放 · \(n) 首" }
+        return "\(n) 首"
+    }
+
+    /// 歌单头：大封面 + 标题/推荐语 + 播放全部。
+    /// 没有这一块，点进来就只是一串歌，跟榜单详情没有任何区别。
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 14) {
+                ZStack {
+                    LinearGradient(
+                        colors: [Color(hex: 0x8A94A6), Color(hex: 0x39424F)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing
+                    )
+                    RemoteImage(url: item.cover)
+                }
+                .frame(width: 124, height: 124)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .shadow(color: .black.opacity(0.18), radius: 14, y: 8)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(item.name)
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(Theme.label)
+                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    if !item.creator.isEmpty {
+                        Text(item.creator)
+                            .font(.system(size: 12))
+                            .foregroundStyle(Theme.label2)
+                            .lineLimit(1)
+                    }
+
+                    Text(countLine)
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.label3)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            if !item.desc.isEmpty {
+                Text(item.desc)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.label2)
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            HStack(spacing: 10) {
+                Button {
+                    guard !songs.isEmpty else { return }
+                    MusicEngine.shared.play(songs, startAt: 0)
+                } label: {
+                    Label("播放全部", systemImage: "play.fill")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 11)
+                        .background(Capsule().fill(Theme.tint))
+                }
+                .buttonStyle(.plain)
+                .disabled(songs.isEmpty)
+
+                Button {
+                    guard !songs.isEmpty else { return }
+                    MusicEngine.shared.append(songs)
+                } label: {
+                    Image(systemName: "text.badge.plus")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Theme.label)
+                        .frame(width: 44, height: 40)
+                        .background(Capsule().fill(Theme.fill))
+                }
+                .buttonStyle(.plain)
+                .disabled(songs.isEmpty)
+            }
+            .padding(.top, 2)
+        }
+        .padding(.top, 10)
+        .padding(.bottom, 6)
     }
 }
 

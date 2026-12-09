@@ -28,6 +28,9 @@ struct PlayerView: View {
         library.prefs.dynamicAccent ? Color.accent(engine.accentHex) : Theme.tint
     }
 
+    /// 歌词大小系数。设置 › 外观 › 歌词大小 里调，当前行以 23pt 为基准
+    private var lyricScale: CGFloat { CGFloat(library.prefs.lyricScale) }
+
     /// 歌词高亮色：设置里选了固定色就用它，选「跟随封面」就用封面主色
     private var lyricTint: Color {
         let raw = library.prefs.lyricColor
@@ -195,7 +198,7 @@ struct PlayerView: View {
     private var lyricScroll: some View {
         ScrollViewReader { proxy in
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 16) {
+                VStack(spacing: 16 * lyricScale) {
                     Color.clear.frame(height: 60)
 
                     if engine.lyricLines.isEmpty {
@@ -212,10 +215,10 @@ struct PlayerView: View {
                                 if on {
                                     // 当前行逐字染色；别再叠 foregroundStyle，会盖掉逐字颜色
                                     Text(karaoke(line, index: pair.offset, now: engine.time))
-                                        .font(.system(size: 23, weight: .bold))
+                                        .font(.system(size: 23 * lyricScale, weight: .bold))
                                 } else {
                                     Text(line.text.isEmpty ? "♪" : line.text)
-                                        .font(.system(size: 16))
+                                        .font(.system(size: 16 * lyricScale))
                                         .foregroundStyle(Theme.label2)
                                 }
                             }
@@ -230,6 +233,7 @@ struct PlayerView: View {
                 }
                 .padding(.horizontal, 6)
             }
+            .animation(.easeOut(duration: 0.18), value: lyricScale)
             .onChange(of: engine.lineIndex) { _, idx in
                 guard idx >= 0, engine.lyricLines.indices.contains(idx) else { return }
                 withAnimation(.easeInOut(duration: 0.28)) {

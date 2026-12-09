@@ -184,15 +184,22 @@ enum JBSou {
     /// 音质偏好决定「先问哪个源」。
     /// 说实话，聚合站的 api.php 不吃音质参数（我们实测过 &br=320 毫无差别），
     /// 所以这里不是「指定码率」，而是「猜测哪个源更可能给到想要的规格」：
-    /// 酷狗那侧最常回无损 FLAC，其余情况按稳定性排。
+    /// 酷狗那侧最常回无损 FLAC，其余情况按「原曲命中率」排 ——
+    /// 网易那条经常回翻唱（搜「晴天」第一条是 RyaVocal 版），所以放最后。
     static func preferredKinds() async -> [Kind] {
         let quality = await MainActor.run { Library.shared.prefs.quality }
         if quality == "lossless" {
-            return [.kugou, .netease, .kuwo, .qq]
+            return [.kugou, .qq, .kuwo, .netease]
         }
-        return [.kuwo, .netease, .qq, .kugou]
+        return [.qq, .kugou, .kuwo, .netease]
     }
 
+    /// 按「歌名 歌手」在聚合站重搜一遍再取址。
+    ///
+    /// 三个硬约束，缺一个就会出现「明明点了周杰伦，放出来是别人翻唱」：
+    ///   1. 名称必须对得上，歌手不符直接判负；
+    ///   2. 目标里没有的版本词（伴奏/KTV/Live/翻唱…）一律不要；
+    ///   3. 第一名取址失败时继续试第二名，不要一条不通就整首放弃。
     static func pick(_ song: Song, kinds: [Kind]? = nil) async -> String? {
         let order: [Kind]
         if let kinds {
@@ -227,14 +234,22 @@ enum JBSou {
             return v
         }
 
+        let t0 = Date()
         for kind in order {
+            // 聚合站一次搜索 + 一次取址就要两三秒，四个源轮下来太久，给个总预算
+            if Date().timeIntervalSince(t0) > 12 { break }
             guard let hits = try? await search(q, kind: kind), !hits.isEmpty else { continue }
             let ranked = hits
+                .filter { !VersionTag.hasExtraTag(candidate: $0.name, than: song.name) }
                 .map { (song: $0, score: score($0)) }
                 .filter { $0.score >= 2 }
                 .sorted { $0.score > $1.score }
-            guard let best = ranked.first?.song else { continue }
-            if let u = try? await resolve(best.id) { return u }
+
+            for cand in ranked.prefix(2) {
+                if let u = try? await resolve(cand.song.id), await HTTP.looksLikeAudio(u) {
+                    return u
+                }
+            }
         }
         return nil
     }

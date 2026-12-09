@@ -13,11 +13,23 @@ struct ChartInfo: Identifiable, Hashable {
     let plat: String      // qq / ne / kg / ap
 }
 
-/// 推荐歌单卡片
-struct ShelfItem: Identifiable, Hashable {
+/// 推荐歌单（网易云人工歌单流）。跟「榜单」是两回事：
+/// 榜单是编辑维护的固定 Top N，歌单是主题化的合辑，带播放量和推荐语。
+struct CuratedPlaylist: Identifiable, Hashable {
     let id: String
-    let title: String
+    let name: String
     let desc: String
+    let cover: String
+    let playCount: Int
+    let creator: String
+
+    /// 34.1 万 / 1.2 亿
+    var playText: String {
+        if playCount >= 100_000_000 { return String(format: "%.1f亿", Double(playCount) / 100_000_000) }
+        if playCount >= 10_000 { return String(format: "%.1f万", Double(playCount) / 10_000) }
+        if playCount > 0 { return "\(playCount)" }
+        return ""
+    }
 }
 
 enum Charts {
@@ -109,40 +121,53 @@ enum Charts {
         }
     }
 
-    // MARK: 推荐歌单（网页版的固定 id 池，顺序按日期洗牌）
+    // MARK: 推荐歌单
+    //
+    // 之前这块是假的：拿的是网易云「排行榜」那批 playlist id（3778678 热歌榜…），
+    // 所以主页上「推荐歌单」和「排行榜」点进去是同一批歌，怪不得看着没区别。
+    //
+    // 现在换成网易云真正的人工歌单流（/api/personalized/playlist）：
+    // 每条都带封面、播放量、编辑推荐语，跟 QQ/网易客户端首页那排是一个东西。
 
-    static let shelf: [ShelfItem] = [
-        ShelfItem(id: "3778678", title: "每日热歌精选", desc: "华语 · 每日更新"),
-        ShelfItem(id: "19723756", title: "飙升新声", desc: "涨得最快 · 每日更新"),
-        ShelfItem(id: "3779629", title: "新歌速递", desc: "每日上新"),
-        ShelfItem(id: "2884035", title: "独立原创", desc: "原创音乐人"),
-        ShelfItem(id: "1978921795", title: "电子音乐现场", desc: "电音 / 舞曲"),
-        ShelfItem(id: "991319590", title: "中文说唱", desc: "说唱精选"),
-        ShelfItem(id: "5059642708", title: "国风古风", desc: "国风 / 戏腔"),
-        ShelfItem(id: "2809513713", title: "欧美流行精选", desc: "欧美热单"),
-        ShelfItem(id: "5059644681", title: "日系音乐", desc: "日语 / ACG"),
-        ShelfItem(id: "745956260", title: "K-Pop 韩流", desc: "韩国热单"),
-        ShelfItem(id: "5059661515", title: "民谣慢歌", desc: "民谣 / 慢节奏"),
-        ShelfItem(id: "71384707", title: "古典与纯音乐", desc: "古典 / 器乐")
-    ]
+    private static var playlistCache: (items: [CuratedPlaylist], at: Date)?
 
-    /// 按日期做种子的洗牌：同一天进来顺序不变，第二天换一组
-    static func shelfToday(_ n: Int = 6) -> [ShelfItem] {
-        let c = Calendar.current.dateComponents([.year, .month, .day], from: Date())
-        var seed = UInt64((c.year ?? 2026) * 10000 + (c.month ?? 1) * 100 + (c.day ?? 1))
-        var arr = shelf
-        var i = arr.count - 1
-        while i > 0 {
-            seed = seed &* 9301 &+ 49297
-            let r = Int(seed % 233280)
-            let j = r % (i + 1)
-            arr.swapAt(i, j)
-            i -= 1
+    static func playlists(limit: Int = 12) async -> [CuratedPlaylist] {
+        if let c = playlistCache, Date().timeIntervalSince(c.at) < 600, !c.items.isEmpty {
+            return c.items
         }
-        return Array(arr.prefix(n))
+        guard let root = try? await HTTP.json(
+            "https://music.163.com/api/personalized/playlist?limit=\(limit)",
+            referer: "https://music.163.com/"
+        ), let rows = J.arr(J.value(root, "result")) else {
+            return playlistCache?.items ?? []
+        }
+
+        var out: [CuratedPlaylist] = []
+        for row in rows {
+            guard let d = J.dict(row) else { continue }
+            let id = J.string(d["id"])
+            guard !id.isEmpty else { continue }
+
+            let name = Entities.decode(J.string(d["name"]))
+            let copy = Entities.decode(J.string(d["copywriter"]))
+            let creator = J.string(J.value(d, "creator.nickname"))
+            let cover = CoverURL.normalize(J.string(d["coverImgUrl"]))
+            guard !name.isEmpty, !cover.isEmpty else { continue }
+
+            out.append(CuratedPlaylist(
+                id: id,
+                name: name,
+                desc: copy.isEmpty ? (creator.isEmpty ? "网易云精选" : creator) : copy,
+                cover: cover,
+                playCount: J.int(d["playCount"]),
+                creator: creator
+            ))
+        }
+        if !out.isEmpty { playlistCache = (out, Date()) }
+        return out.isEmpty ? (playlistCache?.items ?? []) : out
     }
 
-    static func shelfTracks(_ id: String, limit: Int = 100) async -> [Song] {
+    static func playlistTracks(_ id: String, limit: Int = 200) async -> [Song] {
         await neteaseId(id, offset: 0, limit: limit)
     }
 
@@ -208,11 +233,59 @@ enum Charts {
             }
         }
 
-        // 酷狗的 {size} 模版、以及部分图床返回的 http 地址，统一在这里归一
-        url = url.replacingOccurrences(of: "{size}", with: "240")
-        if url.hasPrefix("http://") { url = "https://" + url.dropFirst(7) }
+        // 酷狗的 {size} 模版、部分图床返回的 http 地址、以及带中文的路径，
+        // 统一交给 CoverURL 归一（少了任何一步都是「一片灰块」）
+        url = CoverURL.normalize(url)
         if !url.isEmpty { storeCover(chart.id, url) }
         return url.isEmpty ? nil : url
+    }
+
+    /// 榜单卡的「脸面」。
+    ///
+    /// 四个平台自己的榜单图基本都是**只有字的宣传图**（网易「热歌榜」三个大字、
+    /// 酷我那张 au_16_30.jpg 也是），一屏摆开看着就像一排文字海报，
+    /// 跟「歌单」完全分不出来。所以这里优先用榜单第一首歌的专辑封面，
+    /// 拿不到再退回官方榜单图——至少是一张真正的唱片图。
+    private static var artCache: [String: String] = [:]
+    private static let artLock = NSLock()
+
+    static func cardArt(_ chart: ChartInfo) async -> String? {
+        artLock.lock()
+        let hit = artCache[chart.id]
+        artLock.unlock()
+        if let hit, !hit.isEmpty { return hit }
+
+        let first = await songs(chart, offset: 0, limit: 1)
+        if let c = first.first?.cover, !c.isEmpty {
+            let fixed = CoverURL.normalize(c)
+            artLock.lock(); artCache[chart.id] = fixed; artLock.unlock()
+            return fixed
+        }
+        return await coverWithFallback(chart)
+    }
+
+    /// 榜单封面的第二来源：接口没给图时，退到它第一首歌的专辑图。
+    /// 这条路几乎不会空——歌单里每首歌都带封面。
+    static func coverWithFallback(_ chart: ChartInfo) async -> String? {
+        if let u = await cover(chart), !u.isEmpty { return u }
+        let first = await songs(chart, offset: 0, limit: 1)
+        if let c = first.first?.cover, !c.isEmpty {
+            let fixed = CoverURL.normalize(c)
+            storeCover(chart.id, fixed)
+            return fixed
+        }
+        return nil
+    }
+
+    /// 首页一进来就把几张卡的图预热掉，别等滚动到才一次打七八个接口
+    static func prefetchCovers(_ charts: [ChartInfo]) {
+        Task {
+            await withTaskGroup(of: Void.self) { group in
+                for c in charts {
+                    group.addTask { _ = await cardArt(c) }
+                }
+            }
+        }
     }
 
     /// 主页那四张封面卡
@@ -241,6 +314,11 @@ enum Charts {
             songsLock.lock()
             songsCache[key] = (fresh, Date())
             songsLock.unlock()
+            // 顺手用它第一首歌的专辑图给这张榜单卡垫底：
+            // 榜单接口哪天不回图了，卡片也不至于变成一块纯渐变
+            if offset == 0, let c = fresh.first?.cover, !c.isEmpty, cachedCover(chart.id) == nil {
+                storeCover(chart.id, CoverURL.normalize(c))
+            }
         }
         return fresh
     }
@@ -273,6 +351,7 @@ enum Charts {
 
             var pic = J.string(d["pic"])
             if pic.isEmpty { pic = J.string(J.value(root, "pic")) }
+            pic = CoverURL.normalize(pic)
 
             out.append(Song(
                 id: rid,
@@ -302,7 +381,7 @@ enum Charts {
             guard !sid.isEmpty else { continue }
 
             var cover = J.string(d["artworkUrl100"])
-            cover = cover.replacingOccurrences(of: "100x100", with: "300x300")
+            cover = CoverURL.normalize(cover.replacingOccurrences(of: "100x100", with: "300x300"))
 
             out.append(Song(
                 id: sid,
@@ -342,7 +421,7 @@ enum Charts {
                 name: Entities.decode(J.string(d["songname"])),
                 artist: singers.joined(separator: "/"),
                 album: Entities.decode(J.string(d["albumname"])),
-                cover: albummid.isEmpty ? "" : "https://y.gtimg.cn/music/photo_new/T002R300x300M000\(albummid).jpg",
+                cover: albummid.isEmpty ? "" : CoverURL.normalize("https://y.gtimg.cn/music/photo_new/T002R300x300M000\(albummid).jpg"),
                 duration: J.double(d["interval"]),
                 source: SourceID.qq
             ))
@@ -376,7 +455,7 @@ enum Charts {
                 name: Entities.decode(J.string(d["name"])),
                 artist: artists.joined(separator: "/"),
                 album: Entities.decode(J.string(J.value(d, "al.name"))),
-                cover: J.string(J.value(d, "al.picUrl")),
+                cover: CoverURL.normalize(J.string(J.value(d, "al.picUrl"))),
                 duration: J.double(d["dt"]) / 1000.0,
                 source: SourceID.netease
             ))
@@ -412,8 +491,7 @@ enum Charts {
 
             // 酷狗给的封面模板里带 {size} 占位，换成 240 就是可用地址
             let tpl = J.string(d["album_sizable_cover"])
-            var cover = tpl.replacingOccurrences(of: "{size}", with: "240")
-            if cover.hasPrefix("http://") { cover = "https://" + cover.dropFirst(7) }
+            let cover = CoverURL.normalize(tpl)
 
             out.append(Song(
                 id: hash,

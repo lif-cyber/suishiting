@@ -219,6 +219,45 @@ struct SettingsSheet: View {
                     .padding(.top, 2)
                 }
                 .padding(.vertical, 11)
+                Divider().background(Theme.sep)
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text("歌词大小").font(.system(size: 15)).foregroundStyle(Theme.label)
+                        Spacer()
+                        Text("\(Int((library.prefs.lyricScale * 100).rounded()))%")
+                            .font(.system(size: 12, weight: .medium).monospacedDigit())
+                            .foregroundStyle(Theme.label2)
+                    }
+                    Text("播放页里当前这一句的字号，拖到右边可以更大")
+                        .font(.system(size: 11)).foregroundStyle(Theme.label2)
+
+                    HStack(spacing: 10) {
+                        Text("A").font(.system(size: 12)).foregroundStyle(Theme.label3)
+                        Slider(value: $library.prefs.lyricScale, in: 0.8...1.6, step: 0.05)
+                            .tint(Theme.tint)
+                        Text("A").font(.system(size: 20, weight: .bold)).foregroundStyle(Theme.label3)
+                    }
+
+                    // 就地预览：改完不用进播放页猜效果
+                    Text("这句就是播放页里的样子")
+                        .font(.system(size: 23 * library.prefs.lyricScale, weight: .bold))
+                        .foregroundStyle(Theme.tint)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.vertical, 4)
+                        .animation(.easeOut(duration: 0.15), value: library.prefs.lyricScale)
+
+                    Button {
+                        library.prefs.lyricScale = 1.0
+                    } label: {
+                        Text("恢复默认")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(Theme.tint)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.vertical, 11)
             }
             Text("律动条是按节拍算出来的，不是真实频谱——系统不给第三方读音频电平。")
                 .font(.system(size: 11))
@@ -469,7 +508,7 @@ struct SettingsSheet: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("随身听").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.label)
-                        Text("版本 1.0.0").font(.system(size: 12)).foregroundStyle(Theme.label2)
+                        Text("版本 1.0.3").font(.system(size: 12)).foregroundStyle(Theme.label2)
                     }
                     Spacer()
                 }

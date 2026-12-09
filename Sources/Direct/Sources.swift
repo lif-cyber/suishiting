@@ -57,25 +57,23 @@ enum KuwoClient {
             let rid = J.string(d["MUSICRID"])
             guard !rid.isEmpty else { return nil }
 
-            var name = Entities.decode(J.string(d["SONGNAME"]).isEmpty ? J.string(d["NAME"]) : J.string(d["SONGNAME"]))
-            var sub = ""
-            // 歌名里带括号版本信息时拆出来，跨源比对会更准
-            if let r = name.range(of: "[（(]", options: .regularExpression) {
-                let tail = String(name[r.lowerBound...])
-                if tail.hasSuffix("）") || tail.hasSuffix(")") {
-                    sub = String(tail.dropFirst().dropLast())
-                    name = String(name[..<r.lowerBound]).trimmingCharacters(in: .whitespaces)
-                }
-            }
+            // 标题原样保留。以前这里会把「晴天 (KTV版伴奏)」的括号段拆进 album，
+            // 结果歌名变成「晴天」，跟原曲一模一样 —— 换源时它就成了首选，
+            // 于是搜《晴天》放出来的是伴奏。宁可显示长一点的完整标题，也不能丢版本信息。
+            let name = Entities.decode(
+                J.string(d["SONGNAME"]).isEmpty ? J.string(d["NAME"]) : J.string(d["SONGNAME"])
+            )
 
+            // 酷我搜索不返回专辑封面，只给艺人头像（web_artistpic_short）。
+            // 有就先用，没有就留空，播放页会退回主色背景。
             let short = J.string(d["web_artistpic_short"])
-            let cover = short.isEmpty ? "" : "https://img1.kuwo.cn/star/starheads/\(short)"
+            let cover = short.isEmpty ? "" : CoverURL.normalize("https://img1.kuwo.cn/star/starheads/\(short)")
 
             return Song(
                 id: rid,
                 name: name.isEmpty ? "未知歌曲" : name,
                 artist: Entities.decode(J.string(d["ARTIST"])),
-                album: sub,
+                album: Entities.decode(J.string(d["ALBUM"])),
                 cover: cover,
                 duration: J.double(d["DURATION"]),
                 source: SourceID.kuwo
@@ -83,18 +81,54 @@ enum KuwoClient {
         }
     }
 
-    /// 取播放地址
+    /// 取播放地址。
+    ///
+    /// 2026-12 实测：同一首曲子，下面两条通道返回的是**不同的 CDN 和不同的鉴权**，
+    /// 一条被拒另一条经常还能给：
+    ///   1. antiserver 的 convert_url3（官方网页版在用）
+    ///   2. nmobi 的 convert_url_with_sign（手机客户端在用，地址里带 sig）
+    /// 码率也不是「越高越稳」——320 拒绝时会回一张提示页，降到 128 反而给真音频。
+    /// 所以这里按「通道 × 码率」逐个试，每个都验一下确实是音频再返回。
     static func resolve(rid: String, br: String = "320kmp3") async throws -> String {
+        for b in ladder(br) {
+            if let u = try? await convertURL3(rid: rid, br: b), await HTTP.looksLikeAudio(u) {
+                return u
+            }
+        }
+        for b in ladder(br) {
+            if let u = try? await mobiSigned(rid: rid, br: b), await HTTP.looksLikeAudio(u) {
+                return u
+            }
+        }
+        throw HTTPError.empty
+    }
+
+    /// 只试两档。每多试一档就多一次「取址 + 验音频」的往返，
+    /// 一首没版权的歌本来就取不到，多等五六秒没有意义。
+    private static func ladder(_ first: String) -> [String] {
+        first == "128kmp3" ? ["128kmp3"] : [first, "128kmp3"]
+    }
+
+    private static func convertURL3(rid: String, br: String) async throws -> String {
         let url = "https://antiserver.kuwo.cn/anti.s?type=convert_url3&rid=\(HTTP.escape(rid))&format=mp3&response=url&br=\(br)"
         let text = try await HTTP.text(url, referer: "https://www.kuwo.cn/")
         guard let root = parseLooseJSON(text),
               J.int(J.dict(root)?["code"]) == 200,
               let u = J.dict(root)?["url"] as? String, u.hasPrefix("http")
         else { throw HTTPError.empty }
-        // 免费账号有时拿到的是「请下载酷我音乐」的网页，不是音频
-        guard await HTTP.looksLikeAudio(u) else { throw HTTPError.empty }
         return u
     }
+
+    /// 手机端签名接口。返回体是标准 JSON：{ code, data: { url, bitrate, duration } }
+    private static func mobiSigned(rid: String, br: String) async throws -> String {
+        let url = "https://nmobi.kuwo.cn/mobi.s?f=web"
+            + "&source=kwplayer_ar_5.1.0.0_B_jiakong_vh.apk"
+            + "&type=convert_url_with_sign&br=\(br)&rid=\(HTTP.escape(rid))"
+        let root = try await HTTP.json(url, referer: "https://www.kuwo.cn/")
+        guard let u = J.string(J.value(root, "data.url")), u.hasPrefix("http") else { throw HTTPError.empty }
+        return u
+    }
+
 
     /// 酷我 web 接口返回的是「近似 JSON」：单引号、裸键、尾逗号都可能出现
     private static func parseLooseJSON(_ text: String) -> Any? {
@@ -131,7 +165,7 @@ enum QQClient {
 
             let singers = J.arr(d["singer"])?.compactMap { J.string(J.dict($0)?["name"]) }.joined(separator: "/") ?? ""
             let albumMid = J.string(d["albummid"])
-            let cover = albumMid.isEmpty ? "" : "https://y.gtimg.cn/music/photo_new/T002R300x300M000\(albumMid).jpg"
+            let cover = albumMid.isEmpty ? "" : CoverURL.normalize("https://y.gtimg.cn/music/photo_new/T002R300x300M000\(albumMid).jpg")
 
             return Song(
                 id: mid,
@@ -200,9 +234,11 @@ enum NeteaseClient {
                 .map { Entities.decode(J.string(d[$0])) }
                 .first { !$0.isEmpty } ?? ""
 
-            let cover = ["pic", "cover", "album_pic", "img"]
-                .map { J.string(d[$0]) }
-                .first { $0.hasPrefix("http") } ?? ""
+            let cover = CoverURL.normalize(
+                ["pic", "cover", "album_pic", "img"]
+                    .map { J.string(d[$0]) }
+                    .first { $0.hasPrefix("http") } ?? ""
+            )
 
             return Song(
                 id: id, name: name, artist: artist,
@@ -263,7 +299,7 @@ enum MiguClient {
             id: cid.isEmpty ? name : cid,
             name: name,
             artist: Entities.decode(J.string(d["singer"])),
-            cover: J.string(d["picture"]),
+            cover: CoverURL.normalize(J.string(d["picture"])),
             duration: clock(J.string(d["time"])),
             // 直链路径里带中文，不编码的话 URL(string:) 直接返回 nil
             url: URLSafe.encode(raw),
@@ -281,11 +317,31 @@ enum MiguClient {
         )]
     }
 
-    /// 按「歌名 歌手」重新问一次，靠 copyrightId 或同名判定是不是同一首
+    /// 按「歌名 歌手」重新问一次。
+    /// 这个接口只回一条，而且经常回错版本（搜《稻香》给「稻香 (Remix摇滚版)」，
+    /// 搜《七里香》给同专辑的《我的地盘》），所以必须验：歌名对得上、
+    /// 不能多出目标里没有的版本词、时长不能差太多。
     static func resolve(_ song: Song) async throws -> String {
         let q = song.artist.isEmpty ? song.name : "\(song.name) \(song.artist)"
         let hit = try await query(q)
-        guard hit.name == song.name || hit.name.contains(song.name) || song.name.contains(hit.name) else {
+
+        let want = Song.normalize(song.name)
+        let got = Song.normalize(hit.name)
+        guard !want.isEmpty, got == want || got.contains(want) || want.contains(got) else {
+            throw HTTPError.empty
+        }
+        guard !VersionTag.hasExtraTag(candidate: hit.name, than: song.name) else {
+            throw HTTPError.empty
+        }
+        // 歌手必须对得上：这个接口按整串文本搜，搜「七里香 周杰伦」它给《我的地盘》，
+        // 名字不像但歌手一样；反过来也见过给别的歌手的同名翻唱。
+        let wa = Song.normalize(song.artist)
+        let ha = Song.normalize(hit.artist)
+        if !wa.isEmpty, !ha.isEmpty, !ha.contains(wa), !wa.contains(ha) {
+            throw HTTPError.empty
+        }
+        // 时长对不上多半是另一个版本（前奏长度、串烧、剪辑）
+        if song.duration > 30, hit.duration > 30, abs(hit.duration - song.duration) > 20 {
             throw HTTPError.empty
         }
         return hit.url
@@ -389,32 +445,29 @@ enum SourceRegistry {
         // 一旦落盘到队列，下次启动就是死链，而且因为 url 非空会跳过重新取址。
         // 所以每一次播放都重新解析，靠 MusicEngine 的内存缓存兜住 10 分钟内的重复请求。
 
-        // 酷我自己最稳，不绕弯（失败才去聚合站按名重搜）
+        // 酷我自己最稳，不绕弯（失败才换源）
         if song.source == SourceID.kuwo, !song.id.hasPrefix(JBSou.mark) {
             if let u = try? await KuwoClient.resolve(rid: song.id) { return u }
-            if let u = await JBSou.pick(song) { return u }
-            throw HTTPError.empty
+            return try await fallbackAnywhere(song)
         }
 
-        // 酷狗只拿到 hash，官方取址要签名，直接走聚合站按名重搜（优先酷狗自己的源）
+        // 酷狗只拿到 hash，官方取址要签名，直接走聚合站按名重搜
+        // （顺序里把 QQ/酷狗放前面：它们给的常是原曲，网易那条常是别人的翻唱）
         if song.source == SourceID.kugou {
-            if let u = await JBSou.pick(song, kinds: [.kugou, .kuwo, .netease, .qq]) { return u }
-            return try await fallbackToKuwo(song)
+            if let u = await JBSou.pick(song, kinds: [.kugou, .qq, .netease, .kuwo]) { return u }
+            return try await fallbackAnywhere(song)
         }
 
         // 远程配置定义的热更新音源，用自己的 resolve 规则
         if let spec = await MainActor.run(body: { RemoteSources.shared.source(song.source)?.resolve }) {
             if let u = try? await RemoteRunner.resolve(song, spec: spec) { return u }
-            if let u = await JBSou.pick(song) { return u }
-            return try await fallbackToKuwo(song)
+            return try await fallbackAnywhere(song)
         }
 
         // 聚合站给的结果自带 sign，直接跟随 302 最快；过期了再按名重搜
         if song.id.hasPrefix(JBSou.mark) {
             if let u = try? await JBSou.resolve(song.id) { return u }
-            if let u = await JBSou.pick(song) { return u }
-            if let u = try? await MiguClient.resolve(song) { return u }
-            return try await fallbackToKuwo(song)
+            return try await fallbackAnywhere(song)
         }
 
         do {
@@ -425,12 +478,7 @@ enum SourceRegistry {
             default: throw HTTPError.empty
             }
         } catch {
-            // 聚合站先上：QQ 官方 purl 已经恒空，它是目前唯一能出 QQ 直链的通道
-            if let u = await JBSou.pick(song) { return u }
-            // 咪咕其次：一次请求直接回直链
-            if let u = try? await MiguClient.resolve(song) { return u }
-            // 再退酷我：按「歌名 歌手」搜回来取址
-            return try await fallbackToKuwo(song)
+            return try await fallbackAnywhere(song)
         }
     }
 
@@ -451,21 +499,127 @@ enum SourceRegistry {
         }
     }
 
-    /// 兜底链路。网易/QQ 的取址都有随时挂掉的先例，用酷我接住，
-    /// 这样「能搜到」基本等于「能播出来」
-    static func fallbackToKuwo(_ song: Song) async throws -> String {
-        let q = song.artist.isEmpty ? song.name : "\(song.name) \(song.artist)"
-        let hits = try await KuwoClient.search(q)
-        guard !hits.isEmpty else { throw HTTPError.empty }
+    // MARK: - 换源兜底
+    //
+    // 失败的不是「这个源挂了」，而是「这一首在这个源上确实没有版权」。
+    // 以前只退到酷我一条：酷我搜「晴天」第一条是「KTV版伴奏」，
+    // 拿它的 rid 去取址，回来一张「请下载酷我音乐」的网页，于是整首直接报错。
+    //
+    // 现在按「命中率 × 音质」排四条路，逐条验真音频，任何一条成功就播：
+    //   1. 咪咕  一次请求直接给直链，实测主流歌曲命中率最高（且是原曲）
+    //   2. 聚合站 QQ → 酷狗 → 网易 → 酷我，覆盖剩下的大部分
+    //   3. 酷我按名重搜（多个候选 + 版本过滤 + 多码率）
+    //   4. 网易官方搜索 + 外链（免费歌能直接 302 到 CDN）
+    //
+    // 15 秒预算：一首死歌不该让用户对着转圈等到天荒地老。
 
-        // 优先同名，其次时长接近（±5 秒），最后才退第一条，避免放到翻唱
-        let exact = hits.filter { $0.name == song.name }
-        let pool = exact.isEmpty ? hits : exact
-        if song.duration > 0 {
-            let near = pool.filter { abs($0.duration - song.duration) <= 5 }
-            if let best = near.first { return try await KuwoClient.resolve(rid: best.id) }
+    static func fallbackAnywhere(_ song: Song) async throws -> String {
+        let started = Date()
+        func room() -> Bool { Date().timeIntervalSince(started) < 15 }
+
+        // 1) 咪咕：一次查询回歌名/歌手/时长/直链，最快
+        if let u = try? await MiguClient.resolve(song) { return u }
+
+        // 2) 聚合站
+        if room(), let u = await JBSou.pick(song, kinds: [.qq, .kugou, .netease, .kuwo]) { return u }
+
+        // 3) 酷我：搜回来按分数挑，逐个试
+        if room(), let u = await pickFromKuwo(song) { return u }
+
+        // 4) 网易官方搜索 + 外链
+        if room(), let u = await pickFromNetease(song) { return u }
+
+        throw HTTPError.empty
+    }
+
+    /// 跨源同名判定。名称必须对得上，歌手不符直接判负（那是翻唱），
+    /// 时长能对上再加分。
+    static func matchScore(_ hit: Song, _ want: Song) -> Int {
+        let n = Song.normalize(hit.name)
+        let wn = Song.normalize(want.name)
+        guard !wn.isEmpty else { return -1 }
+
+        var v = 0
+        if n == wn { v += 6 }
+        else if !n.isEmpty, n.contains(wn) || wn.contains(n) { v += 2 }
+        else { return -1 }
+
+        let a = Song.normalize(hit.artist)
+        let wa = Song.normalize(want.artist)
+        if !wa.isEmpty, !a.isEmpty {
+            if a.contains(wa) || wa.contains(a) { v += 4 } else { v -= 3 }
         }
-        guard let first = pool.first else { throw HTTPError.empty }
-        return try await KuwoClient.resolve(rid: first.id)
+
+        if want.duration > 1, hit.duration > 1 {
+            let d = abs(hit.duration - want.duration)
+            if d <= 3 { v += 3 }
+            else if d <= 8 { v += 1 }
+            else if d > 30 { v -= 4 }
+        }
+        return v
+    }
+
+    /// 酷我按名重搜。候选池通常有十几个（原曲、伴奏、翻唱、DJ 版都在里面），
+    /// 以前只看第一条，一条不对就整首失败；现在按分数排序逐个试。
+    static func pickFromKuwo(_ song: Song) async -> String? {
+        let q = song.artist.isEmpty ? song.name : "\(song.name) \(song.artist)"
+        guard let hits = try? await KuwoClient.search(q), !hits.isEmpty else { return nil }
+
+        let ranked = hits
+            // 目标里没有的版本词（伴奏/KTV/翻唱/Live…）一律不要：
+            // 这类地址经常能正常出声，但放出来根本不是用户点的那首
+            .filter { !VersionTag.hasExtraTag(candidate: $0.name, than: song.name) }
+            .map { (song: $0, score: matchScore($0, song)) }
+            .filter { $0.score >= 4 }
+            .sorted { $0.score > $1.score }
+
+        let t0 = Date()
+        for cand in ranked.prefix(4) {
+            // 每个候选最多给 8 秒，别让一首死歌把整条链路拖成转圈
+            if Date().timeIntervalSince(t0) > 8 { break }
+            if let u = try? await KuwoClient.resolve(rid: cand.song.id) { return u }
+        }
+        return nil
+    }
+
+    /// 网易官方搜索（免登录、免签名），再走外链 302。
+    /// 免费歌能直接播；VIP 歌会跳 404 页，由 NeteaseClient.resolve 挡掉。
+    static func pickFromNetease(_ song: Song) async -> String? {
+        let q = song.artist.isEmpty ? song.name : "\(song.name) \(song.artist)"
+        let u = "https://music.163.com/api/search/get?s=\(HTTP.escape(q))&type=1&limit=10"
+        guard let root = try? await HTTP.json(u, referer: "https://music.163.com/") else { return nil }
+        guard let rows = J.arr(J.value(root, "result.songs")) else { return nil }
+
+        var cands: [Song] = []
+        for row in rows {
+            guard let d = J.dict(row) else { continue }
+            let id = J.string(d["id"])
+            guard !id.isEmpty else { continue }
+            let artists = (J.arr(d["artists"]) ?? [])
+                .compactMap { J.dict($0) }
+                .map { Entities.decode(J.string($0["name"])) }
+                .filter { !$0.isEmpty }
+                .joined(separator: "/")
+            cands.append(Song(
+                id: id,
+                name: Entities.decode(J.string(d["name"])),
+                artist: artists,
+                album: "",
+                cover: "",
+                duration: J.double(J.value(d, "duration")) / 1000.0,
+                source: SourceID.netease
+            ))
+        }
+
+        let ranked = cands
+            .filter { !VersionTag.hasExtraTag(candidate: $0.name, than: song.name) }
+            .map { (song: $0, score: matchScore($0, song)) }
+            .filter { $0.score >= 4 }
+            .sorted { $0.score > $1.score }
+
+        for c in ranked.prefix(3) {
+            if let url = try? await NeteaseClient.resolve(id: c.song.id) { return url }
+        }
+        return nil
     }
 }

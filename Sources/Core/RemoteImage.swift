@@ -32,7 +32,10 @@ final class ImageLoader: @unchecked Sendable {
         mem.object(forKey: url as NSString)
     }
 
-    func image(_ url: String) async -> UIImage? {
+    func image(_ raw: String) async -> UIImage? {
+        // 进来先归一：{size} 模板、http→https、中文路径编码。
+        // 这几步少做一步，这张图就是「灰块」，而不是「失败」。
+        let url = CoverURL.normalize(raw)
         guard !url.isEmpty, let u = URL(string: url) else { return nil }
         if let hit = cached(url) { return hit }
 
@@ -51,12 +54,23 @@ final class ImageLoader: @unchecked Sendable {
             var req = URLRequest(url: u)
             req.timeoutInterval = 15
             req.setValue(ImageLoader.ua, forHTTPHeaderField: "User-Agent")
-            // 网易/QQ 的图床按 Referer 判断来源，缺了会偶发 403
-            if let host = u.host, host.contains("126.net") || host.contains("gtimg.cn") {
-                req.setValue("https://music.163.com/", forHTTPHeaderField: "Referer")
+            // 各平台图床都按 Referer 判断来源，缺了会偶发 403（不是全部，所以很难复现）
+            if let host = u.host {
+                if host.contains("126.net") || host.contains("127.net") {
+                    req.setValue("https://music.163.com/", forHTTPHeaderField: "Referer")
+                } else if host.contains("gtimg.cn") {
+                    req.setValue("https://y.qq.com/", forHTTPHeaderField: "Referer")
+                } else if host.contains("kuwo.cn") {
+                    req.setValue("https://www.kuwo.cn/", forHTTPHeaderField: "Referer")
+                } else if host.contains("kugou.com") {
+                    req.setValue("https://www.kugou.com/", forHTTPHeaderField: "Referer")
+                } else if host.contains("migu.cn") {
+                    req.setValue("https://music.migu.cn/", forHTTPHeaderField: "Referer")
+                }
             }
 
-            for attempt in 0..<2 {
+            // 封面是「有没有」的问题，不是「快不快」的问题：多试两次，退避拉长一点
+            for attempt in 0..<3 {
                 if let (data, resp) = try? await URLSession.shared.data(for: req),
                    let http = resp as? HTTPURLResponse,
                    (200..<300).contains(http.statusCode),
@@ -64,8 +78,8 @@ final class ImageLoader: @unchecked Sendable {
                     try? data.write(to: file, options: .atomic)
                     return img
                 }
-                if attempt == 0 {
-                    try? await Task.sleep(nanoseconds: 350_000_000)
+                if attempt < 2 {
+                    try? await Task.sleep(nanoseconds: attempt == 0 ? 350_000_000 : 900_000_000)
                 }
             }
             return nil
@@ -97,9 +111,14 @@ final class ImageLoader: @unchecked Sendable {
 
 /// 加载中/失败都不占位，由外面铺兜底色（封面块、渐变卡都是这样处理的）
 struct RemoteImage: View {
-    let url: String
+    var url: String
     var contentMode: ContentMode = .fill
     @State private var image: UIImage?
+
+    init(url: String, contentMode: ContentMode = .fill) {
+        self.url = CoverURL.normalize(url)
+        self.contentMode = contentMode
+    }
 
     var body: some View {
         Group {

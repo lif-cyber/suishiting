@@ -151,6 +151,63 @@ struct Prefs: Codable, Equatable {
     var prefetchNext: Bool = true
     /// 切歌时音量渐入，避免爆音
     var fadeIn: Bool = true
+
+    /// 播放页歌词大小（0.8…1.6 倍）。当前行以 23pt 为基准，这个系数直接乘上去
+    var lyricScale: Double = 1.0
+
+    init() {}
+
+    /// 显式列出来，别依赖合成的 CodingKeys：
+    /// 下面自己写了 init(from:)，键名必须和 encode 用的完全一致
+    enum CodingKeys: String, CodingKey {
+        case appearance, theme, lyricColor, glass, enabledSources, playMode, rate, volume
+        case liveActivity, lockLyrics, islandBars, dynamicAccent, lyricsOnTap
+        case autoplayOnLaunch, quality, dynamicBackground, lyricInBar, prefetchNext, fadeIn
+        case lyricScale
+    }
+
+    /// 逐键 decodeIfPresent。
+    /// 合成的 Decodable 少一个键就整份失败，而 Store.load 失败会**静默退回默认值**——
+    /// 也就是说每次加一个新开关，老用户的收藏/歌单还在，设置却被悄悄重置了。
+    /// 这里自己解，缺键就用默认值，旧版本写的 prefs.json 也能升级上来。
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+
+        func str(_ k: CodingKeys, _ d: String) -> String {
+            (try? c.decodeIfPresent(String.self, forKey: k)) ?? d
+        }
+        func dbl(_ k: CodingKeys, _ d: Double) -> Double {
+            (try? c.decodeIfPresent(Double.self, forKey: k)) ?? d
+        }
+        func bool(_ k: CodingKeys, _ d: Bool) -> Bool {
+            (try? c.decodeIfPresent(Bool.self, forKey: k)) ?? d
+        }
+
+        appearance = (try? c.decodeIfPresent(Appearance.self, forKey: .appearance)) ?? .system
+        theme = str(.theme, "default")
+        lyricColor = str(.lyricColor, "")
+        glass = dbl(.glass, 1.0)
+        enabledSources = (try? c.decodeIfPresent([String].self, forKey: .enabledSources))
+            ?? [SourceID.kuwo, SourceID.netease, SourceID.qq, SourceID.kugou]
+        playMode = (try? c.decodeIfPresent(PlayMode.self, forKey: .playMode)) ?? .sequential
+        rate = dbl(.rate, 1.0)
+        volume = dbl(.volume, 1.0)
+
+        liveActivity = bool(.liveActivity, true)
+        lockLyrics = bool(.lockLyrics, true)
+        islandBars = bool(.islandBars, true)
+        dynamicAccent = bool(.dynamicAccent, true)
+        lyricsOnTap = bool(.lyricsOnTap, true)
+
+        autoplayOnLaunch = bool(.autoplayOnLaunch, false)
+        quality = str(.quality, "320")
+        dynamicBackground = bool(.dynamicBackground, true)
+        lyricInBar = bool(.lyricInBar, true)
+        prefetchNext = bool(.prefetchNext, true)
+        fadeIn = bool(.fadeIn, true)
+
+        lyricScale = min(1.6, max(0.8, dbl(.lyricScale, 1.0)))
+    }
 }
 
 // MARK: - 落盘

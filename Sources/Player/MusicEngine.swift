@@ -431,10 +431,14 @@ final class MusicEngine: NSObject, ObservableObject {
                 self.isLoading = false
                 self.deadUntil[self.cacheKey(song)] = Date().addingTimeInterval(90)
                 if let he = error as? HTTPError, case .notAudio = he {
-                    self.errorText = "《\(song.name)》这个源只给了网页，换源也没找到音频"
+                    self.errorText = "《\(song.name)》几个源都只回了网页，没拿到音频"
                 } else {
-                    self.errorText = "《\(song.name)》取址失败，已跳过"
+                    self.errorText = "《\(song.name)》换源后仍没取到地址，已跳到下一首"
                 }
+                Diag.shared.record(
+                    source: song.source, op: "resolve.fail", ok: false, ms: 0,
+                    detail: "\(song.name) - \(song.artist) · \(error)"
+                )
                 Log.add("resolve failed: \(song.source) \(song.name) - \(song.artist) · \(error)")
                 self.advanceAfterFailure()
             }
@@ -472,7 +476,7 @@ final class MusicEngine: NSObject, ObservableObject {
 
         // AVURLAssetHTTPHeaderFieldsKey 从来不是公开 API，新版 SDK 里连符号都没了，
         // 只能用字符串键。取不到就退回不带头的版本，不要因此整首播不了。
-        let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": Self.playHeaders(for: song)])
+        let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": Self.playHeaders(for: song, url: url)])
         let item = AVPlayerItem(asset: asset)
         item.preferredForwardBufferDuration = 4
 
@@ -514,17 +518,36 @@ final class MusicEngine: NSObject, ObservableObject {
 
     private var cancellables = Set<AnyCancellable>()
 
-    /// 各音源防盗链要求不同的 Referer，这里按源统一补齐
-    private static func playHeaders(for song: Song) -> [String: String] {
+    /// 各音源防盗链要求不同的 Referer。
+    ///
+    /// 注意：换源之后「歌的 source」和「实际直链的 host」经常不是一家
+    /// （比如一首网易的歌最终放的是 QQ 的 CDN），这时候按 song.source 发
+    /// 酷我/网易的 Referer 反而会被判定成盗链。所以以 URL 的 host 为准，
+    /// host 认不出来再退回 song.source。
+    private static func playHeaders(for song: Song, url: URL? = nil) -> [String: String] {
         var h: [String: String] = [
             "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
         ]
-        switch song.source {
-        case SourceID.netease: h["Referer"] = "https://music.163.com/"
-        case SourceID.qq: h["Referer"] = "https://y.qq.com/"
-        case SourceID.kugou: h["Referer"] = "https://www.kugou.com/"
-        case SourceID.kuwo: h["Referer"] = "https://www.kuwo.cn/"
-        default: break
+
+        let host = (url?.host ?? "").lowercased()
+        if host.contains("qq.com") || host.contains("gtimg") || host.contains("qqmusic") {
+            h["Referer"] = "https://y.qq.com/"
+        } else if host.contains("126.net") || host.contains("127.net") || host.contains("163.com") {
+            h["Referer"] = "https://music.163.com/"
+        } else if host.contains("kugou.com") {
+            h["Referer"] = "https://www.kugou.com/"
+        } else if host.contains("kuwo.cn") {
+            h["Referer"] = "https://www.kuwo.cn/"
+        } else if host.contains("migu.cn") {
+            h["Referer"] = "https://music.migu.cn/"
+        } else {
+            switch song.source {
+            case SourceID.netease: h["Referer"] = "https://music.163.com/"
+            case SourceID.qq: h["Referer"] = "https://y.qq.com/"
+            case SourceID.kugou: h["Referer"] = "https://www.kugou.com/"
+            case SourceID.kuwo: h["Referer"] = "https://www.kuwo.cn/"
+            default: break
+            }
         }
         return h
     }
