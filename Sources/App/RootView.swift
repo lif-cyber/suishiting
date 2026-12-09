@@ -33,6 +33,7 @@ enum AppTab: String, CaseIterable, Identifiable {
 struct RootView: View {
     @State private var tab: AppTab = .home
     @State private var showPlayer = false
+    @State private var showQueue = false
     @StateObject private var hub = ScrollHub()
     @Environment(\.scenePhase) private var phase
     @ObservedObject private var engine = MusicEngine.shared
@@ -68,7 +69,12 @@ struct RootView: View {
         .animation(.easeInOut(duration: 0.18), value: tab)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !hidesDock {
-                DockBar(tab: $tab, collapsed: hub.collapsed, playerNS: playerNS) {
+                DockBar(
+                    tab: $tab,
+                    collapsed: hub.collapsed,
+                    playerNS: playerNS,
+                    onOpenQueue: { showQueue = true }
+                ) {
                     showPlayer = true
                 }
                 .transition(.opacity)
@@ -85,6 +91,9 @@ struct RootView: View {
                 diskCapacity: 512 * 1024 * 1024,
                 diskPath: "suishiting-images"
             )
+        }
+        .sheet(isPresented: $showQueue) {
+            QueueSheet().presentationDetents([.medium, .large])
         }
         .onChange(of: phase) { _, now in
             // 从锁屏点开（或从桌面回来）时，只要在播就直接进播放页——

@@ -11,6 +11,7 @@ struct DockBar: View {
     var collapsed: Bool = false
     /// iOS 18 的 zoom 转场要把播放条当「源视图」，这里把 Namespace 传进来
     var playerNS: Namespace.ID? = nil
+    var onOpenQueue: () -> Void = {}
     var onOpenPlayer: () -> Void
 
     var body: some View {
@@ -26,7 +27,7 @@ struct DockBar: View {
                 .transition(.opacity)
             } else {
                 VStack(spacing: 8) {
-                    MiniBar(onTap: onOpenPlayer)
+                    MiniBar(onTap: onOpenPlayer, onOpenQueue: onOpenQueue)
                         .modifier(PlayerTransitionSource(ns: playerNS))
                     TabBar(selection: $tab)
                 }
@@ -137,13 +138,14 @@ struct MiniPill: View {
 struct MiniBar: View {
     @ObservedObject private var engine = MusicEngine.shared
     var onTap: () -> Void = {}
+    var onOpenQueue: () -> Void = {}
     /// Apple Music 的迷你条按下时整条会轻微内缩，给一点触觉上的重量
     @GestureState private var pressed = false
 
     private let thumbSide: CGFloat = 46
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             cover
 
             VStack(alignment: .leading, spacing: 1) {
@@ -152,13 +154,41 @@ struct MiniBar: View {
                     .foregroundStyle(Theme.label)
                     .lineLimit(1)
 
-                Text(subtitle)
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.label2)
-                    .lineLimit(1)
+                // 歌词行：换句时上一行往上滚出、新行从下面淡入，
+                // 不是在原地「跳」一下。高度固定住，免得换句时整个条子抖。
+                ZStack(alignment: .leading) {
+                    Text(subtitle)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.label2)
+                        .lineLimit(1)
+                        .id(subtitle)
+                        .transition(
+                            .asymmetric(
+                                insertion: .move(edge: .bottom).combined(with: .opacity),
+                                removal: .move(edge: .top).combined(with: .opacity)
+                            )
+                        )
+                }
+                .frame(height: 15, alignment: .leading)
+                .clipped()
+                .animation(.easeInOut(duration: 0.3), value: subtitle)
             }
 
             Spacer(minLength: 0)
+
+            // 播放列表
+            Button {
+                guard engine.current != nil else { return }
+                onOpenQueue()
+            } label: {
+                Image(systemName: "music.note.list")
+                    .font(.system(size: 15))
+                    .foregroundStyle(Theme.label)
+                    .frame(width: 30, height: 34)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(engine.current == nil)
 
             Button {
                 guard engine.current != nil else { return }
@@ -176,6 +206,21 @@ struct MiniBar: View {
                 }
                 .frame(width: 34, height: 34)
                 .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(engine.current == nil)
+
+            // 下一曲
+            Button {
+                guard engine.current != nil else { return }
+                engine.next()
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            } label: {
+                Image(systemName: "forward.fill")
+                    .font(.system(size: 15))
+                    .foregroundStyle(Theme.label)
+                    .frame(width: 30, height: 34)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .disabled(engine.current == nil)
