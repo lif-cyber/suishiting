@@ -185,13 +185,23 @@ struct PlayerView: View {
                         ForEach(Array(engine.lyricLines.enumerated()), id: \.element.id) { pair in
                             let line = pair.element
                             let on = pair.offset == engine.lineIndex
-                            Text(line.text.isEmpty ? "♪" : line.text)
-                                .font(.system(size: on ? 23 : 16, weight: on ? .bold : .regular))
-                                .foregroundStyle(on ? lyricTint : Theme.label2)
-                                .multilineTextAlignment(.center)
-                                .frame(maxWidth: .infinity)
-                                .id(line.id)
-                                .onTapGesture { engine.seek(to: line.time) }
+
+                            Group {
+                                if on {
+                                    // 当前行逐字染色；别再叠 foregroundStyle，会盖掉逐字颜色
+                                    Text(karaoke(line.text.isEmpty ? "♪" : line.text,
+                                                 progress: engine.progressInLine(pair.offset)))
+                                        .font(.system(size: 23, weight: .bold))
+                                } else {
+                                    Text(line.text.isEmpty ? "♪" : line.text)
+                                        .font(.system(size: 16))
+                                        .foregroundStyle(Theme.label2)
+                                }
+                            }
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity)
+                            .id(line.id)
+                            .onTapGesture { engine.seek(to: line.time) }
                         }
                     }
 
@@ -320,6 +330,23 @@ struct PlayerView: View {
     @State private var dragging = false
     @State private var dragValue: Double = 0
 
+    /// 逐字染色：已唱的字用强调色，没唱的字保持灰。
+    /// 没有真逐字时间轴（QQ/网易的 yrc 现在都取不到），按行时长 × 字数铺开，
+    /// 观感上是一颗一颗点亮，而不是整行一次性变色。
+    private func karaoke(_ text: String, progress: Double) -> AttributedString {
+        var out = AttributedString()
+        let chars = Array(text)
+        guard !chars.isEmpty else { return AttributedString(text) }
+        let filled = Int((Double(chars.count) * progress).rounded(.down))
+
+        for (i, c) in chars.enumerated() {
+            var piece = AttributedString(String(c))
+            piece.foregroundColor = i < filled ? lyricTint : Theme.label2.opacity(0.7)
+            out.append(piece)
+        }
+        return out
+    }
+
     private var artistLine: String {
         guard let s = song else { return "" }
         return s.artist.isEmpty ? s.sourceLabel : s.artist
@@ -339,11 +366,11 @@ struct PlayerView: View {
 
     private var controls: some View {
         HStack(spacing: 34) {
-            controlButton("backward.fill", size: 46) { engine.previous() }
+            controlButton("backward.fill", size: 50) { engine.previous() }
             controlButton(engine.isPlaying ? "pause.fill" : "play.fill", size: 66, primary: true) {
                 engine.toggle()
             }
-            controlButton("forward.fill", size: 46) { engine.next() }
+            controlButton("forward.fill", size: 50) { engine.next() }
         }
         .padding(.bottom, 14)
     }
@@ -381,20 +408,21 @@ struct PlayerView: View {
 
     private func controlButton(_ icon: String, size: CGFloat, primary: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: size * 0.36, weight: .semibold))
-                .foregroundStyle(primary ? Color.white : Theme.label)
+            Color.clear
                 .frame(width: size, height: size)
-                .background(
-                    Circle().fill(primary ? AnyShapeStyle(Theme.label) : AnyShapeStyle(Theme.bg.opacity(0.9)))
+                .glassSurface(Circle())
+                // 主按钮盖一层强调色，副按钮保持玻璃原色——三个按钮就统一到一套材质上了
+                .overlay(
+                    Circle().fill(primary ? accent.opacity(0.88) : Color.clear)
                 )
                 .overlay(
-                    Circle()
-                        .stroke(Theme.sep, lineWidth: primary ? 0 : 1)
+                    Image(systemName: icon)
+                        .font(.system(size: size * 0.34, weight: .semibold))
+                        .foregroundStyle(primary ? Color.white : Theme.label)
                 )
-                .shadow(color: primary ? accent.opacity(0.45) : .clear, radius: primary ? 18 : 0)
+                .shadow(color: primary ? accent.opacity(0.35) : .clear, radius: 16, y: 4)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SpringPressStyle(pressed: 0.9))
     }
 
     private var rateLabel: String {

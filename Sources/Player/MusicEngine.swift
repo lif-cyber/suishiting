@@ -121,6 +121,16 @@ final class MusicEngine: NSObject, ObservableObject {
 
     // MARK: - 歌词与实时活动
 
+    /// 当前行唱到哪儿了（0…1）。用于逐字染色。
+    /// 有逐字数据时应该用字自己的时间；现在两家接口都拿不到 yrc，只能按行时长铺开。
+    func progressInLine(_ i: Int) -> Double {
+        guard lyricLines.indices.contains(i) else { return 1 }
+        let start = lyricLines[i].time
+        let end = (i + 1 < lyricLines.count) ? lyricLines[i + 1].time : start + 4
+        guard end > start else { return 1 }
+        return min(max((time - start) / (end - start), 0), 1)
+    }
+
     private func refreshLyricLine() {
         guard !lyricLines.isEmpty else { return }
         let idx = Lyrics.index(at: time, in: lyricLines)
