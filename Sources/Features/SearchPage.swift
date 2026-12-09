@@ -119,6 +119,7 @@ struct SearchPage: View {
         .scrollDismissesKeyboard(.immediately)
     }
 
+    @ViewBuilder
     private var idleState: some View {
         VStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
@@ -136,6 +137,7 @@ struct SearchPage: View {
         Spacer()
     }
 
+    @ViewBuilder
     private var emptyState: some View {
         VStack(spacing: 8) {
             Image(systemName: "questionmark.circle")
