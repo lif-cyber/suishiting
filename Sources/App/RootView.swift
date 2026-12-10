@@ -17,7 +17,7 @@ enum AppTab: String, CaseIterable, Identifiable {
         switch self {
         case .home: return "house.fill"
         case .rank: return "chart.bar.fill"
-        case .mine: return "heart.fill"
+        case .mine: return "person.crop.circle.fill"
         case .search: return "magnifyingglass"
         }
     }
@@ -27,7 +27,7 @@ enum AppTab: String, CaseIterable, Identifiable {
         switch self {
         case .home: return "house"
         case .rank: return "chart.bar"
-        case .mine: return "heart"
+        case .mine: return "person.crop.circle"
         case .search: return "magnifyingglass"
         }
     }

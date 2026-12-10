@@ -31,7 +31,7 @@ struct ModernRoot: View {
             Tab("排行榜", systemImage: "chart.bar", value: AppTab.rank) {
                 RankView()
             }
-            Tab("我的", systemImage: "heart", value: AppTab.mine) {
+            Tab("我的", systemImage: "person.crop.circle", value: AppTab.mine) {
                 MineView()
             }
             // role: .search 是唯一能在最小化后保留下来的标签。

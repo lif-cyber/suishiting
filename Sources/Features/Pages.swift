@@ -58,6 +58,130 @@ private struct Chip: View {
     }
 }
 
+// MARK: - 统一空态与加载态
+
+/// 三页原来各写各的空态：有的只有图标，有的带两行解释，有的有重试按钮。
+/// 统一成一套：图标 + 一句主文案 + 可选说明 + 可选重试按钮。
+struct EmptyState: View {
+    var icon: String = "music.note.list"
+    var title: String
+    var message: String? = nil
+    var actionTitle: String? = nil
+    var action: (() -> Void)? = nil
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 30))
+                .foregroundStyle(Theme.label3)
+            Text(title)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(Theme.label2)
+            if let message {
+                Text(message)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.label3)
+                    .multilineTextAlignment(.center)
+            }
+            if let actionTitle, let action {
+                Button(action: action) {
+                    HStack(spacing: 5) {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text(actionTitle)
+                            .font(.system(size: 12, weight: .medium))
+                    }
+                    .foregroundStyle(Theme.tint)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 7)
+                    .background(Capsule().fill(Theme.fill))
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 4)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 40)
+    }
+}
+
+struct LoadingBlock: View {
+    var text: String = "正在加载…"
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ProgressView().scaleEffect(0.75)
+            Text(text)
+                .font(.system(size: 12))
+                .foregroundStyle(Theme.label2)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 40)
+    }
+}
+
+// MARK: - 详情页统一头图
+
+/// 歌单 / 榜单 / 心情三个详情页共用一个头部：封面 + 左下标题副标题 + 右下播放键。
+/// 以前三页各写一套（124 方图 / 没有头图 / 全宽图），点进去观感完全不一样。
+struct DetailHero: View {
+    var cover: String
+    var height: CGFloat = 200
+    var title: String
+    var subtitle: String
+    var fallback: [Color] = [Color(hex: 0x8A94A6), Color(hex: 0x39424F)]
+    var playEnabled: Bool = true
+    var onPlay: () -> Void
+
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            Group {
+                if cover.isEmpty {
+                    LinearGradient(colors: fallback,
+                                   startPoint: .topLeading, endPoint: .bottomTrailing)
+                } else {
+                    RemoteImage(url: cover)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+
+            LinearGradient(colors: [.black.opacity(0.05), .black.opacity(0.60)],
+                           startPoint: .center, endPoint: .bottom)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundStyle(.white)
+                    .lineLimit(2)
+                Text(subtitle)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.white.opacity(0.88))
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 16)
+
+            Button(action: onPlay) {
+                Image(systemName: "play.fill")
+                    .font(.system(size: 19, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 50, height: 50)
+                    .background(Circle().fill(Theme.tint))
+            }
+            .buttonStyle(.plain)
+            .disabled(!playEnabled)
+            .opacity(playEnabled ? 1 : 0.4)
+            .padding(16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: height)
+        .clipped()
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(.top, 8)
+    }
+}
+
 // MARK: - 歌曲行
 
 struct SongRow: View {
@@ -306,6 +430,7 @@ struct HomeView: View {
             }
             .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.immediately)
+            .refreshable { await reloadAll() }
             .trackScrollCollapse()
             .navigationBarHidden(true)
             .task {
@@ -609,30 +734,22 @@ struct HomeView: View {
                             Button {
                                 MusicEngine.shared.play(recommend, startAt: pair.offset)
                             } label: {
+                                // 标题从封面挪到下方：104 的图里塞两行字会盖掉大半封面，
+                                // 也跟心情卡、歌单卡、榜单卡的“图在上、字在下”不一致。
                                 VStack(alignment: .leading, spacing: 5) {
-                                    // 网页版是标题压在封面上、歌手在卡片下面
-                                    ZStack(alignment: .bottomLeading) {
-                                        Cover(url: pair.element.cover, size: 104, radius: 10)
-                                        LinearGradient(
-                                            colors: [.black.opacity(0), .black.opacity(0.6)],
-                                            startPoint: .center, endPoint: .bottom
-                                        )
-                                        .frame(height: 52)
-                                        .frame(maxHeight: .infinity, alignment: .bottom)
-                                        Text(pair.element.name)
-                                            .font(.system(size: 12, weight: .semibold))
-                                            .foregroundStyle(.white)
-                                            .lineLimit(2)
-                                            .padding(6)
-                                    }
-                                    .frame(width: 104, height: 104)
-                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                    Cover(url: pair.element.cover, size: 116, radius: 14)
 
-                                    Text(pair.element.artist)
+                                    Text(pair.element.name)
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(Theme.label)
+                                        .lineLimit(1)
+                                        .frame(width: 116, alignment: .leading)
+
+                                    Text(pair.element.artist.isEmpty ? pair.element.sourceLabel : pair.element.artist)
                                         .font(.system(size: 11))
                                         .foregroundStyle(Theme.label2)
                                         .lineLimit(1)
-                                        .frame(width: 104, alignment: .leading)
+                                        .frame(width: 116, alignment: .leading)
                                 }
                             }
                             .buttonStyle(.plain)
@@ -641,11 +758,7 @@ struct HomeView: View {
                     .padding(.vertical, 10)
                 }
             } else if loadingRec {
-                HStack(spacing: 8) {
-                    ProgressView().scaleEffect(0.7)
-                    Text("正在按你的口味挑歌…").font(.system(size: 12)).foregroundStyle(Theme.label2)
-                }
-                .padding(.vertical, 14)
+                LoadingBlock(text: "正在按你的口味挑歌…")
             } else {
                 Text("多收藏几首、多听几首，「熟悉」之后这里就会有推荐。")
                     .font(.system(size: 12))
@@ -685,25 +798,13 @@ struct HomeView: View {
             // 所以「推荐歌单」和上面的「排行榜」点进去是同一批歌。
             if playlists.isEmpty {
                 if loadingPlaylists {
-                    HStack(spacing: 8) {
-                        ProgressView().scaleEffect(0.7)
-                        Text("正在取今天的歌单…").font(.system(size: 12)).foregroundStyle(Theme.label2)
-                    }
-                    .padding(.vertical, 16)
+                    LoadingBlock(text: "正在取今天的歌单…")
                 } else {
-                    Button {
+                    EmptyState(icon: "square.stack", title: "四个平台都没取到",
+                               message: "点重试，或稍后再来",
+                               actionTitle: "重试") {
                         loadPlaylists(force: true)
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "arrow.clockwise")
-                                .font(.system(size: 12, weight: .semibold))
-                            Text("四个平台都没取到，点这里重试")
-                                .font(.system(size: 12, weight: .medium))
-                        }
-                        .foregroundStyle(Theme.tint)
-                        .padding(.vertical, 14)
                     }
-                    .buttonStyle(.plain)
                 }
             } else {
                 LazyVGrid(
@@ -747,16 +848,8 @@ struct HomeView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.top, 50)
             } else if results.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "music.note.list")
-                        .font(.system(size: 34))
-                        .foregroundStyle(Theme.label3)
-                    Text("没搜到").font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.label2)
-                    Text("换个关键词，或到设置里打开更多音源")
-                        .font(.system(size: 12)).foregroundStyle(Theme.label3)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.top, 60)
+                EmptyState(icon: "music.note.list", title: "没搜到",
+                           message: "换个关键词，或到设置里打开更多音源")
             } else {
                 HStack {
                     Text("找到 \(results.count) 首")
@@ -852,6 +945,17 @@ struct HomeView: View {
                 loadingMore = false
             }
         }
+    }
+
+    /// 下拉刷新：推荐、歌单、话题池一次全换，不用分别在三个“换一批”上点
+    private func reloadAll() async {
+        chips = HomeFeeds.chips(shuffle: true)
+        async let rec = HomeFeeds.recommend()
+        async let pls = Charts.playlists(force: true)
+        let (r, p) = await (rec, pls)
+        recommend = r
+        playlists = p
+        mixCount = nil
     }
 
     /// 混播：8 个角度并发搜 → 去重 → 剔掉听过的 → 打散 → 直接开播
@@ -1035,19 +1139,15 @@ struct MoodDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                coverHeader
+                DetailHero(
+                    cover: cover ?? songs.first?.cover ?? "",
+                    title: "\(mood.name)电台",
+                    subtitle: loading ? "正在按这个情绪挑歌…" : "\(mood.sub) · \(songs.count) 首",
+                    fallback: mood.colors,
+                    playEnabled: !songs.isEmpty
+                ) { engine.play(songs, startAt: 0) }
 
-                HStack(alignment: .firstTextBaseline) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("\(mood.name)电台")
-                            .font(.system(size: 22, weight: .bold))
-                            .foregroundStyle(Theme.label)
-                        Text(loading ? "正在按这个情绪挑歌…" : "\(mood.sub) · \(songs.count) 首")
-                            .font(.system(size: 12))
-                            .foregroundStyle(Theme.label2)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 8)
+                HStack(spacing: 10) {
                     Button {
                         guard !songs.isEmpty else { return }
                         engine.play(songs, startAt: 0)
@@ -1055,35 +1155,37 @@ struct MoodDetailView: View {
                         Label("播放全部", systemImage: "play.fill")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 14)
+                            .padding(.horizontal, 16)
                             .frame(height: 34)
                             .background(Capsule().fill(Theme.tint))
                     }
                     .buttonStyle(.plain)
                     .disabled(songs.isEmpty)
                     .opacity(songs.isEmpty ? 0.5 : 1)
+
+                    Button {
+                        guard !songs.isEmpty else { return }
+                        engine.append(songs)
+                    } label: {
+                        Image(systemName: "text.badge.plus")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(Theme.label)
+                            .frame(width: 44, height: 34)
+                            .background(Capsule().fill(Theme.fill))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(songs.isEmpty)
+
+                    Spacer(minLength: 0)
                 }
-                .padding(.top, 16)
+                .padding(.top, 10)
 
                 if loading {
-                    HStack(spacing: 8) {
-                        ProgressView().scaleEffect(0.7)
-                        Text("正在检索各音源…")
-                            .font(.system(size: 12))
-                            .foregroundStyle(Theme.label2)
-                    }
-                    .padding(.vertical, 20)
+                    LoadingBlock(text: "正在检索各音源…")
                 } else if songs.isEmpty {
-                    VStack(spacing: 8) {
-                        Image(systemName: "music.note.list")
-                            .font(.system(size: 30))
-                            .foregroundStyle(Theme.label3)
-                        Text("这个情绪暂时没搜到，换个心情试试")
-                            .font(.system(size: 13))
-                            .foregroundStyle(Theme.label2)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 40)
+                    EmptyState(icon: "music.note.list", title: "这个情绪暂时没搜到",
+                               message: "换个心情试试",
+                               actionTitle: "重试") { load() }
                 } else {
                     LazyVStack(spacing: 0) {
                         ForEach(Array(songs.enumerated()), id: \.element.id) { pair in
@@ -1120,44 +1222,6 @@ struct MoodDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task { if songs.isEmpty { load() } }
         .task(id: mood.name) { cover = await MoodArt.shared.cover(for: mood) }
-    }
-
-    private var coverHeader: some View {
-        ZStack(alignment: .bottomTrailing) {
-            Group {
-                if let cover, !cover.isEmpty {
-                    RemoteImage(url: cover)
-                } else if let first = songs.first?.cover, !first.isEmpty {
-                    RemoteImage(url: first)
-                } else {
-                    LinearGradient(colors: mood.colors,
-                                   startPoint: .topLeading, endPoint: .bottomTrailing)
-                }
-            }
-            .aspectRatio(1.35, contentMode: .fit)
-            .frame(maxWidth: .infinity)
-
-            LinearGradient(colors: [.black.opacity(0.05), .black.opacity(0.55)],
-                           startPoint: .center, endPoint: .bottom)
-
-            Button {
-                guard !songs.isEmpty else { return }
-                engine.play(songs, startAt: 0)
-            } label: {
-                Image(systemName: "play.fill")
-                    .font(.system(size: 20, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 52, height: 52)
-                    .background(Circle().fill(Theme.tint))
-            }
-            .buttonStyle(.plain)
-            .padding(16)
-            .disabled(songs.isEmpty)
-            .opacity(songs.isEmpty ? 0.4 : 1)
-        }
-        .frame(maxWidth: .infinity)
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .padding(.top, 8)
     }
 
     private func load() {
@@ -1393,6 +1457,16 @@ struct RankView: View {
         ("qq", "QQ音乐"), ("ne", "网易云"), ("kg", "酷狗"), ("kw", "酷我"), ("ap", "Apple Music")
     ]
 
+    private static func platIcon(_ id: String) -> String {
+        switch id {
+        case "qq": return "music.note"
+        case "ne": return "cloud.fill"
+        case "kg": return "waveform"
+        case "kw": return "radio.fill"
+        default: return "applelogo"
+        }
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -1405,49 +1479,108 @@ struct RankView: View {
 
                     SectionHead(title: "全部榜单")
 
+                    // 平台切换：从纯文字灰胶囊改成带图标的小卡，跟主页话题卡同一套
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             ForEach(plats, id: \.id) { p in
-                                Chip(text: p.name, on: plat == p.id) { plat = p.id }
-                            }
-                        }
-                        .padding(.vertical, 10)
-                    }
-
-                    VStack(spacing: 0) {
-                        let list = Charts.list(plat)
-                        ForEach(Array(list.enumerated()), id: \.element.id) { pair in
-                            NavigationLink(value: pair.element) {
-                                HStack(spacing: 12) {
-                                    ChartCover(chart: pair.element, size: 52, radius: 10)
-
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(pair.element.name)
-                                            .font(.system(size: 15, weight: .semibold))
-                                            .foregroundStyle(Theme.label)
-                                        Text(pair.element.desc)
-                                            .font(.system(size: 11))
-                                            .foregroundStyle(Theme.label2)
+                                Button { plat = p.id } label: {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: Self.platIcon(p.id))
+                                            .font(.system(size: 11, weight: .semibold))
+                                            .foregroundStyle(plat == p.id ? Theme.tint : Theme.label3)
+                                        Text(p.name)
+                                            .font(.system(size: 13, weight: plat == p.id ? .semibold : .medium))
+                                            .foregroundStyle(plat == p.id ? Theme.tint : Theme.label)
                                             .lineLimit(1)
                                     }
-
-                                    Spacer(minLength: 4)
-
-                                    Image(systemName: "chevron.right")
-                                        .font(.system(size: 13, weight: .semibold))
-                                        .foregroundStyle(Theme.label3)
+                                    .padding(.horizontal, 12)
+                                    .frame(height: 38)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                            .fill(plat == p.id ? Theme.tint.opacity(0.12) : Theme.bg2)
+                                    )
                                 }
-                                .padding(.vertical, 9)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-
-                            if pair.offset < list.count - 1 {
-                                Divider().background(Theme.sep).padding(.leading, 64)
+                                .buttonStyle(.plain)
                             }
                         }
+                        .padding(.vertical, 6)
                     }
-                    .padding(.top, 2)
+
+                    // 每个平台的头号榜做成一张大卡：排行榜页以前没有任何头图，一进来就是小封面列表
+                    if let top = Charts.list(plat).first {
+                        NavigationLink(value: top) {
+                            HStack(spacing: 12) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("今日推荐")
+                                        .font(.system(size: 11, weight: .medium))
+                                        .foregroundStyle(.white.opacity(0.75))
+                                    Text(top.name)
+                                        .font(.system(size: 17, weight: .bold))
+                                        .foregroundStyle(.white)
+                                        .lineLimit(1)
+                                    Text(top.desc)
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(.white.opacity(0.88))
+                                        .lineLimit(1)
+                                }
+                                Spacer(minLength: 6)
+                                ChartCover(chart: top, size: 84, radius: 12)
+                            }
+                            .padding(.horizontal, 16)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .frame(height: 132)
+                            .background(
+                                LinearGradient(
+                                    colors: [Color(hex: 0x6E7A8A), Color(hex: 0x2A3340)],
+                                    startPoint: .topLeading, endPoint: .bottomTrailing
+                                )
+                            )
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.bottom, 8)
+                    }
+
+                    if Charts.list(plat).isEmpty {
+                        EmptyState(icon: "chart.bar", title: "这个平台暂时没有榜单",
+                                   message: "换一个平台看看")
+                    } else {
+                        VStack(spacing: 0) {
+                            let list = Charts.list(plat)
+                            ForEach(Array(list.enumerated()), id: \.element.id) { pair in
+                                NavigationLink(value: pair.element) {
+                                    HStack(spacing: 12) {
+                                        ChartCover(chart: pair.element, size: 44, radius: 10)
+
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(pair.element.name)
+                                                .font(.system(size: 15, weight: .semibold))
+                                                .foregroundStyle(Theme.label)
+                                                .lineLimit(1)
+                                            Text(pair.element.desc)
+                                                .font(.system(size: 11))
+                                                .foregroundStyle(Theme.label2)
+                                                .lineLimit(1)
+                                        }
+
+                                        Spacer(minLength: 4)
+
+                                        Image(systemName: "chevron.right")
+                                            .font(.system(size: 13, weight: .semibold))
+                                            .foregroundStyle(Theme.label3)
+                                    }
+                                    .padding(.vertical, 8)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+
+                                if pair.offset < list.count - 1 {
+                                    Divider().background(Theme.sep).padding(.leading, 60)
+                                }
+                            }
+                        }
+                        .padding(.top, 2)
+                    }
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 16)
@@ -1473,70 +1606,85 @@ struct ChartDetailView: View {
     @State private var hasMore = true
 
     var body: some View {
-        Group {
-            if loading {
-                VStack(spacing: 10) {
-                    ProgressView()
-                    Text("正在取榜单…").font(.system(size: 13)).foregroundStyle(Theme.label2)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if songs.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "wifi.slash")
-                        .font(.system(size: 30)).foregroundStyle(Theme.label3)
-                    Text("榜单取不到").font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.label2)
-                    Text("这个接口偶尔会抽风，退出去再进一次试试")
-                        .font(.system(size: 12)).foregroundStyle(Theme.label3)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(Array(songs.enumerated()), id: \.element.id) { pair in
-                            SongRow(song: pair.element, index: pair.offset) {
-                                MusicEngine.shared.play(songs, startAt: pair.offset)
-                            }
-                            if pair.offset < songs.count - 1 {
-                                Divider().background(Theme.sep).padding(.leading, 22)
-                            }
-                        }
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                DetailHero(
+                    cover: songs.first?.cover ?? "",
+                    title: chart.name,
+                    subtitle: chart.desc,
+                    playEnabled: !songs.isEmpty,
+                    onPlay: playAll
+                )
 
-                        if hasMore {
-                            Button {
-                                loadMore()
-                            } label: {
-                                HStack(spacing: 6) {
-                                    if loadingMore { ProgressView().scaleEffect(0.7) }
-                                    Text(loadingMore ? "加载中…" : "加载更多")
-                                        .font(.system(size: 13, weight: .medium))
-                                }
-                                .foregroundStyle(Theme.tint)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 14)
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(loadingMore)
+                if loading {
+                    LoadingBlock(text: "正在取榜单…")
+                } else if songs.isEmpty {
+                    EmptyState(icon: "chart.bar", title: "榜单取不到",
+                               message: "接口偶尔会抽风，点重试或下拉刷新",
+                               actionTitle: "重试") {
+                        reload()
+                    }
+                } else {
+                    ForEach(Array(songs.enumerated()), id: \.element.id) { pair in
+                        SongRow(song: pair.element, index: pair.offset) {
+                            MusicEngine.shared.play(songs, startAt: pair.offset)
+                        }
+                        if pair.offset < songs.count - 1 {
+                            Divider().background(Theme.sep).padding(.leading, 22)
                         }
                     }
-                    .padding(.horizontal, 16)
-                }
-                .scrollIndicators(.hidden)
-                .refreshable {
-                    let fresh = await Charts.songs(chart, offset: 0, limit: 40)
-                    songs = fresh
-                    hasMore = fresh.count >= 40
+
+                    if hasMore {
+                        Button {
+                            loadMore()
+                        } label: {
+                            HStack(spacing: 6) {
+                                if loadingMore { ProgressView().scaleEffect(0.7) }
+                                Text(loadingMore ? "加载中…" : "加载更多")
+                                    .font(.system(size: 13, weight: .medium))
+                            }
+                            .foregroundStyle(Theme.tint)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(loadingMore)
+                    }
                 }
             }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 16)
         }
-        .background(Theme.bg)
+        .scrollIndicators(.hidden)
+        .refreshable {
+            let fresh = await Charts.songs(chart, offset: 0, limit: 40)
+            songs = fresh
+            hasMore = fresh.count >= 40
+            loading = false
+        }
         .navigationTitle(chart.name)
         .navigationBarTitleDisplayMode(.inline)
         .task {
             guard songs.isEmpty else { return }
-            songs = await Charts.songs(chart, offset: 0, limit: 40)
-            hasMore = songs.count >= 40
-            loading = false
+            await loadFirst()
         }
+    }
+
+    private func playAll() {
+        guard !songs.isEmpty else { return }
+        MusicEngine.shared.play(songs, startAt: 0)
+    }
+
+    private func reload() {
+        loading = true
+        Task { await loadFirst() }
+    }
+
+    private func loadFirst() async {
+        let fresh = await Charts.songs(chart, offset: 0, limit: 40)
+        songs = fresh
+        hasMore = fresh.count >= 40
+        loading = false
     }
 
     private func loadMore() {
@@ -1569,35 +1717,13 @@ struct PlaylistDetailView: View {
                 header
 
                 if loading {
-                    VStack(spacing: 10) {
-                        ProgressView()
-                        Text("正在取歌单…").font(.system(size: 13)).foregroundStyle(Theme.label2)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 40)
+                    LoadingBlock(text: "正在取歌单…")
                 } else if songs.isEmpty {
-                    VStack(spacing: 8) {
-                        Image(systemName: "wifi.slash").font(.system(size: 30)).foregroundStyle(Theme.label3)
-                        Text("这个歌单取不到").font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.label2)
-                        Text("换一个试试，或者过一会儿再来")
-                            .font(.system(size: 12)).foregroundStyle(Theme.label3)
-                        Button {
-                            Task { await load() }
-                        } label: {
-                            HStack(spacing: 5) {
-                                Image(systemName: "arrow.clockwise").font(.system(size: 11, weight: .semibold))
-                                Text("重试").font(.system(size: 12, weight: .medium))
-                            }
-                            .foregroundStyle(Theme.tint)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 7)
-                            .background(Capsule().fill(Theme.fill))
-                        }
-                        .buttonStyle(.plain)
-                        .padding(.top, 4)
+                    EmptyState(icon: "music.note.list", title: "这个歌单取不到",
+                               message: "换一个试试，或者过一会儿再来",
+                               actionTitle: "重试") {
+                        Task { await load() }
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 40)
                 } else {
                     ForEach(Array(songs.enumerated()), id: \.element.id) { pair in
                         SongRow(song: pair.element, index: pair.offset) {
@@ -1634,95 +1760,116 @@ struct PlaylistDetailView: View {
         return "\(n) 首"
     }
 
-    /// 歌单头：大封面 + 标题/推荐语 + 播放全部。
-    /// 没有这一块，点进来就只是一串歌，跟榜单详情没有任何区别。
+    /// 歌单头：跟榜单详情、心情电台共用同一个 DetailHero，三页点进去观感一致。
     private var header: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 14) {
-                ZStack {
-                    LinearGradient(
-                        colors: [Color(hex: 0x8A94A6), Color(hex: 0x39424F)],
-                        startPoint: .topLeading, endPoint: .bottomTrailing
-                    )
-                    RemoteImage(url: item.cover)
-                }
-                .frame(width: 124, height: 124)
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .shadow(color: .black.opacity(0.18), radius: 14, y: 8)
+        VStack(alignment: .leading, spacing: 10) {
+            DetailHero(
+                cover: item.cover,
+                title: item.name,
+                subtitle: item.creator.isEmpty ? countLine : "\(item.creator) · \(countLine)",
+                playEnabled: !songs.isEmpty
+            ) { playAll() }
 
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(item.name)
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundStyle(Theme.label)
-                        .lineLimit(3)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    if !item.creator.isEmpty {
-                        Text(item.creator)
-                            .font(.system(size: 12))
-                            .foregroundStyle(Theme.label2)
-                            .lineLimit(1)
-                    }
-
-                    HStack(spacing: 6) {
-                        Text(item.platName)
-                            .font(.system(size: 9.5, weight: .semibold))
-                            .foregroundStyle(Theme.label2)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Capsule().fill(Theme.fill))
-                        Text(countLine)
-                            .font(.system(size: 11))
-                            .foregroundStyle(Theme.label3)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 6) {
+                Text(item.platName)
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(Theme.label2)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(Theme.fill))
+                Text(countLine)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.label3)
+                Spacer(minLength: 4)
             }
 
             if !item.desc.isEmpty {
                 Text(item.desc)
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.label2)
-                    .lineLimit(3)
+                    .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
             HStack(spacing: 10) {
-                Button {
-                    guard !songs.isEmpty else { return }
-                    MusicEngine.shared.play(songs, startAt: 0)
-                } label: {
+                Button { playAll() } label: {
                     Label("播放全部", systemImage: "play.fill")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 11)
+                        .padding(.horizontal, 16)
+                        .frame(height: 34)
                         .background(Capsule().fill(Theme.tint))
                 }
                 .buttonStyle(.plain)
                 .disabled(songs.isEmpty)
+                .opacity(songs.isEmpty ? 0.5 : 1)
 
                 Button {
                     guard !songs.isEmpty else { return }
                     MusicEngine.shared.append(songs)
                 } label: {
                     Image(systemName: "text.badge.plus")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(Theme.label)
-                        .frame(width: 44, height: 40)
+                        .frame(width: 44, height: 34)
                         .background(Capsule().fill(Theme.fill))
                 }
                 .buttonStyle(.plain)
                 .disabled(songs.isEmpty)
+
+                Spacer(minLength: 0)
             }
-            .padding(.top, 2)
         }
         .padding(.top, 10)
         .padding(.bottom, 6)
     }
+
+    private func playAll() {
+        guard !songs.isEmpty else { return }
+        MusicEngine.shared.play(songs, startAt: 0)
+    }
 }
 
 // MARK: - 我的
+
+/// 歌单卡顶部 2×2 封面拼贴。以前歌单卡只有两个文字，跟主页有封面的卡完全是两种东西。
+struct PlaylistMosaic: View {
+    let songs: [Song]
+
+    var body: some View {
+        VStack(spacing: 2) {
+            HStack(spacing: 2) {
+                tile(0)
+                tile(1)
+            }
+            HStack(spacing: 2) {
+                tile(2)
+                tile(3)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 126)
+        .background(Theme.fill)
+        .clipped()
+    }
+
+    private func tile(_ i: Int) -> some View {
+        ZStack {
+            Theme.fill
+            Image(systemName: "music.note")
+                .font(.system(size: 13))
+                .foregroundStyle(Theme.label3)
+            if songs.count > i, !songs[i].cover.isEmpty {
+                RemoteImage(url: songs[i].cover)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 62)
+        .clipped()
+    }
+}
 
 struct MineView: View {
     @ObservedObject private var library = Library.shared
@@ -1735,12 +1882,34 @@ struct MineView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     ScrollTopSentinel()
-                    Text("我的音乐")
-                        .font(.system(size: 30, weight: .bold))
-                        .foregroundStyle(Theme.label)
-                        .padding(.top, 8)
 
-                    SectionHead(title: "资料库", more: "存在手机本地")
+                    HStack {
+                        Text("我的")
+                            .font(.system(size: 30, weight: .bold))
+                            .foregroundStyle(Theme.label)
+                        Spacer()
+                        Button { showSettings = true } label: {
+                            Image(systemName: "gearshape.fill")
+                                .font(.system(size: 17, weight: .medium))
+                                .foregroundStyle(Theme.label2)
+                                .frame(width: 34, height: 34)
+                                .background(Circle().fill(Theme.fill))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.top, 8)
+
+                    // 一行统计，让「我的」有“我”的存在感，而不是三行设置列表
+                    HStack(spacing: 6) {
+                        statItem("\(library.favorites.count)", "首收藏")
+                        dot
+                        statItem("\(library.playlists.count)", "张歌单")
+                        dot
+                        statItem("\(library.recent.count)", "首听过")
+                    }
+                    .padding(.top, 6)
+
+                    SectionHead(title: "资料库", more: "共 \(library.favorites.count + library.localSongs.count) 首")
 
                     VStack(spacing: 0) {
                         libRow(icon: "heart.fill", tintB: 0xFA2D38, tintE: 0xE01E5A,
@@ -1748,7 +1917,7 @@ struct MineView: View {
                             SongListView(title: "我的收藏", songs: library.favorites)
                         }
                         Divider().background(Theme.sep).padding(.leading, 64)
-                        libRow(icon: "music.note", tintB: 0xFA2D38, tintE: 0xE01E5A,
+                        libRow(icon: "folder.fill", tintB: 0x6E7A8A, tintE: 0x3B4652,
                                title: "本地音乐",
                                sub: library.localSongs.isEmpty
                                    ? "手机里的歌 · 点进去导入"
@@ -1768,15 +1937,18 @@ struct MineView: View {
 
                     SectionHead(title: "歌单", more: "新建") { newPlaylist = true }
 
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 10)], spacing: 10) {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)],
+                              spacing: 10) {
                         Button { newPlaylist = true } label: {
-                            VStack {
-                                Text("+ 新建歌单")
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(Theme.tint)
+                            VStack(spacing: 6) {
+                                Image(systemName: "plus")
+                                    .font(.system(size: 17, weight: .semibold))
+                                Text("新建歌单")
+                                    .font(.system(size: 13, weight: .semibold))
                             }
+                            .foregroundStyle(Theme.tint)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 92)
+                            .frame(height: 148)
                             .background(
                                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                                     .fill(Theme.bg2)
@@ -1792,23 +1964,34 @@ struct MineView: View {
                             NavigationLink {
                                 SongListView(title: p.name, songs: p.songs)
                             } label: {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text(p.name)
-                                        .font(.system(size: 14, weight: .semibold))
-                                        .foregroundStyle(Theme.label)
-                                        .lineLimit(1)
-                                    Text("\(p.songs.count) 首")
-                                        .font(.system(size: 11))
-                                        .foregroundStyle(Theme.label2)
+                                VStack(alignment: .leading, spacing: 0) {
+                                    PlaylistMosaic(songs: p.songs)
+
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(p.name)
+                                            .font(.system(size: 13, weight: .semibold))
+                                            .foregroundStyle(Theme.label)
+                                            .lineLimit(1)
+                                        Text("\(p.songs.count) 首")
+                                            .font(.system(size: 11))
+                                            .foregroundStyle(Theme.label2)
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 8)
                                 }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(12)
-                                .frame(height: 92)
                                 .background(
                                     RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.bg2)
                                 )
+                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                             }
                             .buttonStyle(.plain)
+                            .contextMenu {
+                                Button(role: .destructive) {
+                                    library.deletePlaylist(p.id)
+                                } label: {
+                                    Label("删除歌单", systemImage: "trash")
+                                }
+                            }
                         }
                     }
                     .padding(.top, 10)
@@ -1828,6 +2011,9 @@ struct MineView: View {
             .scrollIndicators(.hidden)
             .trackScrollCollapse()
             .navigationBarHidden(true)
+            .sheet(isPresented: $showSettings) {
+                SettingsSheet().presentationDetents([.large])
+            }
             .alert("新建歌单", isPresented: $newPlaylist) {
                 TextField("歌单名", text: $draftName)
                 Button("取消", role: .cancel) { draftName = "" }
@@ -1838,6 +2024,24 @@ struct MineView: View {
                 }
             }
         }
+    }
+
+    private func statItem(_ value: String, _ label: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 3) {
+            Text(value)
+                .font(.system(size: 17, weight: .bold).monospacedDigit())
+                .foregroundStyle(Theme.label)
+            Text(label)
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.label2)
+        }
+    }
+
+    private var dot: some View {
+        Circle()
+            .fill(Theme.label3)
+            .frame(width: 3, height: 3)
+            .padding(.horizontal, 2)
     }
 
     private func libRow<D: View>(
@@ -1881,12 +2085,9 @@ struct SongListView: View {
     var body: some View {
         Group {
             if songs.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "music.note.list")
-                        .font(.system(size: 30)).foregroundStyle(Theme.label3)
-                    Text("这里还是空的").font(.system(size: 14)).foregroundStyle(Theme.label2)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                EmptyState(icon: "music.note.list", title: "这里还是空的",
+                           message: "去主页逛逛，收藏几首喜欢的")
+                    .frame(maxHeight: .infinity)
             } else {
                 ScrollView {
                     LazyVStack(spacing: 0) {
