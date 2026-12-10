@@ -620,16 +620,12 @@ struct QueueSheet: View {
     @ObservedObject private var engine = MusicEngine.shared
     @Environment(\.dismiss) private var dismiss
 
-    /// 编辑态自己管。
-    /// 用系统 `EditButton()` 时，进/退编辑由 List 逐行插入「−」和拖拽手柄，
-    /// 每行各走一遍隐式动画，看上去就是一排歌从左右左右错开地闪一下；
-    /// 队列上百首时还要对每行跑一次 firstIndex，进编辑那一下更卡。
-    /// 这里换成自绘按钮 + 整块一次性切换（不带动画），行号也改成一次遍历。
-    @State private var editing = false
+    /// 编辑态读系统 EditButton 写进来的环境值，不自己造按钮。
+    /// 「左右左右闪」的根子是 List 逐行插入「−」和拖拽手柄各走一遍隐式动画，
+    /// 关掉行级过渡即可；行号也改成一次遍历，免得进编辑时对每行跑 firstIndex。
+    @Environment(\.editMode) private var editMode
 
-    private var editBinding: Binding<EditMode> {
-        .constant(editing ? .active : .inactive)
-    }
+    private var editing: Bool { editMode?.wrappedValue.isEditing == true }
 
     var body: some View {
         NavigationStack {
@@ -683,7 +679,6 @@ struct QueueSheet: View {
                     }
                 }
                 .listStyle(.plain)
-                .environment(\.editMode, editBinding)
                 // 进/退编辑只有一次布局变化，不需要行级别的过渡
                 .transaction { $0.animation = nil }
                 .task {
@@ -699,13 +694,8 @@ struct QueueSheet: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     HStack(spacing: 12) {
-                        Button(editing ? "完成" : "编辑") {
-                            Haptics.tap()
-                            var t = Transaction()
-                            t.animation = nil
-                            withTransaction(t) { editing.toggle() }
-                        }
-                        .disabled(engine.queue.isEmpty)
+                        EditButton()
+                            .disabled(engine.queue.isEmpty)
                         Button("清空") { engine.clearQueue() }
                             .disabled(engine.queue.isEmpty)
                     }
