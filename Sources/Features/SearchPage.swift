@@ -21,6 +21,8 @@ struct SearchPage: View {
     @State private var searchTask: Task<Void, Never>?
     /// 打字联想：本地池没命中时，防抖后去音源捞歌手/歌名
     @State private var suggestTask: Task<Void, Never>?
+    /// 回车在系统搜索框上不一定传得到，这里用停顿自动搜兜底
+    @State private var autoSearchTask: Task<Void, Never>?
     @State private var remoteWords: [String] = []
 
     @FocusState private var focused: Bool
@@ -78,6 +80,7 @@ struct SearchPage: View {
                 suggestTask?.cancel()
                 remoteWords = []
                 guard !kw.isEmpty else {
+                    autoSearchTask?.cancel()
                     results = []
                     searched = false
                     return
@@ -86,6 +89,17 @@ struct SearchPage: View {
                     try? await Task.sleep(nanoseconds: 350_000_000)
                     guard !Task.isCancelled else { return }
                     await refreshRemote(kw)
+                }
+
+                // 停 900ms 还没继续打字就直接搜，免得「按了回车没反应」
+                autoSearchTask?.cancel()
+                autoSearchTask = Task {
+                    try? await Task.sleep(nanoseconds: 900_000_000)
+                    guard !Task.isCancelled else { return }
+                    await MainActor.run {
+                        guard !typed.isEmpty, typed != lastKeyword else { return }
+                        run(typed, record: false)
+                    }
                 }
             }
         }
