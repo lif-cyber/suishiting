@@ -39,9 +39,10 @@ struct SearchPage: View {
 
                 // 输入框交给系统（TabView 上的 .searchable，见 ModernRoot），
                 // 这里只管「预测词 → 结果」两层内容
-                // iOS 26 起预测走系统的搜索建议容器（.searchSuggestions，见下方），
-                // 低版本没有这套，回退到页面内列表
-                if #unavailable(iOS 26.0), showingSuggestions {
+                // 建议就画在内容区：系统的 .searchSuggestions 跟 TabView 上的
+                // searchable 不在同一层时不生效（实测输入后什么都没有），
+                // 所以这里自己出一层，任何输入都至少有一条可点
+                if showingSuggestions {
                     suggestionList
                 } else if searching {
                     ProgressView()
@@ -67,11 +68,6 @@ struct SearchPage: View {
             .onChange(of: router.searchSeed) { _, _ in consumeSeed() }
             .onChange(of: router.tab) { _, _ in consumeSeed() }
             // 系统搜索框里一回车就搜
-            .searchSuggestions {
-                if showingSuggestions, #available(iOS 26.0, *) {
-                    suggestionList
-                }
-            }
             .onSubmit(of: .search) { run(router.searchText) }
             // 清空输入就回到空白态；改词只切到预测层（不重置 searched，
             // 免得刚提交的结果被下一帧的 onChange 抹掉）
@@ -167,7 +163,7 @@ struct SearchPage: View {
 
     /// 正在打字（输入词和上次搜索词不一致）才给预测，别把旧结果一直遮住
     private var showingSuggestions: Bool {
-        !typed.isEmpty && typed != lastKeyword && !suggestions.isEmpty
+        !typed.isEmpty && typed != lastKeyword
     }
 
     /// 本地词池：搜索历史 + 热词 + 自己收藏/最近播放/歌单里的歌手和歌名。
@@ -224,29 +220,56 @@ struct SearchPage: View {
     }
 
     private var suggestionList: some View {
-        List(suggestions, id: \.self) { w in
-            Button {
-                router.searchText = w
-                run(w)
-            } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 13))
-                        .foregroundStyle(Theme.label3)
-                    Text(w)
-                        .font(.system(size: 15))
-                        .foregroundStyle(Theme.label)
-                        .lineLimit(1)
-                    Spacer(minLength: 6)
-                    Image(systemName: "arrow.up.left")
-                        .font(.system(size: 12))
-                        .foregroundStyle(Theme.label3)
+        List {
+            Section {
+                ForEach(suggestions, id: \.self) { w in
+                    Button {
+                        router.searchText = w
+                        run(w)
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "magnifyingglass")
+                                .font(.system(size: 13))
+                                .foregroundStyle(Theme.label3)
+                            Text(w)
+                                .font(.system(size: 15))
+                                .foregroundStyle(Theme.label)
+                                .lineLimit(1)
+                            Spacer(minLength: 6)
+                            Image(systemName: "arrow.up.left")
+                                .font(.system(size: 12))
+                                .foregroundStyle(Theme.label3)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+
+            // 兜底：不管有没有联想词，永远有一条「搜索 “xxx”」可点，
+            // 免得输入之后整屏空白、以为搜索坏了
+            Section {
+                Button {
+                    run(typed)
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Theme.tint)
+                        Text("搜索“\(typed)”")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(Theme.label)
+                            .lineLimit(1)
+                        Spacer(minLength: 6)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
         }
         .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(Theme.bg)
         .scrollDismissesKeyboard(.immediately)
     }
 
