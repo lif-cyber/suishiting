@@ -735,18 +735,16 @@ struct HomeView: View {
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.horizontal, 18)
         }
-        .edgeFade()
-        .padding(.horizontal, -18)
+        .frame(maxWidth: .infinity)
     }
 
-    /// 一行正好三张卡：屏宽减左右 18 边距、两个 12 间距，再三等分。
-    /// 之前这里写死 116，三张 116 + 两个 12 = 372，比可用宽度 366 还宽 6pt，
-    /// 第三张就被容器硬切掉一条边——截图里右边那排封面"直直切开"就是这 6pt。
+    /// 一行三张卡，且**留出余量**，永远不给裁切线碰到：
+    /// 大改版前封面是 104，三张 104 + 两个 12 = 336，可用宽度 350，右边固定空 14pt，
+    /// 所以卡片从来不会被切。这里沿用同样的思路——按屏宽三等分后再收 8pt。
     private var rowTriple: CGFloat {
         let usable = UIScreen.main.bounds.width - 36 - 24
-        return min(132, max(88, (usable / 3).rounded(.down)))
+        return min(128, max(88, (usable / 3).rounded(.down) - 8))
     }
 
     private static let topicIcons = [
@@ -778,11 +776,9 @@ struct HomeView: View {
                         .buttonStyle(MoodPressStyle())
                     }
                 }
-                .padding(.horizontal, 18)
                 .padding(.vertical, 10)
             }
-            .edgeFade()
-            .padding(.horizontal, -18)
+            .frame(maxWidth: .infinity)
 
             SectionHead(title: "根据你喜爱的歌曲推荐", more: loadingRec ? "正在挑…" : "换一批") {
                 loadRecommend(force: true)
@@ -816,11 +812,9 @@ struct HomeView: View {
                             .buttonStyle(.plain)
                         }
                     }
-                    .padding(.horizontal, 18)
                     .padding(.vertical, 10)
                 }
-                .edgeFade()
-                .padding(.horizontal, -18)
+                .frame(maxWidth: .infinity)
             } else if loadingRec {
                 LoadingBlock(text: "正在按你的口味挑歌…")
             } else {
@@ -851,11 +845,9 @@ struct HomeView: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, 18)
                 .padding(.vertical, 10)
             }
-            .edgeFade()
-            .padding(.horizontal, -18)
+            .frame(maxWidth: .infinity)
 
             SectionHead(title: "推荐歌单", more: loadingPlaylists ? "正在取…" : "换一批") {
                 loadPlaylists(force: true)
