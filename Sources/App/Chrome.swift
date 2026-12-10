@@ -81,7 +81,7 @@ struct MiniPill: View {
             .frame(width: 36, height: 36)
 
             VStack(alignment: .leading, spacing: 0) {
-                Text(engine.current?.name ?? "未播放")
+                Text(engine.current?.name ?? "未在播放")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Theme.label)
                     .lineLimit(1)
@@ -167,13 +167,14 @@ struct MiniBar: View {
                     cover
 
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(engine.current?.name ?? "未播放")
+                        Text(engine.current?.name ?? "未在播放")
                             .font(.system(size: 13.5, weight: .semibold))
                             .foregroundStyle(Theme.label)
                             .lineLimit(1)
 
                         // 歌词行：换句时上一行往上滚出、新行从下面淡入，
                         // 不是在原地「跳」一下。高度固定住，免得换句时整个条子抖。
+                        if engine.current != nil {
                         ZStack(alignment: .leading) {
                             Text(subtitle)
                                 .font(.system(size: 11))
@@ -190,6 +191,7 @@ struct MiniBar: View {
                         .frame(height: 14, alignment: .leading)
                         .clipped()
                         .animation(.easeInOut(duration: 0.3), value: subtitle)
+                        }
                     }
 
                     Spacer(minLength: 0)

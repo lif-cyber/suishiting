@@ -50,15 +50,15 @@ struct ModernRoot: View {
         .searchable(text: $router.searchText)
         .tabBarMinimizeBehavior(.onScrollDown)
         .onChange(of: router.tab) { _, _ in Haptics.selection() }
+        // 没有歌也照样留这一条（苹果就是常驻）：
+        // 灰色音符 + 「未在播放」，按钮在位但不可点，不至于底部一片空。
         .tabViewBottomAccessory {
-            if engine.current != nil {
-                MiniBar(
-                    onTap: openPlayer,
-                    onOpenQueue: { showQueue = true },
-                    glass: false,
-                    playerNS: playerNS
-                )
-            }
+            MiniBar(
+                onTap: openPlayer,
+                onOpenQueue: { showQueue = true },
+                glass: false,
+                playerNS: playerNS
+            )
         }
         .environmentObject(hub)
         // 播放页：iOS 18 的系统 zoom 转场。
