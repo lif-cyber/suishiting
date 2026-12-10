@@ -35,3 +35,23 @@ struct SpringPressStyle: ButtonStyle {
             .animation(.spring(response: response, dampingFraction: damping), value: configuration.isPressed)
     }
 }
+
+extension View {
+    /// 横向滚动行滚到边缘时，别让内容被屏幕切出一条直边——
+    /// 在左右两端各留一点点渐隐（默认 16pt），用页面底色收口。
+    /// 用 mask 而不是白色遮罩：它只是把内容透明度降下去，不会叠一层更实的东西，
+    /// 浅色底、深色底都不会出现一条白杠。
+    func edgeFade(_ width: CGFloat = 16) -> some View {
+        mask(
+            HStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black],
+                               startPoint: .leading, endPoint: .trailing)
+                    .frame(width: width)
+                Rectangle().fill(.black)
+                LinearGradient(colors: [.black, .clear],
+                               startPoint: .leading, endPoint: .trailing)
+                    .frame(width: width)
+            }
+        )
+    }
+}

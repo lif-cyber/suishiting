@@ -735,8 +735,10 @@ struct HomeView: View {
                 }
                 .buttonStyle(.plain)
             }
+            .padding(.horizontal, 18)
         }
-        .frame(maxWidth: .infinity)
+        .edgeFade()
+        .padding(.horizontal, -18)
     }
 
     /// 一行正好三张卡：屏宽减左右 18 边距、两个 12 间距，再三等分。
@@ -776,9 +778,11 @@ struct HomeView: View {
                         .buttonStyle(MoodPressStyle())
                     }
                 }
+                .padding(.horizontal, 18)
                 .padding(.vertical, 10)
             }
-            .frame(maxWidth: .infinity)
+            .edgeFade()
+            .padding(.horizontal, -18)
 
             SectionHead(title: "根据你喜爱的歌曲推荐", more: loadingRec ? "正在挑…" : "换一批") {
                 loadRecommend(force: true)
@@ -812,9 +816,11 @@ struct HomeView: View {
                             .buttonStyle(.plain)
                         }
                     }
+                    .padding(.horizontal, 18)
                     .padding(.vertical, 10)
                 }
-                .frame(maxWidth: .infinity)
+                .edgeFade()
+                .padding(.horizontal, -18)
             } else if loadingRec {
                 LoadingBlock(text: "正在按你的口味挑歌…")
             } else {
@@ -845,9 +851,11 @@ struct HomeView: View {
                         .buttonStyle(.plain)
                     }
                 }
+                .padding(.horizontal, 18)
                 .padding(.vertical, 10)
             }
-            .frame(maxWidth: .infinity)
+            .edgeFade()
+            .padding(.horizontal, -18)
 
             SectionHead(title: "推荐歌单", more: loadingPlaylists ? "正在取…" : "换一批") {
                 loadPlaylists(force: true)
