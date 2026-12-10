@@ -13,7 +13,9 @@ extension View {
             // 我们再叠一层玻璃就成两层了，边缘会发灰
             self
         } else if #available(iOS 26.0, *) {
-            self.glassEffect(.regular, in: shape)
+            // .interactive() 让系统自己给触摸反馈（按下缩放、高光、折射），
+            // 手感跟系统控件一致，不用再靠 ButtonStyle 自绘缩放
+            self.glassEffect(.regular.interactive(), in: shape)
         } else {
             self
                 .background(.ultraThinMaterial, in: shape)
@@ -29,10 +31,16 @@ struct SpringPressStyle: ButtonStyle {
     var response: Double = 0.28
     var damping: Double = 0.62
 
+    @ViewBuilder
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? pressed : 1)
-            .animation(.spring(response: response, dampingFraction: damping), value: configuration.isPressed)
+        if #available(iOS 26.0, *) {
+            // iOS 26 的玻璃本身带系统交互反馈，再叠自绘缩放会和系统动画打架
+            configuration.label
+        } else {
+            configuration.label
+                .scaleEffect(configuration.isPressed ? pressed : 1)
+                .animation(.spring(response: response, dampingFraction: damping), value: configuration.isPressed)
+        }
     }
 }
 
