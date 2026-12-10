@@ -617,13 +617,18 @@ struct AddToPlaylistSheet: View {
 // MARK: - 播放队列
 
 struct QueueSheet: View {
-    @ObservedObject private var engine = MusicEngine.shared
+    private let engine = MusicEngine.shared
     @Environment(\.dismiss) private var dismiss
 
     /// 编辑态读系统 EditButton 写进来的环境值，不自己造按钮。
-    /// 「左右左右闪」的根子是 List 逐行插入「−」和拖拽手柄各走一遍隐式动画，
-    /// 关掉行级过渡即可；行号也改成一次遍历，免得进编辑时对每行跑 firstIndex。
     @Environment(\.editMode) private var editMode
+
+    /// 只镜像三个低频信号：队列、当前下标、是否在播。
+    /// 以前整个视图订阅了 MusicEngine，播放时 time / 进度每 0.25 秒变一次，
+    /// 整张列表就跟着重算一次 —— 队列几十首时上下滑动一卡一卡就是这个原因。
+    @State private var queue: [Song] = []
+    @State private var currentIndex = -1
+    @State private var playing = false
 
     private var editing: Bool { editMode?.wrappedValue.isEditing == true }
 
@@ -631,42 +636,24 @@ struct QueueSheet: View {
         NavigationStack {
             ScrollViewReader { proxy in
                 List {
-                    ForEach(Array(engine.queue.enumerated()), id: \.element.id) { pair in
+                    ForEach(Array(queue.enumerated()), id: \.element.id) { pair in
                         let i = pair.offset
                         let song = pair.element
-                        Button {
-                            // 编辑态下点行是选行/拖动，不该顺手切歌
+
+                        // 行内容不再包 Button：编辑态下 Button 会被系统再套一层
+                        // 重新布局，看上去就是一行行左右闪。用点击手势只有一次命中区。
+                        QueueRow(
+                            song: song,
+                            number: i + 1,
+                            isCurrent: i == currentIndex,
+                            isPlaying: playing
+                        )
+                        .contentShape(Rectangle())
+                        .onTapGesture {
                             guard !editing else { return }
                             Haptics.selection()
                             engine.jump(to: i)
-                        } label: {
-                        HStack(spacing: 10) {
-                            if i == engine.index {
-                                Image(systemName: engine.isPlaying ? "speaker.wave.2.fill" : "speaker.fill")
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(Theme.tint)
-                                    .frame(width: 16)
-                            } else {
-                                Text("\(i + 1)")
-                                    .font(.system(size: 12).monospacedDigit())
-                                    .foregroundStyle(Theme.label3)
-                                    .frame(width: 16)
-                            }
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(song.name).font(.system(size: 14, weight: .medium)).lineLimit(1)
-                                Text(song.artist).font(.system(size: 11)).foregroundStyle(Theme.label2).lineLimit(1)
-                            }
-                            Spacer()
-                            Text(PlayerView.mmss(song.duration))
-                                .font(.system(size: 11).monospacedDigit())
-                                .foregroundStyle(Theme.label3)
                         }
-                        .foregroundStyle(Theme.label)
-                        // 不加这个的话命中区只有文字本身，点右侧空白没反应
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                    }
-                        .buttonStyle(.plain)
                         .id(song.id)
                     }
                     .onDelete { idx in
@@ -679,7 +666,7 @@ struct QueueSheet: View {
                     }
                 }
                 .listStyle(.plain)
-                // 进/退编辑只有一次布局变化，不需要行级别的过渡
+                // 进/退编辑只有一次布局变化，不需要行级别过渡
                 .transaction { $0.animation = nil }
                 .task {
                     // 打开就定位到正在播的那首，队列几十上百首时不用手动找
@@ -689,19 +676,72 @@ struct QueueSheet: View {
                     }
                 }
             }
-            .navigationTitle("播放队列 (\(engine.queue.count))")
+            .navigationTitle("播放队列 (\(queue.count))")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     HStack(spacing: 12) {
                         EditButton()
-                            .disabled(engine.queue.isEmpty)
+                            .disabled(queue.isEmpty)
                         Button("清空") { engine.clearQueue() }
-                            .disabled(engine.queue.isEmpty)
+                            .disabled(queue.isEmpty)
                     }
                 }
             }
         }
+        .onAppear { syncFromEngine() }
+        .onReceive(engine.$queue) { queue = $0 }
+        .onReceive(engine.$index) { currentIndex = $0 }
+        .onReceive(engine.$isPlaying) { playing = $0 }
+    }
+
+    private func syncFromEngine() {
+        queue = engine.queue
+        currentIndex = engine.index
+        playing = engine.isPlaying
+    }
+}
+
+/// 队列里的一行。单独拆出来，行内不引用 engine，
+/// 只有歌单数据、序号、是否当前这几项变化时才重画。
+private struct QueueRow: View {
+    let song: Song
+    let number: Int
+    let isCurrent: Bool
+    let isPlaying: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if isCurrent {
+                Image(systemName: isPlaying ? "speaker.wave.2.fill" : "speaker.fill")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.tint)
+                    .frame(width: 16)
+            } else {
+                Text("\(number)")
+                    .font(.system(size: 12).monospacedDigit())
+                    .foregroundStyle(Theme.label3)
+                    .frame(width: 16)
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(song.name)
+                    .font(.system(size: 14, weight: .medium))
+                    .lineLimit(1)
+                Text(song.artist)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.label2)
+                    .lineLimit(1)
+            }
+
+            Spacer()
+
+            Text(PlayerView.mmss(song.duration))
+                .font(.system(size: 11).monospacedDigit())
+                .foregroundStyle(Theme.label3)
+        }
+        .foregroundStyle(Theme.label)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

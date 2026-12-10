@@ -1190,7 +1190,10 @@ struct MoodDetailView: View {
     @State private var hasMore = true
     @State private var loadingMore = false
     @State private var cover: String?
-    @ObservedObject private var engine = MusicEngine.shared
+    /// 这里只调 engine 的方法，不读它的发布属性。
+    /// 用 @ObservedObject 订阅的话，播放时每 0.25 秒的进度都会让整页重算，
+    /// 这个页面又是几十上百行的列表，滚动就发涩。
+    private let engine = MusicEngine.shared
 
     private var keyword: String { mood.q.isEmpty ? HomeFeeds.familiarQuery() : mood.q }
 
