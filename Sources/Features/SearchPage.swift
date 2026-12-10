@@ -9,7 +9,6 @@ import SwiftUI
 // 用 role: .search 创建这个 Tab，系统会自己给它放大镜样式。
 
 struct SearchPage: View {
-    @State private var query = ""
     @State private var results: [Song] = []
     @State private var searching = false
     @State private var searched = false
@@ -30,11 +29,14 @@ struct SearchPage: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                searchBar
+                // iOS 26 起输入框由系统 searchable 提供；低版本没有这套，用回自绘那条
+                if #unavailable(iOS 26.0) {
+                    searchBar
+                }
 
-                // 边打字边出预测：只要还在输入框里（没提交）就先给匹配词，
-                // 提交/离开输入框后才让位给结果列表
-                if focused, !suggestions.isEmpty {
+                // 输入框交给系统（TabView 上的 .searchable，见 ModernRoot），
+                // 这里只管「预测词 → 结果」两层内容
+                if showingSuggestions {
                     suggestionList
                 } else if searching {
                     ProgressView()
@@ -53,6 +55,16 @@ struct SearchPage: View {
             .onAppear { consumeSeed() }
             .onChange(of: router.searchSeed) { _, _ in consumeSeed() }
             .onChange(of: router.tab) { _, _ in consumeSeed() }
+            // 系统搜索框里一回车就搜
+            .onSubmit(of: .search) { run(router.searchText) }
+            // 清空输入就回到空白态；改词只切到预测层（不重置 searched，
+            // 免得刚提交的结果被下一帧的 onChange 抹掉）
+            .onChange(of: router.searchText) { _, v in
+                if v.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    results = []
+                    searched = false
+                }
+            }
         }
     }
 
@@ -61,7 +73,7 @@ struct SearchPage: View {
         let seed = router.searchSeed.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !seed.isEmpty, seed != consumedSeed else { return }
         consumedSeed = seed
-        query = seed
+        router.searchText = seed
         run(seed)
     }
 
@@ -72,20 +84,20 @@ struct SearchPage: View {
                     .font(.system(size: 15))
                     .foregroundStyle(Theme.label3)
 
-                TextField("艺人、歌曲、歌词以及更多内容", text: $query)
+                TextField("艺人、歌曲、歌词以及更多内容", text: Binding(get: { router.searchText }, set: { router.searchText = $0 }))
                     .font(.system(size: 15))
                     .foregroundStyle(Theme.label)
                     .focused($focused)
                     .submitLabel(.search)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
-                    .onSubmit { run(query) }
+                    .onSubmit { run(router.searchText) }
                     // 打字不再自动发请求：实时过滤出预测词给人挑，
                     // 真正检索只在点预测词/回车时发生，免得边打边闪结果
 
-                if !query.isEmpty {
+                if !router.searchText.isEmpty {
                     Button {
-                        query = ""
+                        router.searchText = ""
                         results = []
                         searched = false
                     } label: {
@@ -101,7 +113,7 @@ struct SearchPage: View {
             .background(Capsule().fill(Theme.fill))
 
             Button {
-                run(query)
+                run(router.searchText)
             } label: {
                 Image(systemName: "arrow.right")
                     .font(.system(size: 16, weight: .semibold))
@@ -110,16 +122,25 @@ struct SearchPage: View {
                     .background(Circle().fill(Theme.tint))
             }
             .buttonStyle(.plain)
-            .disabled(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .disabled(router.searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
         .padding(.horizontal, 16)
         .padding(.top, 8)
         .padding(.bottom, 10)
     }
 
+    private var typed: String {
+        router.searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// 正在打字（输入词和上次搜索词不一致）才给预测，别把旧结果一直遮住
+    private var showingSuggestions: Bool {
+        !typed.isEmpty && typed != lastKeyword && !suggestions.isEmpty
+    }
+
     /// 输入预测：历史词优先，再补热词池，按「包含关键词」过滤
     private var suggestions: [String] {
-        let kw = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let kw = typed
         guard !kw.isEmpty else { return [] }
 
         var seen = Set<String>()
@@ -136,7 +157,7 @@ struct SearchPage: View {
     private var suggestionList: some View {
         List(suggestions, id: \.self) { w in
             Button {
-                query = w
+                router.searchText = w
                 run(w)
             } label: {
                 HStack(spacing: 10) {
@@ -244,7 +265,7 @@ struct SearchPage: View {
                     .padding(.top, 14)
 
                     FlowChips(words: history) { w in
-                        query = w
+                        router.searchText = w
                         run(w)
                     }
                 }
@@ -255,7 +276,7 @@ struct SearchPage: View {
                     .padding(.top, 14)
 
                 FlowChips(words: hot) { w in
-                    query = w
+                    router.searchText = w
                     run(w)
                 }
             }

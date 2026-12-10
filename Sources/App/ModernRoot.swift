@@ -44,6 +44,10 @@ struct ModernRoot: View {
                 SearchPage()
             }
         }
+        // 搜索标签必须配这一个修饰符才是「搜索标签」：
+        // 少了它，系统只按一个独立搜索按钮渲染（右侧单独圆钮）；
+        // 有了它，搜索并进底部那条，选中时才展开输入框。
+        .searchable(text: $router.searchText)
         .tabBarMinimizeBehavior(.onScrollDown)
         .onChange(of: router.tab) { _, _ in Haptics.selection() }
         .tabViewBottomAccessory {

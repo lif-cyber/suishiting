@@ -41,6 +41,9 @@ final class AppRouter: ObservableObject {
     /// 首页不再有搜索框，点话题胶囊/兜底搜索时把关键词交给搜索页：
     /// 先写这个、再切到搜索 tab，搜索页出现后自动带词搜一次。
     @Published var searchSeed: String = ""
+    /// 系统搜索框（TabView 上的 .searchable）绑的文本。
+    /// 搜索标签要真正并进底部那条，system 要求 role: .search + TabView 上的 searchable 配套。
+    @Published var searchText: String = ""
 }
 
 /// 入口分流：iOS 26 用系统的 TabView（原生最小化 + bottom accessory），
