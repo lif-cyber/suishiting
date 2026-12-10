@@ -13,7 +13,6 @@ struct SearchPage: View {
     @State private var results: [Song] = []
     @State private var searching = false
     @State private var searched = false
-    @State private var debounce: Task<Void, Never>?
     // 分页与并发控制：这两个原来只有首页那套搜索有，
     // 搜索框收到底部标签之后要一并带过来，否则结果只能看到第一批。
     @State private var page = 1
@@ -33,7 +32,11 @@ struct SearchPage: View {
             VStack(spacing: 0) {
                 searchBar
 
-                if searching {
+                // 边打字边出预测：只要还在输入框里（没提交）就先给匹配词，
+                // 提交/离开输入框后才让位给结果列表
+                if focused, !suggestions.isEmpty {
+                    suggestionList
+                } else if searching {
                     ProgressView()
                         .padding(.top, 60)
                     Spacer()
@@ -77,16 +80,8 @@ struct SearchPage: View {
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
                     .onSubmit { run(query) }
-                    .onChange(of: query) { _, value in
-                        debounce?.cancel()
-                        let key = value.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard key.count >= 2 else { return }
-                        debounce = Task {
-                            try? await Task.sleep(nanoseconds: 700_000_000)
-                            guard !Task.isCancelled else { return }
-                            await MainActor.run { run(key, record: false) }
-                        }
-                    }
+                    // 打字不再自动发请求：实时过滤出预测词给人挑，
+                    // 真正检索只在点预测词/回车时发生，免得边打边闪结果
 
                 if !query.isEmpty {
                     Button {
@@ -120,6 +115,49 @@ struct SearchPage: View {
         .padding(.horizontal, 16)
         .padding(.top, 8)
         .padding(.bottom, 10)
+    }
+
+    /// 输入预测：历史词优先，再补热词池，按「包含关键词」过滤
+    private var suggestions: [String] {
+        let kw = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !kw.isEmpty else { return [] }
+
+        var seen = Set<String>()
+        var out: [String] = []
+        for w in library.topSearchWords(8) + HomeFeeds.hotWords {
+            guard w.localizedCaseInsensitiveContains(kw) else { continue }
+            guard w.localizedCaseInsensitiveCompare(kw) != .orderedSame else { continue }
+            if seen.insert(w).inserted { out.append(w) }
+            if out.count >= 8 { break }
+        }
+        return out
+    }
+
+    private var suggestionList: some View {
+        List(suggestions, id: \.self) { w in
+            Button {
+                query = w
+                run(w)
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 13))
+                        .foregroundStyle(Theme.label3)
+                    Text(w)
+                        .font(.system(size: 15))
+                        .foregroundStyle(Theme.label)
+                        .lineLimit(1)
+                    Spacer(minLength: 6)
+                    Image(systemName: "arrow.up.left")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.label3)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .listStyle(.plain)
+        .scrollDismissesKeyboard(.immediately)
     }
 
     private var resultList: some View {
