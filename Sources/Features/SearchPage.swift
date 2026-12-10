@@ -14,6 +14,13 @@ struct SearchPage: View {
     @State private var searching = false
     @State private var searched = false
     @State private var debounce: Task<Void, Never>?
+    // 分页与并发控制：这两个原来只有首页那套搜索有，
+    // 搜索框收到底部标签之后要一并带过来，否则结果只能看到第一批。
+    @State private var page = 1
+    @State private var hasMore = true
+    @State private var loadingMore = false
+    @State private var lastKeyword = ""
+    @State private var searchTask: Task<Void, Never>?
 
     @FocusState private var focused: Bool
     @ObservedObject private var library = Library.shared
@@ -126,6 +133,24 @@ struct SearchPage: View {
                         Divider().background(Theme.sep).padding(.leading, 22)
                     }
                 }
+
+                if hasMore {
+                    Button { loadMore() } label: {
+                        HStack(spacing: 6) {
+                            if loadingMore {
+                                ProgressView().scaleEffect(0.8)
+                            }
+                            Text(loadingMore ? "加载中…" : "加载更多")
+                                .font(.system(size: 13, weight: .medium))
+                        }
+                        .foregroundStyle(Theme.label2)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(loadingMore)
+                }
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 16)
@@ -223,17 +248,45 @@ struct SearchPage: View {
     private func run(_ raw: String, record: Bool = true) {
         let key = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty else { return }
+        // 连打三个词不应该有三份请求同时跑，先掐掉上一次
+        searchTask?.cancel()
+
         focused = false
         searching = true
         searched = true
+        results = []
+        page = 1
+        hasMore = true
+        lastKeyword = key
         if record { library.recordSearch(key) }
 
         let sources = library.prefs.enabledSources
-        Task {
-            let list = await SourceRegistry.search(key, sources: sources)
+        searchTask = Task {
+            let list = await SourceRegistry.search(key, sources: sources, page: 1)
+            guard !Task.isCancelled else { return }
             await MainActor.run {
                 results = list
+                hasMore = list.count >= 15
                 searching = false
+            }
+        }
+    }
+
+    /// 首页那套「加载更多」搬到搜索页，结果深度不缩水
+    private func loadMore() {
+        guard !loadingMore, hasMore, !lastKeyword.isEmpty else { return }
+        loadingMore = true
+        let next = page + 1
+        let sources = library.prefs.enabledSources
+        Task {
+            let more = await SourceRegistry.search(lastKeyword, sources: sources, page: next)
+            await MainActor.run {
+                let known = Set(results.map { $0.dedupeKey })
+                let fresh = more.filter { !known.contains($0.dedupeKey) }
+                results.append(contentsOf: fresh)
+                page = next
+                hasMore = !fresh.isEmpty && more.count >= 15
+                loadingMore = false
             }
         }
     }
