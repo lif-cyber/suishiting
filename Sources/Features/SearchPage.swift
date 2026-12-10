@@ -122,7 +122,14 @@ struct SearchPage: View {
     @ViewBuilder
     private var idleState: some View {
         let history = library.topSearchWords(12)
-        let hot = Array(HomeFeeds.hotWords.prefix(8))
+        // 词池和心情词会重叠，先顺序去重再取 8 个，否则 ForEach 里 id 重复
+        let hot = Array(
+            HomeFeeds.hotWords
+                .reduce(into: [String]()) { acc, w in
+                    if !acc.contains(w) { acc.append(w) }
+                }
+                .prefix(8)
+        )
 
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {

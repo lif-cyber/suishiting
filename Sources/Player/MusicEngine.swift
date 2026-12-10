@@ -475,11 +475,6 @@ final class MusicEngine: NSObject, ObservableObject {
                 guard self.current?.id == song.id else { return }
                 self.isLoading = false
                 self.deadUntil[self.cacheKey(song)] = Date().addingTimeInterval(90)
-                if let he = error as? HTTPError, case .notAudio = he {
-                    self.errorText = "《\(song.name)》几个源都只回了网页，没拿到音频"
-                } else {
-                    self.errorText = "《\(song.name)》换源后仍没取到地址，已跳到下一首"
-                }
                 Diag.shared.record(
                     source: song.source, op: "resolve.fail", ok: false, ms: 0,
                     detail: "\(song.name) - \(song.artist) · \(error)"
@@ -489,6 +484,14 @@ final class MusicEngine: NSObject, ObservableObject {
                 // 自动换源：同一首歌去别的源再找一遍，找到就替换队列里这一首，
                 // 而不是直接跳到下一首。只换一次，仍失败才跳过。
                 if await self.switchToAlternate(for: song) { return }
+
+                // 换源也失败，这时才把「已跳过」写到界面上；
+                // 否则换源成功的一两秒里会先闪一句错误文案。
+                if let he = error as? HTTPError, case .notAudio = he {
+                    self.errorText = "《\(song.name)》所有源都只回了网页，没拿到音频，已跳到下一首"
+                } else {
+                    self.errorText = "《\(song.name)》换源后仍没取到地址，已跳到下一首"
+                }
                 self.advanceAfterFailure()
             }
         }
@@ -817,7 +820,18 @@ final class MusicEngine: NSObject, ObservableObject {
 
         let sources = Library.shared.prefs.enabledSources
         let q = song.artist.isEmpty ? song.name : "\(song.name) \(song.artist)"
-        let list = await SourceRegistry.search(q, sources: sources, page: 1)
+
+        // 换源搜索给 3 秒上限：失败本来就慢，别让界面在“已跳过”之前干等十几秒
+        let list = await withTaskGroup(of: [Song].self, returning: [Song].self) { group in
+            group.addTask { await SourceRegistry.search(q, sources: sources, page: 1) }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                return []
+            }
+            let first = await group.next() ?? []
+            group.cancelAll()
+            return first
+        }
 
         let want = Song.normalize(song.name)
         let wantArtist = Song.normalize(song.artist)
