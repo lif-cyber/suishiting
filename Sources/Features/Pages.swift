@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 // MARK: - 通用
@@ -553,7 +554,7 @@ struct HomeView: View {
             }
             .buttonStyle(.plain)
         }
-        .padding(.top, 14)
+        .padding(.top, 12)
     }
 
     private var suggestions: [String] {
@@ -738,6 +739,14 @@ struct HomeView: View {
         .frame(maxWidth: .infinity)
     }
 
+    /// 一行正好三张卡：屏宽减左右 18 边距、两个 12 间距，再三等分。
+    /// 之前这里写死 116，三张 116 + 两个 12 = 372，比可用宽度 366 还宽 6pt，
+    /// 第三张就被容器硬切掉一条边——截图里右边那排封面"直直切开"就是这 6pt。
+    private var rowTriple: CGFloat {
+        let usable = UIScreen.main.bounds.width - 36 - 24
+        return min(132, max(88, (usable / 3).rounded(.down)))
+    }
+
     private static let topicIcons = [
         "sparkles", "film", "music.note", "mic", "guitar", "clock", "moon.stars", "headphones"
     ]
@@ -785,19 +794,19 @@ struct HomeView: View {
                                 // 标题从封面挪到下方：104 的图里塞两行字会盖掉大半封面，
                                 // 也跟心情卡、歌单卡、榜单卡的“图在上、字在下”不一致。
                                 VStack(alignment: .leading, spacing: 5) {
-                                    Cover(url: pair.element.cover, size: 116, radius: 14)
+                                    Cover(url: pair.element.cover, size: rowTriple, radius: 14)
 
                                     Text(pair.element.name)
                                         .font(.system(size: 13, weight: .semibold))
                                         .foregroundStyle(Theme.label)
                                         .lineLimit(1)
-                                        .frame(width: 116, alignment: .leading)
+                                        .frame(width: rowTriple, alignment: .leading)
 
                                     Text(pair.element.artist.isEmpty ? pair.element.sourceLabel : pair.element.artist)
                                         .font(.system(size: 11))
                                         .foregroundStyle(Theme.label2)
                                         .lineLimit(1)
-                                        .frame(width: 116, alignment: .leading)
+                                        .frame(width: rowTriple, alignment: .leading)
                                 }
                             }
                             .buttonStyle(.plain)
@@ -822,7 +831,7 @@ struct HomeView: View {
                     ForEach(Charts.featured) { c in
                         NavigationLink(value: c) {
                             VStack(alignment: .leading, spacing: 6) {
-                                ChartCover(chart: c, size: 116)
+                                ChartCover(chart: c, size: rowTriple)
                                 Text(c.name)
                                     .font(.system(size: 14, weight: .semibold))
                                     .foregroundStyle(Theme.label)
@@ -831,7 +840,7 @@ struct HomeView: View {
                                     .foregroundStyle(Theme.label2)
                                     .lineLimit(2)
                             }
-                            .frame(width: 116, alignment: .leading)
+                            .frame(width: rowTriple, alignment: .leading)
                         }
                         .buttonStyle(.plain)
                     }
