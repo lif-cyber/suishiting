@@ -16,7 +16,7 @@ import SwiftUI
 // Apple Music 在 iOS 26 上用的就是这套。
 @available(iOS 26.0, *)
 struct ModernRoot: View {
-    @State private var tab: AppTab = .home
+    @ObservedObject private var router = AppRouter.shared
     @State private var showPlayer = false
     @State private var showQueue = false
     @StateObject private var hub = ScrollHub()
@@ -24,7 +24,7 @@ struct ModernRoot: View {
     @Namespace private var playerNS
 
     var body: some View {
-        TabView(selection: $tab) {
+        TabView(selection: $router.tab) {
             Tab("主页", systemImage: "house", value: AppTab.home) {
                 HomeView()
             }
@@ -42,6 +42,7 @@ struct ModernRoot: View {
             }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
+        .onChange(of: router.tab) { _, _ in Haptics.selection() }
         .tabViewBottomAccessory {
             if engine.current != nil {
                 MiniBar(

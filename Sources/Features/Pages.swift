@@ -67,6 +67,7 @@ struct EmptyState: View {
     var title: String
     var message: String? = nil
     var actionTitle: String? = nil
+    var actionIcon: String = "arrow.clockwise"
     var action: (() -> Void)? = nil
 
     var body: some View {
@@ -86,7 +87,7 @@ struct EmptyState: View {
             if let actionTitle, let action {
                 Button(action: action) {
                     HStack(spacing: 5) {
-                        Image(systemName: "arrow.clockwise")
+                        Image(systemName: actionIcon)
                             .font(.system(size: 11, weight: .semibold))
                         Text(actionTitle)
                             .font(.system(size: 12, weight: .medium))
@@ -196,7 +197,10 @@ struct SongRow: View {
     @State private var isFav = false
 
     var body: some View {
-        Button(action: onTap) {
+        Button {
+            Haptics.tap()
+            onTap()
+        } label: {
             HStack(spacing: 11) {
                 if let index {
                     Text("\(index + 1)")
@@ -259,6 +263,28 @@ struct SongRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(RowPressStyle())
+        // 长按整行直接出菜单，比去点右侧那个小三点顺手得多
+        .contextMenu {
+            Button {
+                _ = Library.shared.toggleFavorite(song)
+                Haptics.success()
+                sync()
+            } label: {
+                Label(Library.shared.isFavorite(song) ? "取消收藏" : "收藏", systemImage: "heart")
+            }
+            Button {
+                MusicEngine.shared.playNext(song)
+                Haptics.tap()
+            } label: {
+                Label("下一首播放", systemImage: "text.insert")
+            }
+            Button {
+                MusicEngine.shared.append([song])
+                Haptics.tap()
+            } label: {
+                Label("添加到队列末尾", systemImage: "text.append")
+            }
+        }
         .onAppear { sync() }
         .onReceive(MusicEngine.shared.$index) { _ in sync() }
         .onReceive(MusicEngine.shared.$isPlaying) { _ in sync() }
@@ -2107,13 +2133,19 @@ struct MineView: View {
 struct SongListView: View {
     let title: String
     let songs: [Song]
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         Group {
             if songs.isEmpty {
                 EmptyState(icon: "music.note.list", title: "这里还是空的",
-                           message: "去主页逛逛，收藏几首喜欢的")
-                    .frame(maxHeight: .infinity)
+                           message: "去主页逛逛，收藏几首喜欢的",
+                           actionTitle: "去主页逛逛",
+                           actionIcon: "house") {
+                    AppRouter.shared.tab = .home
+                    dismiss()
+                }
+                .frame(maxHeight: .infinity)
             } else {
                 ScrollView {
                     LazyVStack(spacing: 0) {

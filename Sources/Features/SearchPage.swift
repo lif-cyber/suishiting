@@ -121,20 +121,63 @@ struct SearchPage: View {
 
     @ViewBuilder
     private var idleState: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 30))
-                .foregroundStyle(Theme.label3)
-            Text("搜点什么")
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(Theme.label2)
-            Text("歌名、歌手都行；两个源同时问")
-                .font(.system(size: 12))
-                .foregroundStyle(Theme.label3)
+        let history = library.topSearchWords(12)
+        let hot = Array(HomeFeeds.hotWords.prefix(8))
+
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                if history.isEmpty {
+                    VStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 30))
+                            .foregroundStyle(Theme.label3)
+                        Text("搜点什么")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(Theme.label2)
+                        Text("歌名、歌手都行；四个源同时问")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Theme.label3)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 50)
+                } else {
+                    HStack {
+                        Text("最近搜过")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Theme.label2)
+                        Spacer()
+                        Button {
+                            library.clearSearchWords()
+                            Haptics.tap()
+                        } label: {
+                            Text("清空")
+                                .font(.system(size: 12))
+                                .foregroundStyle(Theme.label3)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.top, 14)
+
+                    FlowChips(words: history) { w in
+                        query = w
+                        run(w)
+                    }
+                }
+
+                Text(history.isEmpty ? "可以试试" : "也可以试试")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.label2)
+                    .padding(.top, 14)
+
+                FlowChips(words: hot) { w in
+                    query = w
+                    run(w)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 20)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 60)
-        Spacer()
+        .scrollIndicators(.hidden)
     }
 
     @ViewBuilder
@@ -169,6 +212,42 @@ struct SearchPage: View {
             await MainActor.run {
                 results = list
                 searching = false
+            }
+        }
+    }
+}
+
+// MARK: - 换行标签
+
+/// 搜索历史/热词用的自动换行胶囊。用自适应网格实现，不引第三方 Layout。
+struct FlowChips: View {
+    var words: [String]
+    var onTap: (String) -> Void
+
+    var body: some View {
+        LazyVGrid(
+            columns: [GridItem(.adaptive(minimum: 92), spacing: 8, alignment: .leading)],
+            alignment: .leading,
+            spacing: 8
+        ) {
+            ForEach(words, id: \.self) { w in
+                Button {
+                    Haptics.selection()
+                    onTap(w)
+                } label: {
+                    Text(w)
+                        .font(.system(size: 13))
+                        .foregroundStyle(Theme.label)
+                        .lineLimit(1)
+                        .padding(.horizontal, 12)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 34)
+                        .background(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(Theme.bg2)
+                        )
+                }
+                .buttonStyle(.plain)
             }
         }
     }

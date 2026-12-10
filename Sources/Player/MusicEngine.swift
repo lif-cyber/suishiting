@@ -393,6 +393,29 @@ final class MusicEngine: NSObject, ObservableObject {
         persist()
     }
 
+    /// 队列页拖动排序。移动前记住当前歌的 id，移动后把 index 重新对上，
+    /// 否则拖完一首歌，正在播的那首会被标到别的行。
+    func move(fromOffsets: IndexSet, toOffset: Int) {
+        let currentID = current?.id
+        let src = fromOffsets.sorted()
+        guard !src.isEmpty else { return }
+
+        // SwiftUI 的 Array.move 在 SwiftUI 模块里，这里只依赖 Foundation，
+        // 所以手写一遍：先取出、再删、最后按修正后的目标位插入。
+        var arr = queue
+        let moving = src.map { arr[$0] }
+        for i in src.reversed() { arr.remove(at: i) }
+        let shift = src.filter { $0 < toOffset }.count
+        let dest = min(max(toOffset - shift, 0), arr.count)
+        arr.insert(contentsOf: moving, at: dest)
+        queue = arr
+
+        if let currentID, let i = queue.firstIndex(where: { $0.id == currentID }) {
+            index = i
+        }
+        persist()
+    }
+
     func append(_ songs: [Song]) {
         let known = Set(queue.map { $0.dedupeKey })
         let fresh = songs.filter { !known.contains($0.dedupeKey) }
@@ -462,6 +485,10 @@ final class MusicEngine: NSObject, ObservableObject {
                     detail: "\(song.name) - \(song.artist) · \(error)"
                 )
                 Log.add("resolve failed: \(song.source) \(song.name) - \(song.artist) · \(error)")
+
+                // 自动换源：同一首歌去别的源再找一遍，找到就替换队列里这一首，
+                // 而不是直接跳到下一首。只换一次，仍失败才跳过。
+                if await self.switchToAlternate(for: song) { return }
                 self.advanceAfterFailure()
             }
         }
@@ -477,6 +504,8 @@ final class MusicEngine: NSObject, ObservableObject {
     /// 取址失败的负缓存：90 秒内同一首不再重走整条兜底链，
     /// 否则一首死歌每次轮到它都要打四五个接口。
     private var deadUntil: [String: Date] = [:]
+    /// 已经尝试过自动换源的歌，避免同一首在两个源之间来回换
+    private var swappedKeys: Set<String> = []
 
     /// 播放失败后已经强制换过一次源的歌。每首只给一次机会，
     /// 免得一个恒定失败的地址把播放页卡在「重试→失败」的循环里。
@@ -774,6 +803,42 @@ final class MusicEngine: NSObject, ObservableObject {
             // 播完自动续播，不需要用户手势
             next(userInitiated: false)
         }
+    }
+
+    /// 换一个音源再取同一首歌。名字、歌手、时长都要对得上，
+    /// 宁可跳过也不换到翻唱/live/串烧版本。
+    @discardableResult
+    private func switchToAlternate(for song: Song) async -> Bool {
+        let key = cacheKey(song)
+        guard !swappedKeys.contains(key),
+              queue.indices.contains(index),
+              queue[index].id == song.id else { return false }
+        swappedKeys.insert(key)
+
+        let sources = Library.shared.prefs.enabledSources
+        let q = song.artist.isEmpty ? song.name : "\(song.name) \(song.artist)"
+        let list = await SourceRegistry.search(q, sources: sources, page: 1)
+
+        let want = Song.normalize(song.name)
+        let wantArtist = Song.normalize(song.artist)
+        let alt = list.first { cand in
+            guard cand.source != song.source else { return false }
+            let got = Song.normalize(cand.name)
+            guard !want.isEmpty, got == want || got.contains(want) || want.contains(got) else { return false }
+            if !wantArtist.isEmpty {
+                let gotArtist = Song.normalize(cand.artist)
+                guard !gotArtist.isEmpty, gotArtist.contains(wantArtist) || wantArtist.contains(gotArtist) else { return false }
+            }
+            if song.duration > 30, cand.duration > 30, abs(cand.duration - song.duration) > 20 { return false }
+            return !VersionTag.hasExtraTag(candidate: cand.name, than: song.name)
+        }
+
+        guard let alt else { return false }
+        queue[index] = alt
+        errorText = nil
+        Diag.shared.record(source: alt.source, op: "resolve.swap", ok: true, ms: 0, detail: "\(song.name) ← \(song.source)→\(alt.source)")
+        loadCurrent(autoPlay: true)
+        return true
     }
 
     /// 加载失败自动跳过，最多连续跳 5 首，避免坏队列无限打转

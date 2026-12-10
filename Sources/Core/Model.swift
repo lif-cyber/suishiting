@@ -294,6 +294,12 @@ final class Library: ObservableObject {
         Store.save(searchWords, searchFile)
     }
 
+    /// 搜索页「最近搜过 › 清空」
+    func clearSearchWords() {
+        searchWords.removeAll()
+        Store.save(searchWords, searchFile)
+    }
+
     /// 「熟悉」用：按次数从高到低取几个词
     func topSearchWords(_ n: Int) -> [String] {
         searchWords.sorted { $0.value > $1.value }.prefix(n).map { $0.key }

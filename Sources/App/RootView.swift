@@ -33,6 +33,14 @@ enum AppTab: String, CaseIterable, Identifiable {
     }
 }
 
+/// 全局当前 tab。空态里的“去主页逛逛”和以后任何跨页跳转都从这里改，
+/// 两个根视图（iOS 26 / 旧版）共用同一个状态。
+@MainActor
+final class AppRouter: ObservableObject {
+    static let shared = AppRouter()
+    @Published var tab: AppTab = .home
+}
+
 /// 入口分流：iOS 26 用系统的 TabView（原生最小化 + bottom accessory），
 /// 低版本用自绘的底部栏。两条路的观感差距就在于「收起」是系统算的还是我算的。
 struct RootView: View {
@@ -46,7 +54,7 @@ struct RootView: View {
 }
 
 struct LegacyRoot: View {
-    @State private var tab: AppTab = .home
+    @ObservedObject private var router = AppRouter.shared
     @State private var showPlayer = false
     @State private var showQueue = false
     @StateObject private var hub = ScrollHub()
@@ -80,11 +88,12 @@ struct LegacyRoot: View {
                 .environmentObject(hub)
                 .transition(.opacity)
         }
-        .animation(.easeInOut(duration: 0.18), value: tab)
+        .animation(.easeInOut(duration: 0.18), value: router.tab)
+        .onChange(of: router.tab) { _, _ in Haptics.selection() }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !hidesDock {
                 DockBar(
-                    tab: $tab,
+                    tab: $router.tab,
                     // 没有正在播放的歌时，收缩态没有意义（中间只会显示「未播放」），
                     // 所以这时候强制保持展开
                     collapsed: hub.collapsed && engine.current != nil,
@@ -146,7 +155,7 @@ struct LegacyRoot: View {
 
     @ViewBuilder
     private var content: some View {
-        switch tab {
+        switch router.tab {
         case .home: HomeView()
         case .rank: RankView()
         case .mine: MineView()

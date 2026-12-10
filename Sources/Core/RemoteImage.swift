@@ -174,6 +174,28 @@ final class ImageLoader: @unchecked Sendable {
         }
     }
 
+    /// 当前磁盘缓存体积（字节）
+    func cacheSize() -> Int64 {
+        let keys: [URLResourceKey] = [.fileSizeKey]
+        guard let files = try? FileManager.default.contentsOfDirectory(
+            at: dir, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles]
+        ) else { return 0 }
+        return files.reduce(Int64(0)) { sum, f in
+            sum + Int64((try? f.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        }
+    }
+
+    /// 设置里的「清除图片缓存」。只删封面文件，不动收藏/歌单/本地音乐。
+    func clearCache() {
+        mem.removeAllObjects()
+        lock.lock()
+        inflight.removeAll()
+        lock.unlock()
+        try? FileManager.default.removeItem(at: dir)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        URLCache.shared.removeAllCachedResponses()
+    }
+
     /// 落盘文件名。Swift 的 hashValue 每次启动都变，不能拿来当缓存键。
     static func fileKey(_ s: String) -> String {
         var h: UInt64 = 0xcbf2_9ce4_8422_2325
@@ -229,5 +251,3 @@ struct RemoteImage: View {
         }
     }
 }
-</content>
-</invoke>

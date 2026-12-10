@@ -22,6 +22,7 @@ struct PlayerView: View {
     @State private var showingQueue = false
     @State private var showingAdd = false
     @State private var showingLyrics = true
+    @State private var swipeX: CGFloat = 0
 
     private var song: Song? { engine.current }
     private var accent: Color {
@@ -133,6 +134,9 @@ struct PlayerView: View {
                     Spacer(minLength: 0)
                     Cover(url: song?.cover ?? "", size: 280, radius: 18)
                         .shadow(color: .black.opacity(0.18), radius: 24, y: 12)
+                        .offset(x: swipeX)
+                        .scaleEffect(1 - min(abs(swipeX) / 2600, 0.05))
+                        .simultaneousGesture(trackSwipe)
                     Spacer(minLength: 0)
                 }
             }
@@ -275,11 +279,40 @@ struct PlayerView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             circleButton("heart.fill", on: song.map { library.isFavorite($0) } == true) {
-                if let s = song { _ = library.toggleFavorite(s) }
+                if let s = song {
+                    _ = library.toggleFavorite(s)
+                    Haptics.success()
+                }
             }
             circleButton("plus", on: false) { showingAdd = true }
         }
         .padding(.top, 6)
+        .offset(x: swipeX * 0.4)
+        .simultaneousGesture(trackSwipe)
+    }
+
+    /// 左右滑切歌。只在横向位移明显大于纵向时接管，避免和上滑关闭、歌词滚动打架。
+    private var trackSwipe: some Gesture {
+        DragGesture(minimumDistance: 24)
+            .onChanged { v in
+                let w = v.translation.width
+                guard abs(w) > abs(v.translation.height) * 1.4 else { return }
+                swipeX = w
+            }
+            .onEnded { v in
+                let w = v.translation.width
+                let horizontal = abs(w) > abs(v.translation.height) * 1.4
+                if horizontal, w <= -70 {
+                    Haptics.tap()
+                    engine.next()
+                } else if horizontal, w >= 70 {
+                    Haptics.tap()
+                    engine.previous()
+                }
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                    swipeX = 0
+                }
+            }
     }
 
     private var iconRow: some View {
@@ -438,11 +471,18 @@ struct PlayerView: View {
 
     private var controls: some View {
         HStack(spacing: 34) {
-            controlButton("backward.fill", size: 50) { engine.previous() }
+            controlButton("backward.fill", size: 50) {
+                Haptics.tap()
+                engine.previous()
+            }
             controlButton(engine.isPlaying ? "pause.fill" : "play.fill", size: 66, primary: true) {
+                Haptics.tap(.medium)
                 engine.toggle()
             }
-            controlButton("forward.fill", size: 50) { engine.next() }
+            controlButton("forward.fill", size: 50) {
+                Haptics.tap()
+                engine.next()
+            }
         }
         .padding(.bottom, 14)
     }
@@ -582,29 +622,32 @@ struct QueueSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                ForEach(Array(engine.queue.enumerated()), id: \.element.id) { pair in
-                    Button {
-                        engine.jump(to: pair.offset)
-                    } label: {
+            ScrollViewReader { proxy in
+                List {
+                    ForEach(engine.queue) { song in
+                        let i = engine.queue.firstIndex(where: { $0.id == song.id }) ?? 0
+                        Button {
+                            Haptics.selection()
+                            engine.jump(to: i)
+                        } label: {
                         HStack(spacing: 10) {
-                            if pair.offset == engine.index {
+                            if i == engine.index {
                                 Image(systemName: engine.isPlaying ? "speaker.wave.2.fill" : "speaker.fill")
                                     .font(.system(size: 12))
                                     .foregroundStyle(Theme.tint)
                                     .frame(width: 16)
                             } else {
-                                Text("\(pair.offset + 1)")
+                                Text("\(i + 1)")
                                     .font(.system(size: 12).monospacedDigit())
                                     .foregroundStyle(Theme.label3)
                                     .frame(width: 16)
                             }
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(pair.element.name).font(.system(size: 14, weight: .medium)).lineLimit(1)
-                                Text(pair.element.artist).font(.system(size: 11)).foregroundStyle(Theme.label2).lineLimit(1)
+                                Text(song.name).font(.system(size: 14, weight: .medium)).lineLimit(1)
+                                Text(song.artist).font(.system(size: 11)).foregroundStyle(Theme.label2).lineLimit(1)
                             }
                             Spacer()
-                            Text(PlayerView.mmss(pair.element.duration))
+                            Text(PlayerView.mmss(song.duration))
                                 .font(.system(size: 11).monospacedDigit())
                                 .foregroundStyle(Theme.label3)
                         }
@@ -613,17 +656,36 @@ struct QueueSheet: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                        .buttonStyle(.plain)
+                        .id(song.id)
+                    }
+                    .onDelete { idx in
+                        Haptics.tap()
+                        engine.remove(at: idx)
+                    }
+                    .onMove { from, to in
+                        Haptics.selection()
+                        engine.move(fromOffsets: from, toOffset: to)
+                    }
                 }
-                .onDelete { engine.remove(at: $0) }
+                .listStyle(.plain)
+                .task {
+                    // 打开就定位到正在播的那首，队列几十上百首时不用手动找
+                    if let cur = engine.current?.id {
+                        try? await Task.sleep(nanoseconds: 60_000_000)
+                        proxy.scrollTo(cur, anchor: .center)
+                    }
+                }
             }
-            .listStyle(.plain)
             .navigationTitle("播放队列 (\(engine.queue.count))")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("清空") { engine.clearQueue() }
-                        .disabled(engine.queue.isEmpty)
+                    HStack(spacing: 12) {
+                        EditButton()
+                        Button("清空") { engine.clearQueue() }
+                            .disabled(engine.queue.isEmpty)
+                    }
                 }
             }
         }

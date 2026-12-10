@@ -26,6 +26,7 @@ struct SettingsSheet: View {
     @State private var backupDoc = BackupDocument(data: Data())
     @State private var tip: String?
     @State private var showingDiag = false
+    @State private var cacheSizeText = ""
 
     @ObservedObject private var remote = RemoteSources.shared
 
@@ -492,6 +493,21 @@ struct SettingsSheet: View {
         .contentShape(Rectangle())
     }
 
+    private func refreshCacheSize() {
+        Task {
+            let bytes = await Task.detached(priority: .utility) {
+                ImageLoader.shared.cacheSize()
+            }.value
+            await MainActor.run {
+                if bytes >= 1024 * 1024 {
+                    cacheSizeText = String(format: "%.1f MB · 点按清理", Double(bytes) / 1_048_576)
+                } else {
+                    cacheSizeText = "\(max(bytes / 1024, 0)) KB · 点按清理"
+                }
+            }
+        }
+    }
+
     private var dataTab: some View {
         VStack(spacing: 10) {
             // 备份放最前：这是唯一一样「丢了就找不回来」的东西
@@ -536,6 +552,16 @@ struct SettingsSheet: View {
                 }
                 .buttonStyle(.plain)
             }
+
+            card {
+                row(title: "清除图片缓存", sub: cacheSizeText.isEmpty ? "正在统计…" : cacheSizeText) {
+                    ImageLoader.shared.clearCache()
+                    Haptics.success()
+                    cacheSizeText = "0 KB · 已清理"
+                    tip = "封面缓存已清除，收藏、歌单和本地音乐不受影响"
+                }
+            }
+            .onAppear { refreshCacheSize() }
 
             card {
                 row(title: "收藏", sub: "\(library.favorites.count) 首") {

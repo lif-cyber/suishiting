@@ -143,3 +143,27 @@ struct DragToClose: ViewModifier {
         }
     }
 }
+
+// MARK: - 触感
+
+/// 全应用原来一处触感都没有：播放、收藏、切歌全靠视觉。
+/// 统一从这里出，强度只用三档，避免每个按钮各自乱给。
+enum Haptics {
+    static func tap(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light) {
+        let g = UIImpactFeedbackGenerator(style: style)
+        g.prepare()
+        g.impactOccurred()
+    }
+
+    static func selection() {
+        let g = UISelectionFeedbackGenerator()
+        g.prepare()
+        g.selectionChanged()
+    }
+
+    static func success() {
+        let g = UINotificationFeedbackGenerator()
+        g.prepare()
+        g.notificationOccurred(.success)
+    }
+}
