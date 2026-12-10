@@ -26,6 +26,24 @@ struct Song: Identifiable, Codable, Hashable {
     /// 本地歌同名 .lrc 的绝对路径（可选：老数据没有这个键也能解码）
     var lrcPath: String?
 
+    enum CodingKeys: String, CodingKey {
+        case id, name, artist, album, cover, duration, source, url, lrcPath
+    }
+
+    /// 自己写一遍解码，只为一件事：解出来的字面量先过 unescape 再进界面。
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(String.self, forKey: .id) ?? ""
+        name = Song.unescape(try c.decodeIfPresent(String.self, forKey: .name) ?? "")
+        artist = Song.unescape(try c.decodeIfPresent(String.self, forKey: .artist) ?? "")
+        album = Song.unescape(try c.decodeIfPresent(String.self, forKey: .album) ?? "")
+        cover = try c.decodeIfPresent(String.self, forKey: .cover) ?? ""
+        duration = try c.decodeIfPresent(TimeInterval.self, forKey: .duration) ?? 0
+        source = try c.decodeIfPresent(String.self, forKey: .source) ?? ""
+        url = try c.decodeIfPresent(String.self, forKey: .url) ?? ""
+        lrcPath = try c.decodeIfPresent(String.self, forKey: .lrcPath)
+    }
+
     init(
         id: String = "",
         name: String,
@@ -37,13 +55,56 @@ struct Song: Identifiable, Codable, Hashable {
         url: String = ""
     ) {
         self.id = id
-        self.name = name
-        self.artist = artist
-        self.album = album
+        self.name = Song.unescape(name)
+        self.artist = Song.unescape(artist)
+        self.album = Song.unescape(album)
         self.cover = cover
         self.duration = duration
         self.source = source
         self.url = url
+    }
+
+    /// 有些源（QQ 搜索最常见）把「&」这类字符原样吐成 `\u0026` 文本，
+    /// 不转义就直接显示成「队长\u0026 黄礼格」。这里统一还原成字符。
+    static func unescape(_ raw: String) -> String {
+        guard raw.contains("\\u") else { return raw }
+        var out = String()
+        var i = raw.startIndex
+        while i < raw.endIndex {
+            let ch = raw[i]
+            if ch == "\\" {
+                let u = raw.index(after: i)
+                if u < raw.endIndex, raw[u] == "u" {
+                    let start = raw.index(after: u)
+                    if let end = raw.index(start, offsetBy: 4, limitedBy: raw.endIndex),
+                       let code = UInt32(raw[start..<end], radix: 16) {
+                        var value = code
+                        var next = end
+                        // 代理对（emoji 之类）：\uD83C\uDFA7 → 一个字符
+                        if code >= 0xD800, code <= 0xDBFF, end < raw.endIndex, raw[end] == "\\" {
+                            let u2 = raw.index(after: end)
+                            if u2 < raw.endIndex, raw[u2] == "u" {
+                                let s2 = raw.index(after: u2)
+                                if let e2 = raw.index(s2, offsetBy: 4, limitedBy: raw.endIndex),
+                                   let low = UInt32(raw[s2..<e2], radix: 16),
+                                   low >= 0xDC00, low <= 0xDFFF {
+                                    value = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00)
+                                    next = e2
+                                }
+                            }
+                        }
+                        if let scalar = Unicode.Scalar(value) {
+                            out.unicodeScalars.append(scalar)
+                            i = next
+                            continue
+                        }
+                    }
+                }
+            }
+            out.append(ch)
+            i = raw.index(after: i)
+        }
+        return out
     }
 
     /// 跨源去重键：不同平台的 raw id 不可比，只能靠「规范化歌名 + 歌手」

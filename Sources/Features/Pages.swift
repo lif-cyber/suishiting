@@ -464,7 +464,10 @@ struct HomeView: View {
                         discovery
                     }
                 }
-                .padding(.horizontal, 16)
+                // 横向 ScrollView 会把 VStack 的「理想宽度」撑成内容总宽，
+                // 于是整块内容比屏幕还宽、两侧几乎顶到边。这里强制取父级宽度。
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 18)
                 .padding(.bottom, 16)
             }
             .scrollIndicators(.hidden)
@@ -628,14 +631,17 @@ struct HomeView: View {
             ZStack(alignment: .bottomLeading) {
                 Group {
                     if featureCovers.count >= 2 {
+                        // minWidth: 0 是必须的：只写 maxWidth 时 HStack 会按图片的
+                        // 理想宽度分配，三张封面的比例不一样，拼出来就一宽两窄。
                         HStack(spacing: 0) {
                             ForEach(Array(featureCovers.prefix(3).enumerated()), id: \.offset) { pair in
                                 RemoteImage(url: pair.element)
-                                    .frame(maxWidth: .infinity)
+                                    .frame(minWidth: 0, maxWidth: .infinity)
                                     .frame(height: 132)
                                     .clipped()
                             }
                         }
+                        .frame(maxWidth: .infinity)
                     } else {
                         LinearGradient(
                             colors: [Color(hex: 0x3A1F2A), Color(hex: 0xFA2D48), Color(hex: 0x7A2E5A)],
@@ -729,6 +735,7 @@ struct HomeView: View {
                 .buttonStyle(.plain)
             }
         }
+        .frame(maxWidth: .infinity)
     }
 
     private static let topicIcons = [
@@ -761,6 +768,7 @@ struct HomeView: View {
                 }
                 .padding(.vertical, 10)
             }
+            .frame(maxWidth: .infinity)
 
             SectionHead(title: "根据你喜爱的歌曲推荐", more: loadingRec ? "正在挑…" : "换一批") {
                 loadRecommend(force: true)
@@ -796,6 +804,7 @@ struct HomeView: View {
                     }
                     .padding(.vertical, 10)
                 }
+                .frame(maxWidth: .infinity)
             } else if loadingRec {
                 LoadingBlock(text: "正在按你的口味挑歌…")
             } else {
@@ -828,6 +837,8 @@ struct HomeView: View {
                 }
                 .padding(.vertical, 10)
             }
+            .frame(maxWidth: .infinity)
+
             SectionHead(title: "推荐歌单", more: loadingPlaylists ? "正在取…" : "换一批") {
                 loadPlaylists(force: true)
             }
@@ -1557,6 +1568,7 @@ struct RankView: View {
                         }
                         .padding(.vertical, 6)
                     }
+                    .frame(maxWidth: .infinity)
 
                     // 每个平台的头号榜做成一张大卡：排行榜页以前没有任何头图，一进来就是小封面列表
                     if let top = Charts.list(plat).first {
@@ -1634,8 +1646,8 @@ struct RankView: View {
                         .padding(.top, 2)
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 16)
+                .padding(.horizontal, 18)
+                .padding(.bottom, 18)
             }
             .scrollIndicators(.hidden)
             .trackScrollCollapse()
@@ -1989,6 +2001,49 @@ struct MineView: View {
 
                     SectionHead(title: "歌单", more: "新建") { newPlaylist = true }
 
+                    // 一张歌单都没有时不要只放一张 1/2 宽的虚线卡，右边会空一大块。
+                    // 空状态改成整行的横卡，把「怎么开始」说清楚。
+                    if library.playlists.isEmpty {
+                        Button { newPlaylist = true } label: {
+                            HStack(spacing: 12) {
+                                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                    .fill(Theme.tint.opacity(0.10))
+                                    .frame(width: 44, height: 44)
+                                    .overlay(
+                                        Image(systemName: "plus")
+                                            .font(.system(size: 18, weight: .semibold))
+                                            .foregroundStyle(Theme.tint)
+                                    )
+
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("新建歌单")
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .foregroundStyle(Theme.tint)
+                                    Text("把喜欢的歌攒成一张自己的歌单")
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(Theme.label3)
+                                }
+
+                                Spacer(minLength: 8)
+
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(Theme.label3)
+                            }
+                            .padding(.horizontal, 14)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .frame(height: 82)
+                            .background(
+                                RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.bg2)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .strokeBorder(Theme.sep, style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.top, 10)
+                    } else {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)],
                               spacing: 10) {
                         Button { newPlaylist = true } label: {
@@ -2047,17 +2102,10 @@ struct MineView: View {
                         }
                     }
                     .padding(.top, 10)
-
-                    if library.playlists.isEmpty {
-                        Text("还没有歌单，点「新建歌单」攒几张自己的。")
-                            .font(.system(size: 12))
-                            .foregroundStyle(Theme.label3)
-                            .frame(maxWidth: .infinity)
-                            .padding(.top, 14)
                     }
 
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 18)
                 .padding(.bottom, 16)
             }
             .scrollIndicators(.hidden)
@@ -2202,7 +2250,7 @@ struct LocalMusicView: View {
                     Button("从文件导入") { importing = true }
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 18)
+                        .padding(.horizontal, 16)
                         .padding(.vertical, 10)
                         .background(Capsule().fill(Theme.tint))
                         .padding(.top, 6)
