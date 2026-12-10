@@ -19,6 +19,9 @@ struct SearchPage: View {
     @State private var loadingMore = false
     @State private var lastKeyword = ""
     @State private var searchTask: Task<Void, Never>?
+    /// 打字联想：本地池没命中时，防抖后去音源捞歌手/歌名
+    @State private var suggestTask: Task<Void, Never>?
+    @State private var remoteWords: [String] = []
 
     @FocusState private var focused: Bool
     @ObservedObject private var library = Library.shared
@@ -60,9 +63,19 @@ struct SearchPage: View {
             // 清空输入就回到空白态；改词只切到预测层（不重置 searched，
             // 免得刚提交的结果被下一帧的 onChange 抹掉）
             .onChange(of: router.searchText) { _, v in
-                if v.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                let kw = v.trimmingCharacters(in: .whitespacesAndNewlines)
+                // 联想：停顿 350ms 才发，连打不会打出一串请求
+                suggestTask?.cancel()
+                remoteWords = []
+                guard !kw.isEmpty else {
                     results = []
                     searched = false
+                    return
+                }
+                suggestTask = Task {
+                    try? await Task.sleep(nanoseconds: 350_000_000)
+                    guard !Task.isCancelled else { return }
+                    await refreshRemote(kw)
                 }
             }
         }
@@ -138,20 +151,57 @@ struct SearchPage: View {
         !typed.isEmpty && typed != lastKeyword && !suggestions.isEmpty
     }
 
-    /// 输入预测：历史词优先，再补热词池，按「包含关键词」过滤
+    /// 本地词池：搜索历史 + 热词 + 自己收藏/最近播放/歌单里的歌手和歌名。
+    /// 原来只有几十个词，输入框里打个「周杰伦」会一条建议都没有；
+    /// 把用户自己的曲库也算进来，常见词零延迟就能命中。
+    private var localWords: [String] {
+        var out: [String] = []
+        out.append(contentsOf: library.topSearchWords(8))
+        out.append(contentsOf: HomeFeeds.hotWords)
+        for s in library.favorites { out.append(s.artist); out.append(s.name) }
+        for s in library.recent.prefix(40) { out.append(s.artist); out.append(s.name) }
+        for p in library.playlists { for s in p.songs.prefix(40) { out.append(s.name) } }
+        return out
+    }
+
+    /// 输入预测：本地命中优先，不够再补音源联想
     private var suggestions: [String] {
         let kw = typed
         guard !kw.isEmpty else { return [] }
 
         var seen = Set<String>()
         var out: [String] = []
-        for w in library.topSearchWords(8) + HomeFeeds.hotWords {
-            guard w.localizedCaseInsensitiveContains(kw) else { continue }
+        for w in localWords {
+            guard !w.isEmpty, w.localizedCaseInsensitiveContains(kw) else { continue }
             guard w.localizedCaseInsensitiveCompare(kw) != .orderedSame else { continue }
             if seen.insert(w).inserted { out.append(w) }
             if out.count >= 8 { break }
         }
+        for w in remoteWords where out.count < 8 {
+            if seen.insert(w).inserted { out.append(w) }
+        }
         return out
+    }
+
+    /// 打字时去音源捞一批歌手名/歌名当联想词（先歌手，再歌名）
+    private func refreshRemote(_ kw: String) async {
+        let sources = library.prefs.enabledSources
+        let list = await SourceRegistry.search(kw, sources: sources, page: 1)
+        guard !Task.isCancelled else { return }
+
+        var out: [String] = []
+        var seen = Set<String>()
+        for s in list {
+            let artist = s.artist.trimmingCharacters(in: .whitespaces)
+            if !artist.isEmpty, seen.insert(artist).inserted { out.append(artist) }
+            if out.count >= 3 { break }
+        }
+        for s in list {
+            let name = s.name.trimmingCharacters(in: .whitespaces)
+            if !name.isEmpty, seen.insert(name).inserted { out.append(name) }
+            if out.count >= 8 { break }
+        }
+        await MainActor.run { remoteWords = out }
     }
 
     private var suggestionList: some View {
