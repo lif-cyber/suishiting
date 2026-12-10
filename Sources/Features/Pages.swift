@@ -553,7 +553,7 @@ struct HomeView: View {
             }
             .buttonStyle(.plain)
         }
-        .padding(.top, 12)
+        .padding(.top, 14)
     }
 
     private var suggestions: [String] {
@@ -749,6 +749,7 @@ struct HomeView: View {
             // 原来这里是一排纯文字灰胶囊 + 一块纯红按钮，看起来像筛选栏，
             // 跟下面有封面的内容卡不是一套视觉语言。
             todayCard
+                .padding(.top, 14)
 
             topicRow
                 .padding(.top, 10)

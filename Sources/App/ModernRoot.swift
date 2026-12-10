@@ -24,35 +24,55 @@ struct ModernRoot: View {
     @Namespace private var playerNS
 
     var body: some View {
+        // 没在放歌时不要把 accessory 挂上去：返回空内容时系统仍会画一条白胶囊，
+        // 它不占安全区、却压在页面内容上（截图里就挡在「排行榜 每日更新」上面）。
+        // 26.1 起有 isEnabled 可以真正隐藏，26.0 只能走老写法。
+        if #available(iOS 26.1, *) {
+            tabbed
+                .tabViewBottomAccessory(isEnabled: engine.current != nil) {
+                    playerAccessory
+                }
+        } else {
+            tabbed
+                .tabViewBottomAccessory {
+                    if engine.current != nil { playerAccessory }
+                }
+        }
+    }
+
+    private var playerAccessory: some View {
+        MiniBar(
+            onTap: openPlayer,
+            onOpenQueue: { showQueue = true },
+            glass: false,
+            playerNS: playerNS
+        )
+    }
+
+    private var tabbed: some View {
         TabView(selection: $router.tab) {
             Tab("主页", systemImage: "house", value: AppTab.home) {
                 HomeView()
+                    .softBottomBlur()
             }
             Tab("排行榜", systemImage: "chart.bar", value: AppTab.rank) {
                 RankView()
+                    .softBottomBlur()
             }
             Tab("我的", systemImage: "person.crop.circle", value: AppTab.mine) {
                 MineView()
+                    .softBottomBlur()
             }
             // role: .search 是唯一能在最小化后保留下来的标签。
             // 苹果的 Music 右边那个圆钮就是它——原本想给「我的」用
             // TabRole.prominent，但 Xcode 26 的 SDK 里还没有这个符号。
             Tab(value: AppTab.search, role: .search) {
                 SearchPage()
+                    .softBottomBlur()
             }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
         .onChange(of: router.tab) { _, _ in Haptics.selection() }
-        .tabViewBottomAccessory {
-            if engine.current != nil {
-                MiniBar(
-                    onTap: openPlayer,
-                    onOpenQueue: { showQueue = true },
-                    glass: false,
-                    playerNS: playerNS
-                )
-            }
-        }
         .environmentObject(hub)
         // 播放页：iOS 18 的系统 zoom 转场。
         //
