@@ -35,7 +35,6 @@ enum AppTab: String, CaseIterable, Identifiable {
 
 /// 全局当前 tab。空态里的“去主页逛逛”和以后任何跨页跳转都从这里改，
 /// 两个根视图（iOS 26 / 旧版）共用同一个状态。
-@MainActor
 final class AppRouter: ObservableObject {
     static let shared = AppRouter()
     @Published var tab: AppTab = .home
