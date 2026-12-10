@@ -445,6 +445,7 @@ struct HomeView: View {
 
     @FocusState private var focused: Bool
     @ObservedObject private var library = Library.shared
+    @ObservedObject private var router = AppRouter.shared
 
     var body: some View {
         NavigationStack {
@@ -452,18 +453,7 @@ struct HomeView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ScrollTopSentinel()
                     header
-                    searchBar
-
-                    // 输入中先给预测；等防抖搜出结果后自动让位给结果列表
-                    if focused, !searching, results.isEmpty, !suggestions.isEmpty {
-                        suggestionList
-                    }
-
-                    if searched {
-                        resultBlock
-                    } else {
-                        discovery
-                    }
+                    discovery
                 }
                 // 横向 ScrollView 会把 VStack 的「理想宽度」撑成内容总宽，
                 // 于是整块内容比屏幕还宽、两侧几乎顶到边。这里强制取父级宽度。
@@ -482,16 +472,9 @@ struct HomeView: View {
                 // 六张榜单卡的封面在进页面时就预热，别等滚动到才开始下载
                 Charts.prefetchCovers(Charts.featured)
             }
-            .onChange(of: query) { _, q in
-                // 打字停顿 700ms 自动搜一次；手动回车/点按钮走 run()
-                debounce?.cancel()
-                let kw = q.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard kw.count >= 2 else { return }
-                debounce = Task {
-                    try? await Task.sleep(nanoseconds: 700_000_000)
-                    guard !Task.isCancelled else { return }
-                    await MainActor.run { searchNow(kw, record: false) }
-                }
+            .onChange(of: query) { _, _ in
+                // 首页已经不承载搜索了（搜索归底部「搜索」标签），
+                // 这里只保留状态占位，不再触发搜索
             }
             .sheet(isPresented: $showSettings) {
                 SettingsSheet().presentationDetents([.large])
@@ -695,7 +678,10 @@ struct HomeView: View {
             HStack(spacing: 8) {
                 ForEach(Array(chips.enumerated()), id: \.offset) { pair in
                     Button {
-                        query = pair.element; run()
+                        // 搜索归底部「搜索」标签：把关键词交给搜索页，切过去自动搜一次
+                        Haptics.tap()
+                        router.searchSeed = pair.element
+                        router.tab = .search
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: Self.topicIcons[pair.offset % Self.topicIcons.count])
@@ -1066,8 +1052,8 @@ struct HomeView: View {
                 mixing = false
                 if songs.isEmpty {
                     // 一个都没收到（网络或音源全挂）就退回普通搜索
-                    query = HomeFeeds.mixFallbackWord()
-                    run()
+                    router.searchSeed = HomeFeeds.mixFallbackWord()
+                    router.tab = .search
                 } else {
                     mixCount = songs.count
                     MusicEngine.shared.play(songs, startAt: 0)

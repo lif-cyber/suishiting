@@ -38,6 +38,9 @@ enum AppTab: String, CaseIterable, Identifiable {
 final class AppRouter: ObservableObject {
     static let shared = AppRouter()
     @Published var tab: AppTab = .home
+    /// 首页不再有搜索框，点话题胶囊/兜底搜索时把关键词交给搜索页：
+    /// 先写这个、再切到搜索 tab，搜索页出现后自动带词搜一次。
+    @Published var searchSeed: String = ""
 }
 
 /// 入口分流：iOS 26 用系统的 TabView（原生最小化 + bottom accessory），

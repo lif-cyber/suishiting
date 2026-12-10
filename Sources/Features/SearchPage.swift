@@ -17,6 +17,9 @@ struct SearchPage: View {
 
     @FocusState private var focused: Bool
     @ObservedObject private var library = Library.shared
+    @ObservedObject private var router = AppRouter.shared
+    /// 已经消费过的种子词。首页连着点两个胶囊时，同一个词不能重复消费
+    @State private var consumedSeed = ""
 
     var body: some View {
         NavigationStack {
@@ -37,7 +40,19 @@ struct SearchPage: View {
             }
             .background(Theme.bg)
             .navigationBarHidden(true)
+            .onAppear { consumeSeed() }
+            .onChange(of: router.searchSeed) { _, _ in consumeSeed() }
+            .onChange(of: router.tab) { _, _ in consumeSeed() }
         }
+    }
+
+    /// 首页把关键词交过来（并已切到本 tab）就自动搜一次
+    private func consumeSeed() {
+        let seed = router.searchSeed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !seed.isEmpty, seed != consumedSeed else { return }
+        consumedSeed = seed
+        query = seed
+        run(seed)
     }
 
     private var searchBar: some View {

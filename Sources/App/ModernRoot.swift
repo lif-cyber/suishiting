@@ -37,7 +37,10 @@ struct ModernRoot: View {
             // role: .search 是唯一能在最小化后保留下来的标签。
             // 苹果的 Music 右边那个圆钮就是它——原本想给「我的」用
             // TabRole.prominent，但 Xcode 26 的 SDK 里还没有这个符号。
-            Tab(value: AppTab.search, role: .search) {
+            // 四个标签连成一条，不再把搜索拆成右侧独立圆钮。
+            // role: .search 会让系统把这个标签单独摘出来（Apple Music 那种右边一个圆钮），
+            // 用户要的是一整条四个并排，所以用普通标签。
+            Tab("搜索", systemImage: "magnifyingglass", value: AppTab.search) {
                 SearchPage()
             }
         }
