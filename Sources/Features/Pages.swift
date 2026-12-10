@@ -1591,6 +1591,8 @@ struct RankView: View {
                         .padding(.vertical, 6)
                     }
                     .frame(maxWidth: .infinity)
+                    .contentMargins(.horizontal, 18, for: .scrollContent)
+                    .padding(.horizontal, -18)
 
                     // 每个平台的头号榜做成一张大卡：排行榜页以前没有任何头图，一进来就是小封面列表
                     if let top = Charts.list(plat).first {
