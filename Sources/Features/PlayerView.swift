@@ -216,8 +216,9 @@ struct PlayerView: View {
                                     // 当前行走真逐字。时间轴交给 TimelineView 逐帧推，
                                     // 而不是等 0.1s 的状态刷新：字只有 0.3s，
                                     // 靠状态推必然是一格一格跳。
-                                    // 不设 paused：暂停后拖进度条也要立刻重画。
-                                    TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { _ in
+                                    // 暂停时把时间轴停掉：暂停状态下 30fps 重绘纯属白烧电，
+                                    // 拖进度条/切行时 body 仍会因 lineIndex 变化重算一次。
+                                    TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !engine.isPlaying)) { _ in
                                         karaokeLine(line, now: engine.lyricNowLive)
                                     }
                                 } else {

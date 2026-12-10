@@ -190,8 +190,10 @@ struct SongRow: View {
     var showCover: Bool = true
     var onTap: () -> Void
 
-    @ObservedObject private var library = Library.shared
-    @ObservedObject private var engine = MusicEngine.shared
+    // 不再整行订阅 MusicEngine：它每 0.25 秒发一次 time，一屏二十行就是每 0.25 秒
+    // 重绘二十次。这里只订阅「队列 / 当前下标 / 播放状态 / 收藏」四个低频信号。
+    @State private var isCurrent = false
+    @State private var isFav = false
 
     var body: some View {
         Button(action: onTap) {
@@ -210,7 +212,7 @@ struct SongRow: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(song.name)
                         .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(engine.current?.dedupeKey == song.dedupeKey ? Theme.tint : Theme.label)
+                        .foregroundStyle(isCurrent ? Theme.tint : Theme.label)
                         .lineLimit(1)
                     Text(song.artist.isEmpty ? song.sourceLabel : song.artist)
                         .font(.system(size: 12))
@@ -220,7 +222,7 @@ struct SongRow: View {
 
                 Spacer(minLength: 6)
 
-                if library.isFavorite(song) {
+                if isFav {
                     Image(systemName: "heart.fill")
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.tint)
@@ -228,17 +230,18 @@ struct SongRow: View {
 
                 Menu {
                     Button {
-                        _ = library.toggleFavorite(song)
+                        _ = Library.shared.toggleFavorite(song)
+                        sync()
                     } label: {
-                        Label(library.isFavorite(song) ? "取消收藏" : "收藏", systemImage: "heart")
+                        Label(Library.shared.isFavorite(song) ? "取消收藏" : "收藏", systemImage: "heart")
                     }
                     Button {
-                        engine.playNext(song)
+                        MusicEngine.shared.playNext(song)
                     } label: {
                         Label("下一首播放", systemImage: "text.insert")
                     }
                     Button {
-                        engine.append([song])
+                        MusicEngine.shared.append([song])
                     } label: {
                         Label("添加到队列末尾", systemImage: "text.append")
                     }
@@ -256,6 +259,16 @@ struct SongRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(RowPressStyle())
+        .onAppear { sync() }
+        .onReceive(MusicEngine.shared.$index) { _ in sync() }
+        .onReceive(MusicEngine.shared.$isPlaying) { _ in sync() }
+        .onReceive(MusicEngine.shared.$queue) { _ in sync() }
+        .onReceive(Library.shared.$favorites) { _ in sync() }
+    }
+
+    private func sync() {
+        isCurrent = MusicEngine.shared.current?.dedupeKey == song.dedupeKey
+        isFav = Library.shared.isFavorite(song)
     }
 }
 
@@ -272,7 +285,7 @@ struct Cover: View {
                 .font(.system(size: size * 0.34))
                 .foregroundStyle(Theme.label3)
             if !url.isEmpty {
-                RemoteImage(url: url)
+                RemoteImage(url: url, maxPixel: Int(size * 3))
                     .frame(width: size, height: size)
             }
         }
@@ -298,7 +311,7 @@ struct ChartCover: View {
             )
 
             if let url, !url.isEmpty {
-                RemoteImage(url: url)
+                RemoteImage(url: url, maxPixel: Int(size * 3))
             } else {
                 // 取图期间也给个明确的图形，不要只剩一块渐变 + 标题，
                 // 那样看起来像「这张卡本来就只有字」
@@ -724,7 +737,7 @@ struct HomeView: View {
             }
 
             SectionHead(title: "根据你喜爱的歌曲推荐", more: loadingRec ? "正在挑…" : "换一批") {
-                loadRecommend()
+                loadRecommend(force: true)
             }
 
             if !recommend.isEmpty {
@@ -973,11 +986,11 @@ struct HomeView: View {
         }
     }
 
-    private func loadRecommend() {
+    private func loadRecommend(force: Bool = false) {
         guard !loadingRec else { return }
         loadingRec = true
         Task {
-            let list = await HomeFeeds.recommend()
+            let list = await HomeFeeds.recommend(force: force)
             await MainActor.run {
                 recommend = list
                 loadingRec = false
@@ -1034,7 +1047,7 @@ struct MoodCard: View {
         ZStack(alignment: .topLeading) {
             Group {
                 if let cover, !cover.isEmpty {
-                    RemoteImage(url: cover)
+                    RemoteImage(url: cover, maxPixel: Int(width * 3))
                         .frame(width: width, height: height)
                         .scaleEffect(1.3)
                         .blur(radius: 16)
@@ -1368,7 +1381,11 @@ enum HomeFeeds {
     // 取分数最高的几个当种子，去各音源搜，再把听过的、收藏过的剔掉。
     // 优点是完全本地、不需要账号；缺点是没有协同过滤，冷启动阶段只能靠搜索词。
 
-    static func recommend(limit: Int = 12) async -> [Song] {
+    /// 5 分钟结果缓存：同一批种子重复点“换一批”会连打三组搜索，
+    /// 缓存只作用于自动加载，手动换一批（force: true）永远重新搜。
+    private static var recCache: (key: String, at: Date, songs: [Song])?
+
+    static func recommend(limit: Int = 12, force: Bool = false) async -> [Song] {
         let lib = Library.shared
 
         var artistScore: [String: Int] = [:]
@@ -1380,6 +1397,14 @@ enum HomeFeeds {
         var seeds = artists
         if seeds.isEmpty { seeds = lib.topSearchWords(2) }
         if seeds.isEmpty { seeds = ["华语 流行"] }
+
+        let cacheKey = seeds.joined(separator: "|") + "#\(limit)"
+        if !force,
+           let hit = recCache,
+           hit.key == cacheKey,
+           Date().timeIntervalSince(hit.at) < 300 {
+            return hit.songs
+        }
 
         let sources = lib.prefs.enabledSources
         let known = Set((lib.favorites + Array(lib.recent.prefix(120))).map { $0.dedupeKey })
@@ -1412,6 +1437,7 @@ enum HomeFeeds {
             capped.append(s)
             if capped.count >= limit { break }
         }
+        recCache = (cacheKey, Date(), capped)
         return capped
     }
 
@@ -1860,7 +1886,7 @@ struct PlaylistMosaic: View {
                 .font(.system(size: 13))
                 .foregroundStyle(Theme.label3)
             if songs.count > i, !songs[i].cover.isEmpty {
-                RemoteImage(url: songs[i].cover)
+                RemoteImage(url: songs[i].cover, maxPixel: 300)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .clipped()
             }
