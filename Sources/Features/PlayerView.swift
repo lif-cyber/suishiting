@@ -620,13 +620,27 @@ struct QueueSheet: View {
     @ObservedObject private var engine = MusicEngine.shared
     @Environment(\.dismiss) private var dismiss
 
+    /// 编辑态自己管。
+    /// 用系统 `EditButton()` 时，进/退编辑由 List 逐行插入「−」和拖拽手柄，
+    /// 每行各走一遍隐式动画，看上去就是一排歌从左右左右错开地闪一下；
+    /// 队列上百首时还要对每行跑一次 firstIndex，进编辑那一下更卡。
+    /// 这里换成自绘按钮 + 整块一次性切换（不带动画），行号也改成一次遍历。
+    @State private var editing = false
+
+    private var editBinding: Binding<EditMode> {
+        .constant(editing ? .active : .inactive)
+    }
+
     var body: some View {
         NavigationStack {
             ScrollViewReader { proxy in
                 List {
-                    ForEach(engine.queue) { song in
-                        let i = engine.queue.firstIndex(where: { $0.id == song.id }) ?? 0
+                    ForEach(Array(engine.queue.enumerated()), id: \.element.id) { pair in
+                        let i = pair.offset
+                        let song = pair.element
                         Button {
+                            // 编辑态下点行是选行/拖动，不该顺手切歌
+                            guard !editing else { return }
                             Haptics.selection()
                             engine.jump(to: i)
                         } label: {
@@ -669,6 +683,9 @@ struct QueueSheet: View {
                     }
                 }
                 .listStyle(.plain)
+                .environment(\.editMode, editBinding)
+                // 进/退编辑只有一次布局变化，不需要行级别的过渡
+                .transaction { $0.animation = nil }
                 .task {
                     // 打开就定位到正在播的那首，队列几十上百首时不用手动找
                     if let cur = engine.current?.id {
@@ -682,7 +699,13 @@ struct QueueSheet: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     HStack(spacing: 12) {
-                        EditButton()
+                        Button(editing ? "完成" : "编辑") {
+                            Haptics.tap()
+                            var t = Transaction()
+                            t.animation = nil
+                            withTransaction(t) { editing.toggle() }
+                        }
+                        .disabled(engine.queue.isEmpty)
                         Button("清空") { engine.clearQueue() }
                             .disabled(engine.queue.isEmpty)
                     }
