@@ -737,6 +737,8 @@ struct HomeView: View {
             }
         }
         .frame(maxWidth: .infinity)
+        .contentMargins(.horizontal, 18, for: .scrollContent)
+        .padding(.horizontal, -18)
     }
 
     /// 一行三张卡，且**留出余量**，永远不给裁切线碰到：
@@ -752,6 +754,10 @@ struct HomeView: View {
     ]
 
 
+    // 横向行一律「铺到屏幕边」：行自身用 .padding(.horizontal, -18) 撑出外层 18pt，
+    // 呼吸位改由 .contentMargins 加在行内容里。这样滑动时卡片是在屏幕物理边缘被裁掉，
+    // 不会再先撞上一条白色裁切线（1.0.15~1.0.18 的「左右白边」就是裁切线露出的底色）。
+    // 注意：不要再加任何渐隐/mask——淡出后露出的也是底色，看着同样像白条。
     private var discovery: some View {
         VStack(alignment: .leading, spacing: 0) {
             // 今日新发现：一张全宽大卡（封面层叠 + 黑渐变），点击直接放今天的混播。
@@ -779,6 +785,8 @@ struct HomeView: View {
                 .padding(.vertical, 10)
             }
             .frame(maxWidth: .infinity)
+            .contentMargins(.horizontal, 18, for: .scrollContent)
+            .padding(.horizontal, -18)
 
             SectionHead(title: "根据你喜爱的歌曲推荐", more: loadingRec ? "正在挑…" : "换一批") {
                 loadRecommend(force: true)
@@ -815,6 +823,8 @@ struct HomeView: View {
                     .padding(.vertical, 10)
                 }
                 .frame(maxWidth: .infinity)
+            .contentMargins(.horizontal, 18, for: .scrollContent)
+            .padding(.horizontal, -18)
             } else if loadingRec {
                 LoadingBlock(text: "正在按你的口味挑歌…")
             } else {
@@ -848,6 +858,8 @@ struct HomeView: View {
                 .padding(.vertical, 10)
             }
             .frame(maxWidth: .infinity)
+            .contentMargins(.horizontal, 18, for: .scrollContent)
+            .padding(.horizontal, -18)
 
             SectionHead(title: "推荐歌单", more: loadingPlaylists ? "正在取…" : "换一批") {
                 loadPlaylists(force: true)
