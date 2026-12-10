@@ -316,6 +316,9 @@ final class Library: ObservableObject {
     @Published var searchWords: [String: Int] = [:]
     /// 从手机里导入的本地歌
     @Published var localSongs: [Song] = []
+    /// 最近搜索点开过的歌。系统「最近搜索」列表要显示封面和「歌曲 · 歌手」，
+    /// 光有词是不够的，所以把实体也记下来。
+    @Published var recentSearchSongs: [Song] = []
 
     private let favoritesFile = "favorites.json"
     private let playlistsFile = "playlists.json"
@@ -323,6 +326,7 @@ final class Library: ObservableObject {
     private let prefsFile = "prefs.json"
     private let searchFile = "searchwords.json"
     private let localFile = "localsongs.json"
+    private let recentSearchFile = "recentsearchsongs.json"
 
     private init() {
         favorites = Store.load([Song].self, favoritesFile) ?? []
@@ -331,6 +335,7 @@ final class Library: ObservableObject {
         prefs = Store.load(Prefs.self, prefsFile) ?? Prefs()
         searchWords = Store.load([String: Int].self, searchFile) ?? [:]
         localSongs = Store.load([Song].self, localFile) ?? []
+        recentSearchSongs = Store.load([Song].self, recentSearchFile) ?? []
     }
 
     func flush() {
@@ -359,6 +364,24 @@ final class Library: ObservableObject {
     func clearSearchWords() {
         searchWords.removeAll()
         Store.save(searchWords, searchFile)
+    }
+
+    /// 记一条「最近搜索」实体（歌曲）
+    func recordSearchSong(_ song: Song) {
+        recentSearchSongs.removeAll { $0.dedupeKey == song.dedupeKey }
+        recentSearchSongs.insert(song, at: 0)
+        if recentSearchSongs.count > 10 {
+            recentSearchSongs.removeLast(recentSearchSongs.count - 10)
+        }
+        Store.save(recentSearchSongs, recentSearchFile)
+    }
+
+    /// 清空「最近搜索」（词和实体一起清，苹果那个红色「清除」就是这行为）
+    func clearRecentSearches() {
+        searchWords.removeAll()
+        recentSearchSongs.removeAll()
+        Store.save(searchWords, searchFile)
+        Store.save(recentSearchSongs, recentSearchFile)
     }
 
     /// 「熟悉」用：按次数从高到低取几个词

@@ -39,7 +39,9 @@ struct SearchPage: View {
 
                 // 输入框交给系统（TabView 上的 .searchable，见 ModernRoot），
                 // 这里只管「预测词 → 结果」两层内容
-                if showingSuggestions {
+                // iOS 26 起预测走系统的搜索建议容器（.searchSuggestions，见下方），
+                // 低版本没有这套，回退到页面内列表
+                if #unavailable(iOS 26.0), showingSuggestions {
                     suggestionList
                 } else if searching {
                     ProgressView()
@@ -48,17 +50,28 @@ struct SearchPage: View {
                 } else if searched && results.isEmpty {
                     emptyState
                 } else if results.isEmpty {
-                    idleState
+                    recentList
                 } else {
                     resultList
                 }
             }
             .background(Theme.bg)
             .navigationBarHidden(true)
+            // 点空白处收键盘。系统的搜索框焦点不在我们手里，
+            // 直接叫第一响应者 resign 是唯一可靠的办法；
+            // 用 simultaneousGesture 是为了不抢走列表行的点击。
+            .simultaneousGesture(
+                TapGesture().onEnded { endEditing() }
+            )
             .onAppear { consumeSeed() }
             .onChange(of: router.searchSeed) { _, _ in consumeSeed() }
             .onChange(of: router.tab) { _, _ in consumeSeed() }
             // 系统搜索框里一回车就搜
+            .searchSuggestions {
+                if showingSuggestions, #available(iOS 26.0, *) {
+                    suggestionList
+                }
+            }
             .onSubmit(of: .search) { run(router.searchText) }
             // 清空输入就回到空白态；改词只切到预测层（不重置 searched，
             // 免得刚提交的结果被下一帧的 onChange 抹掉）
@@ -140,6 +153,12 @@ struct SearchPage: View {
         .padding(.horizontal, 16)
         .padding(.top, 8)
         .padding(.bottom, 10)
+    }
+
+    private func endEditing() {
+        UIApplication.shared.sendAction(
+            #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil
+        )
     }
 
     private var typed: String {
@@ -236,6 +255,7 @@ struct SearchPage: View {
             LazyVStack(spacing: 0) {
                 ForEach(Array(results.enumerated()), id: \.element.id) { pair in
                     SongRow(song: pair.element, index: pair.offset) {
+                        library.recordSearchSong(pair.element)
                         MusicEngine.shared.play(results, startAt: pair.offset)
                     }
                     if pair.offset < results.count - 1 {
@@ -269,6 +289,98 @@ struct SearchPage: View {
     }
 
     @ViewBuilder
+    /// 最近搜索。行结构照苹果：封面 + 名称 + 「歌曲 · 歌手」+ 右侧菜单。
+    /// 全部用系统 List / Section / Menu，分隔线、滚动、滑动、键盘收起都由系统管。
+    private var recentList: some View {
+        List {
+            if library.recentSearchSongs.isEmpty {
+                VStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 30))
+                        .foregroundStyle(Theme.label3)
+                    Text("搜点什么")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(Theme.label2)
+                    Text("歌名、歌手都行；几个源同时问")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.label3)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.top, 60)
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+            } else {
+                Section {
+                    ForEach(library.recentSearchSongs) { song in
+                        recentRow(song)
+                    }
+                } header: {
+                    HStack {
+                        Text("最近搜索")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Theme.label)
+                        Spacer()
+                        Button("清除") {
+                            Haptics.tap()
+                            library.clearRecentSearches()
+                        }
+                        .font(.system(size: 13))
+                        .foregroundStyle(.red)
+                    }
+                    .textCase(nil)
+                }
+            }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(Theme.bg)
+        .scrollDismissesKeyboard(.immediately)
+    }
+
+    private func recentRow(_ song: Song) -> some View {
+        HStack(spacing: 12) {
+            Cover(url: song.cover, size: 44, radius: 10)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(song.name)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Theme.label)
+                    .lineLimit(1)
+                Text(song.artist.isEmpty ? "歌曲" : "歌曲 · \(song.artist)")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.label2)
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 8)
+
+            Menu {
+                Button {
+                    router.searchText = song.name
+                    run(song.name)
+                } label: {
+                    Label("搜这首歌", systemImage: "magnifyingglass")
+                }
+                Button {
+                    MusicEngine.shared.play([song], startAt: 0)
+                } label: {
+                    Label("播放", systemImage: "play.fill")
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 14))
+                    .foregroundStyle(Theme.label2)
+                    .frame(width: 32, height: 32)
+                    .contentShape(Rectangle())
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            library.recordSearchSong(song)
+            MusicEngine.shared.play([song], startAt: 0)
+        }
+    }
+
     private var idleState: some View {
         let history = library.topSearchWords(12)
         // 词池和心情词会重叠，先顺序去重再取 8 个，否则 ForEach 里 id 重复
