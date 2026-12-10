@@ -37,21 +37,12 @@ struct ModernRoot: View {
             // role: .search 是唯一能在最小化后保留下来的标签。
             // 苹果的 Music 右边那个圆钮就是它——原本想给「我的」用
             // TabRole.prominent，但 Xcode 26 的 SDK 里还没有这个符号。
-            // 跟苹果 Music 一样：搜索标签带 role: .search。
-            // 展开时它就在这一条里的最右边（四个并排），
-            // 滚动收起时系统会把它单摘成右边的圆钮，留下「当前标签 + 搜索」两个。
-            Tab(value: AppTab.search, role: .search) {
+            // 普通标签，四个并排成一条（不要 role: .search ——
+            // 那个角色会让系统把搜索单摘成右侧圆钮）
+            Tab("搜索", systemImage: "magnifyingglass", value: AppTab.search) {
                 SearchPage()
             }
         }
-        // 搜索标签必须配这一个修饰符才是「搜索标签」：
-        // 少了它，系统只按一个独立搜索按钮渲染（右侧单独圆钮）；
-        // 有了它，搜索并进底部那条，选中时才展开输入框。
-        .searchable(
-            text: $router.searchText,
-            placement: .navigationBarDrawer(displayMode: .always),
-            prompt: "艺人、歌曲、歌词以及更多内容"
-        )
         .tabBarMinimizeBehavior(.onScrollDown)
         .onChange(of: router.tab) { _, _ in Haptics.selection() }
         // 没有歌也照样留这一条（苹果就是常驻）：

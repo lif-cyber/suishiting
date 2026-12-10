@@ -620,17 +620,12 @@ struct QueueSheet: View {
     private let engine = MusicEngine.shared
     @Environment(\.dismiss) private var dismiss
 
-    /// 编辑态读系统 EditButton 写进来的环境值，不自己造按钮。
-    @Environment(\.editMode) private var editMode
-
     /// 只镜像三个低频信号：队列、当前下标、是否在播。
     /// 以前整个视图订阅了 MusicEngine，播放时 time / 进度每 0.25 秒变一次，
     /// 整张列表就跟着重算一次 —— 队列几十首时上下滑动一卡一卡就是这个原因。
     @State private var queue: [Song] = []
     @State private var currentIndex = -1
     @State private var playing = false
-
-    private var editing: Bool { editMode?.wrappedValue.isEditing == true }
 
     var body: some View {
         NavigationStack {
@@ -650,24 +645,13 @@ struct QueueSheet: View {
                         )
                         .contentShape(Rectangle())
                         .onTapGesture {
-                            guard !editing else { return }
                             Haptics.selection()
                             engine.jump(to: i)
                         }
                         .id(song.id)
                     }
-                    .onDelete { idx in
-                        Haptics.tap()
-                        engine.remove(at: idx)
-                    }
-                    .onMove { from, to in
-                        Haptics.selection()
-                        engine.move(fromOffsets: from, toOffset: to)
-                    }
                 }
                 .listStyle(.plain)
-                // 进/退编辑只有一次布局变化，不需要行级别过渡
-                .transaction { $0.animation = nil }
                 .task {
                     // 打开就定位到正在播的那首，队列几十上百首时不用手动找
                     if let cur = engine.current?.id {
@@ -680,12 +664,8 @@ struct QueueSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    HStack(spacing: 12) {
-                        EditButton()
-                            .disabled(queue.isEmpty)
-                        Button("清空") { engine.clearQueue() }
-                            .disabled(queue.isEmpty)
-                    }
+                    Button("清空") { engine.clearQueue() }
+                        .disabled(queue.isEmpty)
                 }
             }
         }

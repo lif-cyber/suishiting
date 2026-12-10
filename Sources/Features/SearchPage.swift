@@ -61,6 +61,13 @@ struct SearchPage: View {
             .background(Theme.bg)
             // 搜索框要停在顶部（系统的导航栏搜索抽屉），所以这里不能把导航栏藏掉
             .navigationBarTitleDisplayMode(.inline)
+            // 搜索框挂在搜索页自己的导航栏上（顶部抽屉），
+            // 不再跟着系统搜索标签被塞到底部 tab 那一行
+            .searchable(
+                text: $router.searchText,
+                placement: .navigationBarDrawer(displayMode: .always),
+                prompt: "艺人、歌曲、歌词以及更多内容"
+            )
             // 点空白处收键盘。系统的搜索框焦点不在我们手里，
             // 直接叫第一响应者 resign 是唯一可靠的办法；
             // 用 simultaneousGesture 是为了不抢走列表行的点击。
