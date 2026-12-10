@@ -10,17 +10,30 @@ private struct SectionHead: View {
     var action: (() -> Void)? = nil
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
+        HStack(alignment: .center) {
             Text(title).font(.system(size: 19, weight: .bold)).foregroundStyle(Theme.label)
             Spacer()
             if let more {
-                Text(more)
-                    .font(.system(size: 13))
-                    .foregroundStyle(Theme.label2)
-                    .onTapGesture { action?() }
+                // 之前是 onTapGesture：热区只有文字本身（约 60×16），点不准也没按压反馈。
+                // 可点的改成 Button 并撑到 44 高，不可点的保持纯文字。
+                if let action {
+                    Button(action: action) {
+                        Text(more)
+                            .font(.system(size: 13))
+                            .foregroundStyle(Theme.label2)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    Text(more)
+                        .font(.system(size: 13))
+                        .foregroundStyle(Theme.label2)
+                        .frame(minHeight: 44)
+                }
             }
         }
-        .padding(.top, 14)
+        .padding(.top, 6)
     }
 }
 
@@ -264,6 +277,7 @@ struct HomeView: View {
     @State private var loadingRec = false
     @State private var playlists: [CuratedPlaylist] = []
     @State private var loadingPlaylists = false
+    @State private var showMoodGrid = false
 
     @FocusState private var focused: Bool
     @ObservedObject private var library = Library.shared
@@ -434,75 +448,151 @@ struct HomeView: View {
 
     // MARK: 发现区
 
-    private var discovery: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SectionHead(title: "今日新发现", more: "换一批") {
-                chips = HomeFeeds.chips(shuffle: true)
-            }
+    /// 大卡底图：优先用推荐/歌单里已经下过的真实封面拼成三张，纯色渐变只做兜底。
+    private var featureCovers: [String] {
+        let rec = recommend.map(\.cover).filter { !$0.isEmpty }
+        if rec.count >= 3 { return Array(rec.prefix(3)) }
+        let pl = playlists.map(\.cover).filter { !$0.isEmpty }
+        let all = rec + pl
+        return Array(all.prefix(3))
+    }
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(chips, id: \.self) { c in
-                        Chip(text: c) { query = c; run() }
+    private var todayCard: some View {
+        Button {
+            startMix()
+        } label: {
+            ZStack(alignment: .bottomLeading) {
+                Group {
+                    if featureCovers.count >= 2 {
+                        HStack(spacing: 0) {
+                            ForEach(Array(featureCovers.prefix(3).enumerated()), id: \.offset) { pair in
+                                RemoteImage(url: pair.element)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 132)
+                                    .clipped()
+                            }
+                        }
+                    } else {
+                        LinearGradient(
+                            colors: [Color(hex: 0x3A1F2A), Color(hex: 0xFA2D48), Color(hex: 0x7A2E5A)],
+                            startPoint: .topLeading, endPoint: .bottomTrailing
+                        )
                     }
                 }
-                .padding(.vertical, 10)
-            }
 
-            Button {
-                startMix()
-            } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(mixing ? "正在后台收歌…" : "放今天的混播")
+                LinearGradient(
+                    colors: [.black.opacity(0.10), .black.opacity(0.62)],
+                    startPoint: .top, endPoint: .bottom
+                )
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("今日新发现")
                         .font(.system(size: 17, weight: .bold))
                         .foregroundStyle(.white)
-                    Text(mixing ? "8 个角度并发搜索、去重、剔掉听过的"
-                                 : (mixCount.map { "今天的 \($0) 首，全是没搜过的" } ?? "今天的 8 个角度 · 只挑没听过的"))
-                        .font(.system(size: 12))
-                        .foregroundStyle(.white.opacity(0.85))
+                    Text(todaySubtitle)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.white.opacity(0.88))
+                        .lineLimit(1)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 16)
-                .padding(.vertical, 14)
-                .background(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(Theme.tint)
-                )
-                .opacity(mixing ? 0.72 : 1)
-            }
-            .buttonStyle(.plain)
-            .disabled(mixing)
+                .padding(.bottom, 14)
 
-            SectionHead(title: "按心情找歌", more: "挑一个感觉")
+                Image(systemName: mixing ? "hourglass" : "arrow.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 30, height: 30)
+                    .background(Circle().fill(.white.opacity(0.18)))
+                    .padding(14)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            }
+            .frame(height: 132)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .opacity(mixing ? 0.82 : 1)
+        }
+        .buttonStyle(.plain)
+        .disabled(mixing)
+    }
+
+    private var todaySubtitle: String {
+        if mixing { return "正在后台收歌，8 组关键词并发检索…" }
+        if let mixCount { return "今天的 \(mixCount) 首，全是没听过的" }
+        return "\(chips.count) 组关键词 · 只挑没听过的"
+    }
+
+    private var topicRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(Array(chips.enumerated()), id: \.offset) { pair in
+                    Button {
+                        query = pair.element; run()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: Self.topicIcons[pair.offset % Self.topicIcons.count])
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(Theme.tint)
+                            Text(pair.element)
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(Theme.label)
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(height: 38)
+                        .background(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(Theme.bg2)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Button {
+                    withAnimation(.easeInOut(duration: 0.22)) { chips = HomeFeeds.chips(shuffle: true) }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text("换一批")
+                            .font(.system(size: 13, weight: .medium))
+                    }
+                    .foregroundStyle(Theme.label2)
+                    .padding(.horizontal, 12)
+                    .frame(height: 38)
+                    .background(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .strokeBorder(Theme.sep, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private static let topicIcons = [
+        "sparkles", "film", "music.note", "mic", "guitar", "clock", "moon.stars", "headphones"
+    ]
+
+
+    private var discovery: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // 今日新发现：一张全宽大卡（封面层叠 + 黑渐变），点击直接放今天的混播。
+            // 原来这里是一排纯文字灰胶囊 + 一块纯红按钮，看起来像筛选栏，
+            // 跟下面有封面的内容卡不是一套视觉语言。
+            todayCard
+
+            topicRow
+                .padding(.top, 10)
+
+            SectionHead(title: "按心情找歌", more: "全部 20 种") {
+                showMoodGrid = true
+            }
 
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
+                LazyHStack(spacing: 10) {
                     ForEach(HomeFeeds.moods) { m in
-                        Button {
-                            // 「熟悉」没有固定关键词，用最近听的那首当引子
-                            query = m.q.isEmpty ? HomeFeeds.familiarQuery() : m.q
-                            run()
-                        } label: {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(m.name)
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .foregroundStyle(.white)
-                                Text(m.sub)
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(.white.opacity(0.86))
-                                    .lineLimit(2)
-                                    .multilineTextAlignment(.leading)
-                            }
-                            .frame(width: 92, height: 64, alignment: .topLeading)
-                            .padding(10)
-                            .background(
-                                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .fill(LinearGradient(colors: m.colors,
-                                                         startPoint: .topLeading,
-                                                         endPoint: .bottomTrailing))
-                            )
+                        NavigationLink(value: m) {
+                            MoodCard(mood: m, width: 160, height: 96)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(MoodPressStyle())
                     }
                 }
                 .padding(.vertical, 10)
@@ -636,6 +726,12 @@ struct HomeView: View {
         }
         .navigationDestination(for: CuratedPlaylist.self) { p in
             PlaylistDetailView(item: p)
+        }
+        .navigationDestination(for: Mood.self) { m in
+            MoodDetailView(mood: m)
+        }
+        .sheet(isPresented: $showMoodGrid) {
+            MoodGridSheet()
         }
     }
 
@@ -813,6 +909,326 @@ struct Mood: Identifiable {
     var q: String
     var colors: [Color]
     var id: String { name }
+}
+
+extension Mood: Hashable {
+    static func == (l: Mood, r: Mood) -> Bool { l.name == r.name }
+    func hash(into hasher: inout Hasher) { hasher.combine(name) }
+}
+
+// MARK: - 心情卡
+
+/// 心情卡不再用手写渐变：有真实封面就模糊放大当底图（Apple Music 的 mood 卡做法），
+/// 没封面才退回原来的双色渐变。
+struct MoodCard: View {
+    let mood: Mood
+    var width: CGFloat = 160
+    var height: CGFloat = 96
+    @State private var cover: String?
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Group {
+                if let cover, !cover.isEmpty {
+                    RemoteImage(url: cover)
+                        .frame(width: width, height: height)
+                        .scaleEffect(1.3)
+                        .blur(radius: 16)
+                        .frame(width: width, height: height)
+                        .clipped()
+                } else {
+                    LinearGradient(colors: mood.colors,
+                                   startPoint: .topLeading, endPoint: .bottomTrailing)
+                }
+            }
+
+            // 有图时压暗，保证白字可读；没图时渐变本身够深，只补一点
+            Color.black.opacity(cover == nil ? 0.10 : 0.40)
+
+            LinearGradient(colors: [.black.opacity(0), .black.opacity(0.45)],
+                           startPoint: .center, endPoint: .bottom)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(mood.name)
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(.white)
+                Text(mood.sub)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.white.opacity(0.86))
+                    .lineLimit(1)
+            }
+            .padding(12)
+        }
+        .frame(width: width, height: height)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .task(id: mood.name) {
+            cover = await MoodArt.shared.cover(for: mood)
+        }
+    }
+}
+
+struct MoodPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.easeOut(duration: 0.16), value: configuration.isPressed)
+    }
+}
+
+// MARK: - 心情封面缓存
+
+/// 每张心情卡按自己的关键词去搜一次，取第一首有封面的封面图，落盘缓存 7 天量级。
+/// 只对真正被滚到的卡触发（LazyHStack），不会一进页面就打 20 个搜索。
+@MainActor
+final class MoodArt {
+    static let shared = MoodArt()
+
+    private var memory: [String: String] = [:]
+    private var running: [String: Task<String?, Never>] = [:]
+    private let storeKey = "moodArtCovers.v1"
+
+    init() {
+        if let saved = UserDefaults.standard.dictionary(forKey: storeKey) as? [String: String] {
+            memory = saved
+        }
+    }
+
+    func cover(for mood: Mood) async -> String? {
+        if let hit = memory[mood.name] {
+            return hit.isEmpty ? nil : hit
+        }
+        if let task = running[mood.name] { return await task.value }
+
+        let key = mood.q.isEmpty ? HomeFeeds.familiarQuery() : mood.q
+        let sources = Library.shared.prefs.enabledSources
+        let task = Task<String?, Never> {
+            let list = await SourceRegistry.search(key, sources: sources, page: 1)
+            return list.first(where: { !$0.cover.isEmpty })?.cover
+        }
+        running[mood.name] = task
+        let result = await task.value
+        running[mood.name] = nil
+
+        memory[mood.name] = result ?? ""
+        UserDefaults.standard.set(memory, forKey: storeKey)
+        return result
+    }
+}
+
+// MARK: - 心情电台
+
+/// 点心情卡落到这里：大封面 + 播放全部 + 歌单。以前是直接 query/run() 跳搜索结果，
+/// 点一下就从「内容」变成「搜索按钮」，没有落地感。
+struct MoodDetailView: View {
+    let mood: Mood
+    @State private var songs: [Song] = []
+    @State private var loading = true
+    @State private var page = 1
+    @State private var hasMore = true
+    @State private var loadingMore = false
+    @State private var cover: String?
+    @ObservedObject private var engine = MusicEngine.shared
+
+    private var keyword: String { mood.q.isEmpty ? HomeFeeds.familiarQuery() : mood.q }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                coverHeader
+
+                HStack(alignment: .firstTextBaseline) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("\(mood.name)电台")
+                            .font(.system(size: 22, weight: .bold))
+                            .foregroundStyle(Theme.label)
+                        Text(loading ? "正在按这个情绪挑歌…" : "\(mood.sub) · \(songs.count) 首")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Theme.label2)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
+                    Button {
+                        guard !songs.isEmpty else { return }
+                        engine.play(songs, startAt: 0)
+                    } label: {
+                        Label("播放全部", systemImage: "play.fill")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 14)
+                            .frame(height: 34)
+                            .background(Capsule().fill(Theme.tint))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(songs.isEmpty)
+                    .opacity(songs.isEmpty ? 0.5 : 1)
+                }
+                .padding(.top, 16)
+
+                if loading {
+                    HStack(spacing: 8) {
+                        ProgressView().scaleEffect(0.7)
+                        Text("正在检索各音源…")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Theme.label2)
+                    }
+                    .padding(.vertical, 20)
+                } else if songs.isEmpty {
+                    VStack(spacing: 8) {
+                        Image(systemName: "music.note.list")
+                            .font(.system(size: 30))
+                            .foregroundStyle(Theme.label3)
+                        Text("这个情绪暂时没搜到，换个心情试试")
+                            .font(.system(size: 13))
+                            .foregroundStyle(Theme.label2)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 40)
+                } else {
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(songs.enumerated()), id: \.element.id) { pair in
+                            SongRow(song: pair.element, index: pair.offset) {
+                                engine.play(songs, startAt: pair.offset)
+                            }
+                            if pair.offset < songs.count - 1 {
+                                Divider().background(Theme.sep).padding(.leading, 22)
+                            }
+                        }
+
+                        if hasMore {
+                            Button { loadMore() } label: {
+                                HStack(spacing: 6) {
+                                    if loadingMore { ProgressView().scaleEffect(0.7) }
+                                    Text(loadingMore ? "加载中…" : "再收 15 首")
+                                        .font(.system(size: 13, weight: .medium))
+                                }
+                                .foregroundStyle(Theme.tint)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 14)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(loadingMore)
+                        }
+                    }
+                    .padding(.top, 6)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 24)
+        }
+        .scrollIndicators(.hidden)
+        .navigationBarTitleDisplayMode(.inline)
+        .task { if songs.isEmpty { load() } }
+        .task(id: mood.name) { cover = await MoodArt.shared.cover(for: mood) }
+    }
+
+    private var coverHeader: some View {
+        ZStack(alignment: .bottomTrailing) {
+            Group {
+                if let cover, !cover.isEmpty {
+                    RemoteImage(url: cover)
+                } else if let first = songs.first?.cover, !first.isEmpty {
+                    RemoteImage(url: first)
+                } else {
+                    LinearGradient(colors: mood.colors,
+                                   startPoint: .topLeading, endPoint: .bottomTrailing)
+                }
+            }
+            .aspectRatio(1.35, contentMode: .fit)
+            .frame(maxWidth: .infinity)
+
+            LinearGradient(colors: [.black.opacity(0.05), .black.opacity(0.55)],
+                           startPoint: .center, endPoint: .bottom)
+
+            Button {
+                guard !songs.isEmpty else { return }
+                engine.play(songs, startAt: 0)
+            } label: {
+                Image(systemName: "play.fill")
+                    .font(.system(size: 20, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 52, height: 52)
+                    .background(Circle().fill(Theme.tint))
+            }
+            .buttonStyle(.plain)
+            .padding(16)
+            .disabled(songs.isEmpty)
+            .opacity(songs.isEmpty ? 0.4 : 1)
+        }
+        .frame(maxWidth: .infinity)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(.top, 8)
+    }
+
+    private func load() {
+        loading = true
+        let sources = Library.shared.prefs.enabledSources
+        let kw = keyword
+        Task {
+            let list = await SourceRegistry.search(kw, sources: sources, page: 1)
+            await MainActor.run {
+                songs = list
+                hasMore = list.count >= 15
+                page = 1
+                loading = false
+            }
+        }
+    }
+
+    private func loadMore() {
+        guard !loadingMore, hasMore else { return }
+        loadingMore = true
+        let next = page + 1
+        let sources = Library.shared.prefs.enabledSources
+        let kw = keyword
+        Task {
+            let more = await SourceRegistry.search(kw, sources: sources, page: next)
+            await MainActor.run {
+                let known = Set(songs.map(\.dedupeKey))
+                songs.append(contentsOf: more.filter { !known.contains($0.dedupeKey) })
+                page = next
+                hasMore = more.count >= 15
+                loadingMore = false
+            }
+        }
+    }
+}
+
+// MARK: - 全部心情
+
+struct MoodGridSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)],
+                          spacing: 10) {
+                    ForEach(HomeFeeds.moods) { m in
+                        NavigationLink(value: m) {
+                            MoodCard(mood: m, width: 160, height: 96)
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(MoodPressStyle())
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+            }
+            .scrollIndicators(.hidden)
+            .navigationTitle("按心情找歌")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("完成") { dismiss() }
+                        .font(.system(size: 15, weight: .semibold))
+                }
+            }
+            .navigationDestination(for: Mood.self) { m in
+                MoodDetailView(mood: m)
+            }
+        }
+    }
 }
 
 enum HomeFeeds {
