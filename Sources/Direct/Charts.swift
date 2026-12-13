@@ -287,7 +287,11 @@ enum Charts {
                                                   referer: "https://m.kugou.com/"),
                   let rows = J.arr(J.value(root, "plist.list.info")) else { return [] }
 
-            return rows.prefix(max(n, 8)).compactMap { row -> CuratedPlaylist? in
+            // 用户要的是「点赞/播放量高的歌单」，所以按播放量从高到低排一遍再取
+            let sorted = rows.sorted {
+                J.int(J.value($0, "playcount")) > J.int(J.value($1, "playcount"))
+            }
+            return sorted.prefix(max(n, 8)).compactMap { row -> CuratedPlaylist? in
                 guard let d = J.dict(row) else { return nil }
                 let id = J.string(d["specialid"])
                 let name = Entities.decode(J.string(d["specialname"]))
@@ -373,53 +377,64 @@ enum Charts {
     }
 
     /// 酷狗歌单详情。
-    /// 2026-12-13：m.kugou 的 plist/list 现在会 301 到 http 再 301 到 encode_id 路径，
-    /// 真机上这条跳转链经常直接失败（歌单页就是「这个歌单取不到」），
-    /// 所以主路改成 mobilecdn 的 special/song（直连 200、无跳转、一页 200 首），
-    /// m.kugou 那条降为兜底。
+    /// 2026-12-13（第二次修）：真机只出 10 首的真因找到了 —— 主路用的是
+    /// `http://mobilecdn.kugou.com`，iOS 上这条 http 请求失败（ATS/http 跳转），
+    /// 于是掉到兜底 `m.kugou.com/plist/list`，而那个接口**固定只回 10 首**
+    /// （total 写着 220，info 只有 10 条），所以每个歌单都显示 10 首。
+    /// 现在主路换成 https 的 `mobiles.kugou.com/api/v5/special/song`（同源数据、
+    /// 一页 200 首、可以翻页到 total），旧的 http 口降为备选。
     private static func kgPlaylistTracks(_ id: String, limit: Int) async -> [Song] {
-        var out: [Song] = []
         let need = min(limit, 400)
-        var page = 1
-        while out.count < need, page <= 2 {
-            guard let root = try? await HTTP.json(
-                "http://mobilecdn.kugou.com/api/v3/special/song?specialid=\(id)&page=\(page)&pagesize=200&version=9108",
-                referer: "https://m.kugou.com/"
-            ), let rows = J.arr(J.value(root, "data.info")), !rows.isEmpty else { break }
 
-            for row in rows {
-                guard let d = J.dict(row) else { continue }
-                let hash = J.string(d["hash"])
-                guard !hash.isEmpty else { continue }
+        for host in ["https://mobiles.kugou.com/api/v5", "http://mobilecdn.kugou.com/api/v3"] {
+            var out: [Song] = []
+            var page = 1
+            var total = Int.max
+            while out.count < need, page <= 5 {
+                guard let root = try? await HTTP.json(
+                    "\(host)/special/song?specialid=\(id)&page=\(page)&pagesize=200&version=9108",
+                    referer: "https://m.kugou.com/"
+                ), let rows = J.arr(J.value(root, "data.info")), !rows.isEmpty else { break }
 
-                let file = J.string(d["filename"])
-                var singer = J.string(d["singername"])
-                var name = J.string(d["songname"])
-                if name.isEmpty {
-                    name = file
-                    if let r = file.range(of: " - ") {
-                        if singer.isEmpty { singer = String(file[..<r.lowerBound]) }
-                        name = String(file[r.upperBound...])
+                if let t = J.value(root, "data.total") { total = J.int(t) }
+                for row in rows {
+                    guard let d = J.dict(row) else { continue }
+                    let hash = J.string(d["hash"])
+                    guard !hash.isEmpty else { continue }
+
+                    let file = J.string(d["filename"])
+                    var singer = J.string(d["singername"])
+                    var name = J.string(d["songname"])
+                    if name.isEmpty {
+                        name = file
+                        if let r = file.range(of: " - ") {
+                            if singer.isEmpty { singer = String(file[..<r.lowerBound]) }
+                            name = String(file[r.upperBound...])
+                        }
                     }
+
+                    out.append(Song(
+                        id: hash,
+                        name: Entities.decode(name).trimmingCharacters(in: .whitespaces),
+                        artist: Entities.decode(singer).trimmingCharacters(in: .whitespaces),
+                        album: Entities.decode(J.string(d["remark"])),
+                        cover: "",
+                        duration: J.double(d["duration"]),
+                        source: SourceID.kugou
+                    ))
+                    if out.count >= need { break }
                 }
-
-                out.append(Song(
-                    id: hash,
-                    name: Entities.decode(name).trimmingCharacters(in: .whitespaces),
-                    artist: Entities.decode(singer).trimmingCharacters(in: .whitespaces),
-                    album: Entities.decode(J.string(d["remark"])),
-                    cover: "",
-                    duration: J.double(d["duration"]),
-                    source: SourceID.kugou
-                ))
-                if out.count >= need { break }
+                if rows.count < 200 { break }
+                if out.count >= total { break }
+                page += 1
             }
-            if rows.count < 200 { break }
-            page += 1
+            if out.count > 10 { return out }
+            if !out.isEmpty && host.hasPrefix("http:") { return out }
         }
-        if !out.isEmpty { return out }
 
-        // 兜底：m.kugou 的 plist/list（老接口，跟着 301 走，能通就用）
+        // 兜底：m.kugou 的 plist/list（老接口，跟着 301 走，能通就用；
+        // 注意这条**固定只回 10 首**，所以只在前两条都挂了时当保底）
+        var out: [Song] = []
         guard let root = try? await HTTP.json("https://m.kugou.com/plist/list/\(id)/?json=true",
                                               referer: "https://m.kugou.com/"),
               let rows = J.arr(J.value(root, "list.list.info")) else { return [] }
