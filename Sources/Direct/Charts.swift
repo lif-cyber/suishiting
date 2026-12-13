@@ -372,13 +372,58 @@ enum Charts {
         return out
     }
 
-    /// 酷狗歌单详情：`list.list.info`，filename 是「歌手 - 歌名」
+    /// 酷狗歌单详情。
+    /// 2026-12-13：m.kugou 的 plist/list 现在会 301 到 http 再 301 到 encode_id 路径，
+    /// 真机上这条跳转链经常直接失败（歌单页就是「这个歌单取不到」），
+    /// 所以主路改成 mobilecdn 的 special/song（直连 200、无跳转、一页 200 首），
+    /// m.kugou 那条降为兜底。
     private static func kgPlaylistTracks(_ id: String, limit: Int) async -> [Song] {
-        guard let root = try? await HTTP.json("https://m.kugou.com/plist/list/\(id)?json=true",
+        var out: [Song] = []
+        let need = min(limit, 400)
+        var page = 1
+        while out.count < need, page <= 2 {
+            guard let root = try? await HTTP.json(
+                "http://mobilecdn.kugou.com/api/v3/special/song?specialid=\(id)&page=\(page)&pagesize=200&version=9108",
+                referer: "https://m.kugou.com/"
+            ), let rows = J.arr(J.value(root, "data.info")), !rows.isEmpty else { break }
+
+            for row in rows {
+                guard let d = J.dict(row) else { continue }
+                let hash = J.string(d["hash"])
+                guard !hash.isEmpty else { continue }
+
+                let file = J.string(d["filename"])
+                var singer = J.string(d["singername"])
+                var name = J.string(d["songname"])
+                if name.isEmpty {
+                    name = file
+                    if let r = file.range(of: " - ") {
+                        if singer.isEmpty { singer = String(file[..<r.lowerBound]) }
+                        name = String(file[r.upperBound...])
+                    }
+                }
+
+                out.append(Song(
+                    id: hash,
+                    name: Entities.decode(name).trimmingCharacters(in: .whitespaces),
+                    artist: Entities.decode(singer).trimmingCharacters(in: .whitespaces),
+                    album: Entities.decode(J.string(d["remark"])),
+                    cover: "",
+                    duration: J.double(d["duration"]),
+                    source: SourceID.kugou
+                ))
+                if out.count >= need { break }
+            }
+            if rows.count < 200 { break }
+            page += 1
+        }
+        if !out.isEmpty { return out }
+
+        // 兜底：m.kugou 的 plist/list（老接口，跟着 301 走，能通就用）
+        guard let root = try? await HTTP.json("https://m.kugou.com/plist/list/\(id)/?json=true",
                                               referer: "https://m.kugou.com/"),
               let rows = J.arr(J.value(root, "list.list.info")) else { return [] }
 
-        var out: [Song] = []
         for row in rows.prefix(limit) {
             guard let d = J.dict(row) else { continue }
             let hash = J.string(d["hash"])
