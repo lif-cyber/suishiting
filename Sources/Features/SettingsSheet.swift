@@ -29,6 +29,10 @@ struct SettingsSheet: View {
     @State private var cacheSizeText = ""
 
     @ObservedObject private var remote = RemoteSources.shared
+    @ObservedObject private var custom = CustomSources.shared
+    @State private var sourceLink = ""
+    @State private var sourceBusy = false
+    @State private var sourceMsg: String?
 
     /// 内置音源 + 远程配置里新增的音源
     private var sources: [(id: String, name: String, note: String)] {
@@ -41,6 +45,10 @@ struct SettingsSheet: View {
         ]
         for s in remote.sources where !base.contains(where: { $0.id == s.id }) {
             base.append((s.id, s.name, s.note.isEmpty ? "远程配置 · 可热更新" : s.note))
+        }
+        // 用户自己粘链接加的源，排最后但一样能开关、能测
+        for s in custom.items where !base.contains(where: { $0.id == s.id }) {
+            base.append((s.id, s.name, s.note.isEmpty ? "自定义 · 粘贴链接添加" : s.note))
         }
         return base
     }
@@ -362,6 +370,73 @@ struct SettingsSheet: View {
                 .padding(.vertical, 11)
             }
 
+            // 粘链接就能加源：跟洛雪一样，找到好源给条链接就行，不用等发版
+            card {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("添加音源")
+                        .font(.system(size: 15))
+                        .foregroundStyle(Theme.label)
+
+                    HStack(spacing: 8) {
+                        TextField("粘贴音源链接（http 或 sy://add/…）", text: $sourceLink)
+                            .font(.system(size: 13))
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .padding(.horizontal, 10)
+                            .frame(height: 34)
+                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.fill))
+                            .foregroundStyle(Theme.label)
+
+                        Button {
+                            addSource()
+                        } label: {
+                            HStack(spacing: 4) {
+                                if sourceBusy { ProgressView().scaleEffect(0.55) }
+                                Text(sourceBusy ? "解析中" : "添加")
+                                    .font(.system(size: 13, weight: .semibold))
+                            }
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 14)
+                            .frame(height: 34)
+                            .background(Capsule().fill(Theme.tint))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(sourceBusy || sourceLink.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+
+                    if let msg = sourceMsg {
+                        Text(msg)
+                            .font(.system(size: 11))
+                            .foregroundStyle(msg.hasPrefix("已添加") ? Theme.label2 : Theme.tint)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    ForEach(custom.items) { item in
+                        HStack(spacing: 8) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(item.name).font(.system(size: 13)).foregroundStyle(Theme.label)
+                                Text(item.id).font(.system(size: 10)).foregroundStyle(Theme.label3).lineLimit(1)
+                            }
+                            Spacer(minLength: 4)
+                            Button {
+                                custom.remove(id: item.id)
+                                sourceMsg = "已删除「\(item.name)」"
+                            } label: {
+                                Text("删除").font(.system(size: 12)).foregroundStyle(Theme.tint)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.vertical, 2)
+                    }
+
+                    Text("脚本是「URL 模板 + JSON 取值」，不跑任意 JS；只用免登录接口，要 cookie / 卡密的源别加。")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.label3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.vertical, 11)
+            }
+
             card {
                 ForEach(Array(sources.enumerated()), id: \.element.id) { pair in
                     let id = pair.element.id
@@ -423,6 +498,25 @@ struct SettingsSheet: View {
                 .foregroundStyle(Theme.label3)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 4)
+        }
+    }
+
+    private func addSource() {
+        let link = sourceLink.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !link.isEmpty, !sourceBusy else { return }
+        sourceBusy = true
+        sourceMsg = nil
+        Task {
+            defer { sourceBusy = false }
+            do {
+                let added = try await custom.add(link: link)
+                sourceMsg = "已添加 " + added.map { $0.name }.joined(separator: "、") + "（已自动开启）"
+                sourceLink = ""
+                // 加完立刻探一次，让用户当场知道能不能用
+                for s in added { probeOne(s.id) }
+            } catch {
+                sourceMsg = "没加上：" + (error.localizedDescription)
+            }
         }
     }
 

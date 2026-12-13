@@ -22,6 +22,9 @@ struct RemoteSource: Codable, Identifiable {
     var note: String = ""
     /// 默认是否开启；用户在设置里关掉后以用户为准
     var enabled: Bool = true
+    /// 这个源能解哪些平台（kuwo/qq/netease/kugou/…）。
+    /// 填了就能给**别的平台**的歌兜底取链，比如酷狗 hash -> 320k 整首。
+    var plats: [String] = []
     var search: RemoteSearch?
     var resolve: RemoteResolve?
 }
@@ -97,6 +100,7 @@ extension RemoteSource {
         name = (try? c.decode(String.self, forKey: .name)) ?? id
         note = (try? c.decodeIfPresent(String.self, forKey: .note)) ?? "" ?? ""
         enabled = (try? c.decodeIfPresent(Bool.self, forKey: .enabled)) ?? true ?? true
+        plats = (try? c.decodeIfPresent([String].self, forKey: .plats)) ?? [] ?? []
         search = (try? c.decodeIfPresent(RemoteSearch.self, forKey: .search)) ?? nil ?? nil
         resolve = (try? c.decodeIfPresent(RemoteResolve.self, forKey: .resolve)) ?? nil ?? nil
     }
@@ -185,8 +189,10 @@ final class RemoteSources: ObservableObject {
 
     var sources: [RemoteSource] { config.sources }
 
+    /// 用户自己粘链接加进来的音源优先，其次才是仓库里热更新的
     func source(_ id: String) -> RemoteSource? {
-        config.sources.first { $0.id == id }
+        if let c = CustomSources.shared.source(id) { return c }
+        return config.sources.first { $0.id == id }
     }
 
     private var cachePath: URL { Store.dir.appendingPathComponent(cacheFile) }

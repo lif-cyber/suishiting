@@ -472,6 +472,10 @@ enum SourceRegistry {
             return try await fallbackAnywhere(song)
         }
 
+        // 用户自己加的音源（粘链接那种）：声明了能解这个平台就让它先试，
+        // 比如星海的酷狗整首 320k，比聚合站按名重搜更准，也不会串成翻唱版本。
+        if let u = await CustomSources.shared.tryResolve(song) { return u }
+
         // 酷狗只拿到 hash，官方取址要签名，直接走聚合站按名重搜
         // （顺序里把 QQ/酷狗放前面：它们给的常是原曲，网易那条常是别人的翻唱）
         if song.source == SourceID.kugou {
