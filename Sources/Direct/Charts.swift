@@ -148,20 +148,33 @@ enum Charts {
 
     private static var playlistCache: (items: [CuratedPlaylist], at: Date)?
     private static let playlistLock = NSLock()
+    /// 「换一批」的翻页游标：每家一次多取几页量，按游标轮转窗口切片，
+    /// 否则每次 force 都拿各平台第 0~7 条，内容一模一样，点了当然“没反应”
+    private static var playlistPage = 0
 
     static func playlists(limit: Int = 12, force: Bool = false) async -> [CuratedPlaylist] {
         playlistLock.lock()
         let cached = playlistCache
+        if force { playlistPage &+= 1 }
+        let page = playlistPage
         playlistLock.unlock()
         if !force, let c = cached, Date().timeIntervalSince(c.at) < 600, !c.items.isEmpty {
             return c.items
         }
 
-        async let a = nePlaylists(8)
-        async let b = qqPlaylists(8)
-        async let c2 = kgPlaylists(8)
-        async let d = kwPlaylists(8)
-        let groups = await [a, b, c2, d]
+        // 一次多要一点（每家 30 条），后面靠游标切窗口，翻几轮都不会重复
+        async let a = nePlaylists(30)
+        async let b = qqPlaylists(30)
+        async let c2 = kgPlaylists(30)
+        async let d = kwPlaylists(30)
+        var groups = await [a, b, c2, d]
+
+        // 按游标轮转每个平台的窗口：第 0 批取 [0..]、第 1 批从第 3 条开始……
+        groups = groups.map { g in
+            guard g.count > 3 else { return g }
+            let start = (page * 3) % g.count
+            return Array(g[start...]) + Array(g[..<start])
+        }
 
         // 轮流取：第一轮每家出 1 条，第二轮再各出 1 条……
         // 直接拼接的话前 12 条会全是网易，等于又回到「只靠一家」。
@@ -176,6 +189,17 @@ enum Charts {
                 if out.count >= limit { break }
             }
             round += 1
+        }
+
+        // 极端情况：几家都只回同一条，翻页切不出新内容 —— 至少把顺序洗一次，
+        // 让「换一批」有可见反馈（首页那张大卡会换封面）
+        if let c = cached, !out.isEmpty, out.map(\.id) == c.items.map(\.id) {
+            var s = UInt64(page &+ 1) &* 2654435761
+            for i in stride(from: out.count - 1, to: 0, by: -1) {
+                s = s &* 6364136223846793005 &+ 1442695040888963407
+                let j = Int(s >> 33) % (i + 1)
+                out.swapAt(i, j)
+            }
         }
 
         if !out.isEmpty {
