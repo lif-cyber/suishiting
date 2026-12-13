@@ -532,6 +532,39 @@ enum Charts {
 
     // MARK: 取歌
 
+    /// 歌名归一：去掉括号注释（原版 / DJ 版 / Live）、空格与标点，只留正文
+    private static func rankKeyName(_ s: String) -> String {
+        var t = s.lowercased()
+        while let r = t.range(of: "[（(\\[【][^）)\\]】]*[）)\\]】]", options: .regularExpression) {
+            t.removeSubrange(r)
+        }
+        return t.replacingOccurrences(of: "[^0-9a-z\\u{4e00}-\\u{9fa5}]", with: "",
+                                      options: .regularExpression)
+    }
+
+    /// 榜单同曲去重：同一首歌在榜里常占两三行（多版本），只留先出现（热度更高）的那条。
+    /// 歌名相同但歌手明确不同 → 是真·同名不同曲，照样保留。
+    static func dedupeRank(_ list: [Song]) -> [Song] {
+        var out: [Song] = []
+        var index: [String: Int] = [:]
+        for s in list {
+            let n = rankKeyName(s.name)
+            if n.isEmpty { out.append(s); continue }
+            let a = rankKeyName(s.artist)
+            if let i = index[n] {
+                let pa = rankKeyName(out[i].artist)
+                if !a.isEmpty, !pa.isEmpty, a != pa,
+                   !a.contains(pa), !pa.contains(a) {
+                    out.append(s)
+                }
+                continue
+            }
+            index[n] = out.count
+            out.append(s)
+        }
+        return out
+    }
+
     /// 榜单歌曲缓存：10 分钟。以前每次进入都重新请求，来回切榜会一直打接口。
     private static var songsCache: [String: (songs: [Song], at: Date)] = [:]
     private static let songsLock = NSLock()
@@ -546,7 +579,7 @@ enum Charts {
             return hit.songs
         }
 
-        let fresh = await fetchSongs(chart, offset: offset, limit: limit)
+        let fresh = dedupeRank(await fetchSongs(chart, offset: offset, limit: limit))
         if !fresh.isEmpty {
             songsLock.lock()
             songsCache[key] = (fresh, Date())
