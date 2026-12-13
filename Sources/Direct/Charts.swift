@@ -769,37 +769,85 @@ enum Charts {
     }
 
     /// 网易云歌单/榜单通用：传入 playlist id
+    /// 2026-12-13：`playlist.tracks` 对**用户歌单**只会给前 10 首（n 传 200 也一样），
+    /// 但 `playlist.trackIds` 是全量的 —— 之前歌单点进去只有 10 首就是这个原因。
+    /// 现在按 trackIds 顺序走，缺详情的用 `api/song/detail` 每批 100 个 id 补。
     private static func neteaseId(_ pid: String, offset: Int, limit: Int) async -> [Song] {
-        // 这个接口只认「取多少」，不认起点，所以一次多拿点再自己切
         let want = min(offset + limit, 200)
         let u = "https://music.163.com/api/v6/playlist/detail?id=\(pid)&n=\(want)&s=0"
 
         guard let root = try? await HTTP.json(u, referer: "https://music.163.com/") else { return [] }
-        guard let tracks = J.arr(J.value(root, "playlist.tracks")) else { return [] }
+        let tracks = J.arr(J.value(root, "playlist.tracks")) ?? []
+        let trackIds = (J.arr(J.value(root, "playlist.trackIds")) ?? [])
+            .compactMap { J.string(J.value($0, "id")) }
 
-        var out: [Song] = []
-        let slice = tracks.dropFirst(offset).prefix(limit)
-        for t in slice {
-            guard let d = J.dict(t) else { continue }
-            let sid = J.string(d["id"])
-            guard !sid.isEmpty else { continue }
-
-            let artists = (J.arr(d["ar"]) ?? [])
-                .compactMap { J.dict($0) }
-                .map { Entities.decode(J.string($0["name"])) }
-                .filter { !$0.isEmpty }
-
-            out.append(Song(
-                id: sid,
-                name: Entities.decode(J.string(d["name"])),
-                artist: artists.joined(separator: "/"),
-                album: Entities.decode(J.string(J.value(d, "al.name"))),
-                cover: CoverURL.normalize(J.string(J.value(d, "al.picUrl"))),
-                duration: J.double(d["dt"]) / 1000.0,
-                source: SourceID.netease
-            ))
+        var byId: [String: Song] = [:]
+        for t in tracks {
+            if let s = neSong(t) { byId[s.id] = s }
         }
-        return out
+
+        // 有 trackIds 就用它（还能保住原顺序），没有就退回 tracks 里的
+        let order: [String] = trackIds.isEmpty
+            ? tracks.compactMap { J.string(J.value($0, "id")) }
+            : trackIds
+        let picked = Array(order.dropFirst(offset).prefix(limit))
+        guard !picked.isEmpty else { return [] }
+
+        let missing = picked.filter { byId[$0] == nil }
+        if !missing.isEmpty {
+            var i = 0
+            while i < missing.count {
+                let chunk = Array(missing[i..<min(i + 100, missing.count)])
+                i += 100
+                let q = chunk.joined(separator: ",")
+                guard let r2 = try? await HTTP.json(
+                    "https://music.163.com/api/song/detail?ids=%5B\(q)%5D",
+                    referer: "https://music.163.com/"),
+                      let rows = J.arr(J.value(r2, "songs")) else { continue }
+                for row in rows {
+                    guard let d = J.dict(row) else { continue }
+                    let sid = J.string(d["id"])
+                    guard !sid.isEmpty else { continue }
+                    let artists = (J.arr(d["artists"]) ?? [])
+                        .compactMap { J.dict($0) }
+                        .map { Entities.decode(J.string($0["name"])) }
+                        .filter { !$0.isEmpty }
+                    byId[sid] = Song(
+                        id: sid,
+                        name: Entities.decode(J.string(d["name"])),
+                        artist: artists.joined(separator: "/"),
+                        album: Entities.decode(J.string(J.value(d, "album.name"))),
+                        cover: CoverURL.normalize(J.string(J.value(d, "album.picUrl"))),
+                        duration: J.double(d["duration"]) / 1000.0,
+                        source: SourceID.netease
+                    )
+                }
+            }
+        }
+
+        return picked.compactMap { byId[$0] }
+    }
+
+    /// v6 详情里的单条曲目（ar/al/dt 结构）
+    private static func neSong(_ t: Any) -> Song? {
+        guard let d = J.dict(t) else { return nil }
+        let sid = J.string(d["id"])
+        guard !sid.isEmpty else { return nil }
+
+        let artists = (J.arr(d["ar"]) ?? [])
+            .compactMap { J.dict($0) }
+            .map { Entities.decode(J.string($0["name"])) }
+            .filter { !$0.isEmpty }
+
+        return Song(
+            id: sid,
+            name: Entities.decode(J.string(d["name"])),
+            artist: artists.joined(separator: "/"),
+            album: Entities.decode(J.string(J.value(d, "al.name"))),
+            cover: CoverURL.normalize(J.string(J.value(d, "al.picUrl"))),
+            duration: J.double(d["dt"]) / 1000.0,
+            source: SourceID.netease
+        )
     }
 
     /// 酷狗：m.kugou.com 的 rank/info 免签名直出，分页用 page（每页 30 条）。
