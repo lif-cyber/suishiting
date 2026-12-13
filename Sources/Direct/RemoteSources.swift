@@ -64,6 +64,24 @@ struct RemoteFields: Codable {
     var durationUnit: String = "s"
 }
 
+/// 取链前要算的签名：先把参数模板展开，再算哈希，最后当 {{sign}} 塞回 URL / body。
+/// 这样酷狗那种 key=MD5(hash+"kgcloudv2")、B 站那种 hmac-sha256 都不用发版就能支持。
+struct RemoteSign: Codable {
+    var algo: String = "md5"        // md5 / sha1 / sha256 / hmac-sha1 / hmac-sha256 / base64 / url
+    var input: String = "{{id}}"    // 参与签名的串，支持 {{id}} {{name}} {{artist}}
+    var key: String = ""            // hmac 的 key（其它算法不用）
+    var name: String = "sign"       // 生成后占位符叫 {{sign}}，可以改名避免撞车
+}
+
+/// 返回体是密文时先解开再取字段（很多站把地址 AES 一段再 base64）
+struct RemoteDecode: Codable {
+    var algo: String = ""           // base64 / aes-cbc / aes-ecb；空=不解
+    var key: String = ""
+    var iv: String = ""
+    var encoding: String = "base64" // 密文原样是 base64 还是 hex
+    var field: String = ""          // 从 JSON 的哪个字段取密文；空=整个返回体就是密文
+}
+
 struct RemoteResolve: Codable {
     var url: String
     var headers: [String: String] = [:]
@@ -76,6 +94,12 @@ struct RemoteResolve: Codable {
     var follow: Bool = false
     /// 需要预热的 cookie（可选）
     var cookie: RemoteCookie?
+    /// 取链前算签名（可选）
+    var sign: RemoteSign?
+    /// 返回体是密文时先解（可选）
+    var decode: RemoteDecode?
+    /// 返回 HTML 时用正则抓地址，第 1 个分组当结果（可选）
+    var regex: String = ""
 }
 
 // MARK: - 容错解码
@@ -159,6 +183,30 @@ extension RemoteResolve {
         base = (try? c.decodeIfPresent(String.self, forKey: .base)) ?? "" ?? ""
         follow = (try? c.decodeIfPresent(Bool.self, forKey: .follow)) ?? false ?? false
         cookie = (try? c.decodeIfPresent(RemoteCookie.self, forKey: .cookie)) ?? nil ?? nil
+        sign = (try? c.decodeIfPresent(RemoteSign.self, forKey: .sign)) ?? nil ?? nil
+        decode = (try? c.decodeIfPresent(RemoteDecode.self, forKey: .decode)) ?? nil ?? nil
+        regex = (try? c.decodeIfPresent(String.self, forKey: .regex)) ?? "" ?? ""
+    }
+}
+
+extension RemoteSign {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        algo = (try? c.decodeIfPresent(String.self, forKey: .algo)) ?? "md5" ?? "md5"
+        input = (try? c.decodeIfPresent(String.self, forKey: .input)) ?? "{{id}}" ?? "{{id}}"
+        key = (try? c.decodeIfPresent(String.self, forKey: .key)) ?? "" ?? ""
+        name = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? "sign" ?? "sign"
+    }
+}
+
+extension RemoteDecode {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        algo = (try? c.decodeIfPresent(String.self, forKey: .algo)) ?? "" ?? ""
+        key = (try? c.decodeIfPresent(String.self, forKey: .key)) ?? "" ?? ""
+        iv = (try? c.decodeIfPresent(String.self, forKey: .iv)) ?? "" ?? ""
+        encoding = (try? c.decodeIfPresent(String.self, forKey: .encoding)) ?? "base64" ?? "base64"
+        field = (try? c.decodeIfPresent(String.self, forKey: .field)) ?? "" ?? ""
     }
 }
 
@@ -344,24 +392,65 @@ enum RemoteRunner {
     }
 
     static func resolve(_ song: Song, spec: RemoteResolve) async throws -> String {
-        var url = spec.url.replacingOccurrences(of: "{{id}}", with: HTTP.escape(song.id))
-        url = url.replacingOccurrences(of: "{{artist}}", with: HTTP.escape(song.artist))
-        url = url.replacingOccurrences(of: "{{name}}", with: HTTP.escape(song.name))
+        func expand(_ tpl: String) -> String {
+            var t = tpl
+            t = t.replacingOccurrences(of: "{{id_raw}}", with: song.id)
+            t = t.replacingOccurrences(of: "{{id}}", with: HTTP.escape(song.id))
+            t = t.replacingOccurrences(of: "{{artist}}", with: HTTP.escape(song.artist))
+            t = t.replacingOccurrences(of: "{{name}}", with: HTTP.escape(song.name))
+            return t
+        }
 
+        // 1) 签名：先把模板展开（用原文，不转义，哈希必须按原始串算），再算
+        var extra: [String: String] = [:]
+        if let sign = spec.sign {
+            let raw = sign.input
+                .replacingOccurrences(of: "{{id}}", with: song.id)
+                .replacingOccurrences(of: "{{artist}}", with: song.artist)
+                .replacingOccurrences(of: "{{name}}", with: song.name)
+            extra["{{" + sign.name + "}}"] = Digest.run(sign.algo, input: raw, key: sign.key)
+        }
+        func apply(_ tpl: String) -> String {
+            var t = expand(tpl)
+            for (k, v) in extra { t = t.replacingOccurrences(of: k, with: v) }
+            return t
+        }
+
+        let url = apply(spec.url)
+        var headers = await headersWithCookie(spec.headers, cookie: spec.cookie)
+        for (k, v) in headers { headers[k] = apply(v) }
+        let body = spec.body.map { apply($0) }
+
+        // 2) 发请求：有正则就抓文本，否则按 JSON 打
+        var textBody: String?
         var root: Any?
-        let headers = await headersWithCookie(spec.headers, cookie: spec.cookie)
-        if spec.method.uppercased() == "POST" {
-            let body = (spec.body ?? "")
-                .replacingOccurrences(of: "{{id}}", with: HTTP.escape(song.id))
-                .replacingOccurrences(of: "{{name}}", with: HTTP.escape(song.name))
-                .replacingOccurrences(of: "{{artist}}", with: HTTP.escape(song.artist))
-            root = try? await HTTP.postBody(url, body: body, headers: headers)
+        if !spec.regex.isEmpty {
+            textBody = try? await HTTP.text(url, headers: headers)
+        } else if spec.method.uppercased() == "POST" {
+            root = try? await HTTP.postBody(url, body: body ?? "", headers: headers)
         } else {
             root = try? await HTTP.json(url, headers: headers)
         }
-        guard let root else { throw HTTPError.empty }
 
-        var link = text(root, spec.path)
+        // 3) 密文先解开
+        if let dec = spec.decode, !dec.algo.isEmpty {
+            var cipher = textBody ?? ""
+            if cipher.isEmpty, let r = root {
+                cipher = dec.field.isEmpty ? J.string(r) : text(r, dec.field)
+            }
+            if let plain = decodeBody(cipher, spec: dec) {
+                textBody = plain
+                root = try? JSONSerialization.jsonObject(with: Data(plain.utf8))
+            }
+        }
+
+        // 4) 取地址
+        var link = ""
+        if !spec.regex.isEmpty {
+            link = match(textBody ?? "", pattern: spec.regex)
+        } else if let root {
+            link = text(root, spec.path)
+        }
         guard !link.isEmpty else { throw HTTPError.empty }
         // 聚合站返回的是相对地址（api.php?get=url&...），拼成绝对地址再跟 302
         if !link.hasPrefix("http") {
@@ -377,6 +466,29 @@ enum RemoteRunner {
         }
         guard await HTTP.looksLikeAudio(fixed) else { throw HTTPError.empty }
         return fixed
+    }
+
+    /// 密文解成明文：base64 / AES（key 硬编码的那种常量方案）
+    static func decodeBody(_ cipher: String, spec: RemoteDecode) -> String? {
+        let c = cipher.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !c.isEmpty else { return nil }
+        let algo = spec.algo.lowercased()
+        if algo == "base64" {
+            guard let d = Data(base64Encoded: c) else { return nil }
+            return String(data: d, encoding: .utf8)
+        }
+        return Digest.aesDecrypt(c, key: spec.key, iv: spec.iv, mode: algo, encoding: spec.encoding)
+    }
+
+    /// 从 HTML/文本里按正则抓地址，优先第 1 个分组
+    static func match(_ text: String, pattern: String) -> String {
+        guard let re = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]) else { return "" }
+        let ns = text as NSString
+        guard let m = re.firstMatch(in: text, range: NSRange(location: 0, length: ns.length)) else { return "" }
+        if m.numberOfRanges > 1, m.range(at: 1).location != NSNotFound {
+            return ns.substring(with: m.range(at: 1))
+        }
+        return ns.substring(with: m.range)
     }
 
     /// 把 {{cookie}} 展开；配置了 cookie 规格时，没写 Cookie 头也自动补上

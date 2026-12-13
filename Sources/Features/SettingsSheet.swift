@@ -429,7 +429,7 @@ struct SettingsSheet: View {
                         .padding(.vertical, 2)
                     }
 
-                    Text("脚本是「URL 模板 + JSON 取值」，不跑任意 JS；只用免登录接口，要 cookie / 卡密的源别加。")
+                    Text("脚本是「URL 模板 + JSON 取值 + 签名(md5/hmac) + AES 解密 + 正则抓地址」，不跑任意 JS；只用免登录接口，要 cookie / 卡密的源别加。")
                         .font(.system(size: 11))
                         .foregroundStyle(Theme.label3)
                         .fixedSize(horizontal: false, vertical: true)
