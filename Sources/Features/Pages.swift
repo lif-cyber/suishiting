@@ -12,7 +12,7 @@ private struct SectionHead: View {
 
     var body: some View {
         HStack(alignment: .center) {
-            Text(title).font(.system(size: 19, weight: .bold)).foregroundStyle(Theme.label)
+            Text(title).font(.system(size: Theme.size(19), weight: .bold)).foregroundStyle(Theme.label)
             Spacer()
             if let more {
                 // 之前是 onTapGesture：热区只有文字本身（约 60×16），点不准也没按压反馈。
@@ -20,7 +20,7 @@ private struct SectionHead: View {
                 if let action {
                     Button(action: action) {
                         Text(more)
-                            .font(.system(size: 13))
+                            .font(.system(size: Theme.size(13)))
                             .foregroundStyle(Theme.label2)
                             .frame(minHeight: 44)
                             .contentShape(Rectangle())
@@ -28,7 +28,7 @@ private struct SectionHead: View {
                     .buttonStyle(.plain)
                 } else {
                     Text(more)
-                        .font(.system(size: 13))
+                        .font(.system(size: Theme.size(13)))
                         .foregroundStyle(Theme.label2)
                         .frame(minHeight: 44)
                 }
@@ -47,7 +47,7 @@ private struct Chip: View {
     var body: some View {
         Button(action: action) {
             Text(text)
-                .font(.system(size: 13, weight: on ? .semibold : .regular))
+                .font(.system(size: Theme.size(13), weight: on ? .semibold : .regular))
                 .foregroundStyle(on ? .white : Theme.label)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
@@ -74,14 +74,14 @@ struct EmptyState: View {
     var body: some View {
         VStack(spacing: 8) {
             Image(systemName: icon)
-                .font(.system(size: 30))
+                .font(.system(size: Theme.size(30)))
                 .foregroundStyle(Theme.label3)
             Text(title)
-                .font(.system(size: 15, weight: .medium))
+                .font(.system(size: Theme.size(15), weight: .medium))
                 .foregroundStyle(Theme.label2)
             if let message {
                 Text(message)
-                    .font(.system(size: 12))
+                    .font(.system(size: Theme.size(12)))
                     .foregroundStyle(Theme.label3)
                     .multilineTextAlignment(.center)
             }
@@ -89,9 +89,9 @@ struct EmptyState: View {
                 Button(action: action) {
                     HStack(spacing: 5) {
                         Image(systemName: actionIcon)
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.system(size: Theme.size(11), weight: .semibold))
                         Text(actionTitle)
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.system(size: Theme.size(12), weight: .medium))
                     }
                     .foregroundStyle(Theme.tint)
                     .padding(.horizontal, 14)
@@ -114,7 +114,7 @@ struct LoadingBlock: View {
         HStack(spacing: 8) {
             ProgressView().scaleEffect(0.75)
             Text(text)
-                .font(.system(size: 12))
+                .font(.system(size: Theme.size(12)))
                 .foregroundStyle(Theme.label2)
         }
         .frame(maxWidth: .infinity)
@@ -152,11 +152,11 @@ struct DetailHero: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.system(size: 22, weight: .bold))
+                    .font(.system(size: Theme.size(22), weight: .bold))
                     .foregroundStyle(.white)
                     .lineLimit(2)
                 Text(subtitle)
-                    .font(.system(size: 11))
+                    .font(.system(size: Theme.size(11)))
                     .foregroundStyle(.white.opacity(0.88))
                     .lineLimit(1)
             }
@@ -165,7 +165,7 @@ struct DetailHero: View {
 
             Button(action: onPlay) {
                 Image(systemName: "play.fill")
-                    .font(.system(size: 19, weight: .bold))
+                    .font(.system(size: Theme.size(19), weight: .bold))
                     .foregroundStyle(.white)
                     .frame(width: 50, height: 50)
                     .background(Circle().fill(Theme.tint))
@@ -205,7 +205,7 @@ struct SongRow: View {
             HStack(spacing: 11) {
                 if let index {
                     Text("\(index + 1)")
-                        .font(.system(size: 14, weight: .medium).monospacedDigit())
+                        .font(.system(size: Theme.size(14), weight: .medium).monospacedDigit())
                         .foregroundStyle(index < 3 ? Theme.tint : Theme.label3)
                         .frame(width: 22, alignment: .center)
                 }
@@ -216,11 +216,11 @@ struct SongRow: View {
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(song.name)
-                        .font(.system(size: 15, weight: .medium))
+                        .font(.system(size: Theme.size(15), weight: .medium))
                         .foregroundStyle(isCurrent ? Theme.tint : Theme.label)
                         .lineLimit(1)
                     Text(song.artist.isEmpty ? song.sourceLabel : song.artist)
-                        .font(.system(size: 12))
+                        .font(.system(size: Theme.size(12)))
                         .foregroundStyle(Theme.label2)
                         .lineLimit(1)
                 }
@@ -229,7 +229,7 @@ struct SongRow: View {
 
                 if isFav {
                     Image(systemName: "heart.fill")
-                        .font(.system(size: 12))
+                        .font(.system(size: Theme.size(12)))
                         .foregroundStyle(Theme.tint)
                 }
 
@@ -252,7 +252,7 @@ struct SongRow: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: Theme.size(14), weight: .semibold))
                         .foregroundStyle(Theme.label3)
                         .frame(width: 28, height: 28)
                         .contentShape(Rectangle())
@@ -380,9 +380,9 @@ struct PlaylistCard: View {
                 if item.playCount > 0 {
                     HStack(spacing: 3) {
                         Image(systemName: "headphones")
-                            .font(.system(size: 9, weight: .semibold))
+                            .font(.system(size: Theme.size(9), weight: .semibold))
                         Text(item.playText)
-                            .font(.system(size: 10, weight: .medium))
+                            .font(.system(size: Theme.size(10), weight: .medium))
                     }
                     .foregroundStyle(.white)
                     .padding(.horizontal, 7)
@@ -396,7 +396,7 @@ struct PlaylistCard: View {
             // 平台角标：四个平台混排，不标出来分不清这张卡是谁家的
             .overlay(alignment: .topLeading) {
                 Text(item.platName)
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.system(size: Theme.size(9), weight: .semibold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 3)
@@ -405,14 +405,14 @@ struct PlaylistCard: View {
             }
 
             Text(item.name)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: Theme.size(13), weight: .semibold))
                 .foregroundStyle(Theme.label)
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
 
             Text(item.desc)
-                .font(.system(size: 10.5))
+                .font(.system(size: Theme.size(10.5)))
                 .foregroundStyle(Theme.label3)
                 .lineLimit(1)
         }
@@ -485,12 +485,12 @@ struct HomeView: View {
     private var header: some View {
         HStack {
             Text("主页")
-                .font(.system(size: 30, weight: .bold))
+                .font(.system(size: Theme.size(30), weight: .bold))
                 .foregroundStyle(Theme.label)
             Spacer()
             Button { showSettings = true } label: {
                 Image(systemName: "gearshape.fill")
-                    .font(.system(size: 17, weight: .medium))
+                    .font(.system(size: Theme.size(17), weight: .medium))
                     .foregroundStyle(Theme.label2)
                     .frame(width: 34, height: 34)
                     .background(Circle().fill(Theme.fill))
@@ -504,10 +504,10 @@ struct HomeView: View {
         HStack(spacing: 10) {
             HStack(spacing: 7) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 15))
+                    .font(.system(size: Theme.size(15)))
                     .foregroundStyle(Theme.label3)
                 TextField("艺人、歌曲、歌词以及更多内容", text: $query)
-                    .font(.system(size: 15))
+                    .font(.system(size: Theme.size(15)))
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .submitLabel(.search)
@@ -518,7 +518,7 @@ struct HomeView: View {
                         query = ""; results = []; searched = false
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 15))
+                            .font(.system(size: Theme.size(15)))
                             .foregroundStyle(Theme.label3)
                     }
                     .buttonStyle(.plain)
@@ -530,7 +530,7 @@ struct HomeView: View {
 
             Button(action: run) {
                 Image(systemName: "arrow.right")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: Theme.size(16), weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 40, height: 40)
                     .background(Circle().fill(Theme.tint))
@@ -569,15 +569,15 @@ struct HomeView: View {
                 } label: {
                     HStack(spacing: 10) {
                         Image(systemName: "magnifyingglass")
-                            .font(.system(size: 13))
+                            .font(.system(size: Theme.size(13)))
                             .foregroundStyle(Theme.label3)
                         Text(w)
-                            .font(.system(size: 14))
+                            .font(.system(size: Theme.size(14)))
                             .foregroundStyle(Theme.label)
                             .lineLimit(1)
                         Spacer(minLength: 6)
                         Image(systemName: "arrow.up.left")
-                            .font(.system(size: 12))
+                            .font(.system(size: Theme.size(12)))
                             .foregroundStyle(Theme.label3)
                     }
                     .padding(.vertical, 10)
@@ -641,10 +641,10 @@ struct HomeView: View {
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text("今日新发现")
-                        .font(.system(size: 17, weight: .bold))
+                        .font(.system(size: Theme.size(17), weight: .bold))
                         .foregroundStyle(.white)
                     Text(todaySubtitle)
-                        .font(.system(size: 11))
+                        .font(.system(size: Theme.size(11)))
                         .foregroundStyle(.white.opacity(0.88))
                         .lineLimit(1)
                 }
@@ -652,7 +652,7 @@ struct HomeView: View {
                 .padding(.bottom, 14)
 
                 Image(systemName: mixing ? "hourglass" : "arrow.right")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: Theme.size(13), weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 30, height: 30)
                     .background(Circle().fill(.white.opacity(0.18)))
@@ -685,10 +685,10 @@ struct HomeView: View {
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: Self.topicIcons[pair.offset % Self.topicIcons.count])
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(.system(size: Theme.size(11), weight: .semibold))
                                 .foregroundStyle(Theme.tint)
                             Text(pair.element)
-                                .font(.system(size: 13, weight: .medium))
+                                .font(.system(size: Theme.size(13), weight: .medium))
                                 .foregroundStyle(Theme.label)
                                 .lineLimit(1)
                         }
@@ -707,9 +707,9 @@ struct HomeView: View {
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "arrow.triangle.2.circlepath")
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.system(size: Theme.size(11), weight: .semibold))
                         Text("换一批")
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.system(size: Theme.size(13), weight: .medium))
                     }
                     .foregroundStyle(Theme.label2)
                     .padding(.horizontal, 12)
@@ -760,20 +760,20 @@ struct HomeView: View {
                         Cover(url: last.cover, size: 40, radius: 9)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("继续播放")
-                                .font(.system(size: 10, weight: .medium))
+                                .font(.system(size: Theme.size(10), weight: .medium))
                                 .foregroundStyle(Theme.label3)
                             Text(last.name)
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(.system(size: Theme.size(14), weight: .semibold))
                                 .foregroundStyle(Theme.label)
                                 .lineLimit(1)
                             Text(last.artist.isEmpty ? last.sourceLabel : last.artist)
-                                .font(.system(size: 11))
+                                .font(.system(size: Theme.size(11)))
                                 .foregroundStyle(Theme.label2)
                                 .lineLimit(1)
                         }
                         Spacer(minLength: 4)
                         Image(systemName: "play.circle.fill")
-                            .font(.system(size: 24))
+                            .font(.system(size: Theme.size(24)))
                             .foregroundStyle(Theme.tint)
                     }
                     .padding(.horizontal, 12)
@@ -829,13 +829,13 @@ struct HomeView: View {
                                     Cover(url: pair.element.cover, size: rowTriple, radius: 14)
 
                                     Text(pair.element.name)
-                                        .font(.system(size: 13, weight: .semibold))
+                                        .font(.system(size: Theme.size(13), weight: .semibold))
                                         .foregroundStyle(Theme.label)
                                         .lineLimit(1)
                                         .frame(width: rowTriple, alignment: .leading)
 
                                     Text(pair.element.artist.isEmpty ? pair.element.sourceLabel : pair.element.artist)
-                                        .font(.system(size: 11))
+                                        .font(.system(size: Theme.size(11)))
                                         .foregroundStyle(Theme.label2)
                                         .lineLimit(1)
                                         .frame(width: rowTriple, alignment: .leading)
@@ -855,7 +855,7 @@ struct HomeView: View {
                 LoadingBlock(text: "正在按你的口味挑歌…")
             } else {
                 Text("多收藏几首、多听几首，「熟悉」之后这里就会有推荐。")
-                    .font(.system(size: 12))
+                    .font(.system(size: Theme.size(12)))
                     .foregroundStyle(Theme.label3)
                     .padding(.vertical, 12)
             }
@@ -869,10 +869,10 @@ struct HomeView: View {
                             VStack(alignment: .leading, spacing: 6) {
                                 ChartCover(chart: c, size: rowTriple)
                                 Text(c.name)
-                                    .font(.system(size: 14, weight: .semibold))
+                                    .font(.system(size: Theme.size(14), weight: .semibold))
                                     .foregroundStyle(Theme.label)
                                 Text(c.desc)
-                                    .font(.system(size: 11))
+                                    .font(.system(size: Theme.size(11)))
                                     .foregroundStyle(Theme.label2)
                                     .lineLimit(2)
                             }
@@ -943,7 +943,7 @@ struct HomeView: View {
             if searching {
                 HStack(spacing: 8) {
                     ProgressView()
-                    Text("正在检索各音源…").font(.system(size: 13)).foregroundStyle(Theme.label2)
+                    Text("正在检索各音源…").font(.system(size: Theme.size(13))).foregroundStyle(Theme.label2)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.top, 50)
@@ -953,7 +953,7 @@ struct HomeView: View {
             } else {
                 HStack {
                     Text("找到 \(results.count) 首")
-                        .font(.system(size: 13))
+                        .font(.system(size: Theme.size(13)))
                         .foregroundStyle(Theme.label2)
                     Spacer()
                     Button {
@@ -961,7 +961,7 @@ struct HomeView: View {
                         MusicEngine.shared.play(results, startAt: 0)
                     } label: {
                         Label("全部播放", systemImage: "play.fill")
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.system(size: Theme.size(13), weight: .medium))
                             .foregroundStyle(Theme.tint)
                     }
                     .buttonStyle(.plain)
@@ -983,7 +983,7 @@ struct HomeView: View {
                             HStack(spacing: 6) {
                                 if loadingMore { ProgressView().scaleEffect(0.7) }
                                 Text(loadingMore ? "加载中…" : "加载更多")
-                                    .font(.system(size: 13, weight: .medium))
+                                    .font(.system(size: Theme.size(13), weight: .medium))
                             }
                             .foregroundStyle(Theme.tint)
                             .frame(maxWidth: .infinity)
@@ -1154,10 +1154,10 @@ struct MoodCard: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(mood.name)
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.system(size: Theme.size(17), weight: .bold))
                     .foregroundStyle(.white)
                 Text(mood.sub)
-                    .font(.system(size: 11))
+                    .font(.system(size: Theme.size(11)))
                     .foregroundStyle(.white.opacity(0.86))
                     .lineLimit(1)
             }
@@ -1256,7 +1256,7 @@ struct MoodDetailView: View {
                         engine.play(songs, startAt: 0)
                     } label: {
                         Label("播放全部", systemImage: "play.fill")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.system(size: Theme.size(13), weight: .semibold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 16)
                             .frame(height: 34)
@@ -1271,7 +1271,7 @@ struct MoodDetailView: View {
                         engine.append(songs)
                     } label: {
                         Image(systemName: "text.badge.plus")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.system(size: Theme.size(14), weight: .semibold))
                             .foregroundStyle(Theme.label)
                             .frame(width: 44, height: 34)
                             .background(Capsule().fill(Theme.fill))
@@ -1305,7 +1305,7 @@ struct MoodDetailView: View {
                                 HStack(spacing: 6) {
                                     if loadingMore { ProgressView().scaleEffect(0.7) }
                                     Text(loadingMore ? "加载中…" : "再收 15 首")
-                                        .font(.system(size: 13, weight: .medium))
+                                        .font(.system(size: Theme.size(13), weight: .medium))
                                 }
                                 .foregroundStyle(Theme.tint)
                                 .frame(maxWidth: .infinity)
@@ -1388,7 +1388,7 @@ struct MoodGridSheet: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("完成") { dismiss() }
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: Theme.size(15), weight: .semibold))
                 }
             }
             .navigationDestination(for: Mood.self) { m in
@@ -1589,7 +1589,7 @@ struct RankView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ScrollTopSentinel()
                     Text("排行榜")
-                        .font(.system(size: 30, weight: .bold))
+                        .font(.system(size: Theme.size(30), weight: .bold))
                         .foregroundStyle(Theme.label)
                         .padding(.top, 8)
 
@@ -1602,10 +1602,10 @@ struct RankView: View {
                                 Button { plat = p.id } label: {
                                     HStack(spacing: 6) {
                                         Image(systemName: Self.platIcon(p.id))
-                                            .font(.system(size: 11, weight: .semibold))
+                                            .font(.system(size: Theme.size(11), weight: .semibold))
                                             .foregroundStyle(plat == p.id ? Theme.tint : Theme.label3)
                                         Text(p.name)
-                                            .font(.system(size: 13, weight: plat == p.id ? .semibold : .medium))
+                                            .font(.system(size: Theme.size(13), weight: plat == p.id ? .semibold : .medium))
                                             .foregroundStyle(plat == p.id ? Theme.tint : Theme.label)
                                             .lineLimit(1)
                                     }
@@ -1631,14 +1631,14 @@ struct RankView: View {
                             HStack(spacing: 12) {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text("今日推荐")
-                                        .font(.system(size: 11, weight: .medium))
+                                        .font(.system(size: Theme.size(11), weight: .medium))
                                         .foregroundStyle(.white.opacity(0.75))
                                     Text(top.name)
-                                        .font(.system(size: 17, weight: .bold))
+                                        .font(.system(size: Theme.size(17), weight: .bold))
                                         .foregroundStyle(.white)
                                         .lineLimit(1)
                                     Text(top.desc)
-                                        .font(.system(size: 11))
+                                        .font(.system(size: Theme.size(11)))
                                         .foregroundStyle(.white.opacity(0.88))
                                         .lineLimit(1)
                                 }
@@ -1673,11 +1673,11 @@ struct RankView: View {
 
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(pair.element.name)
-                                                .font(.system(size: 15, weight: .semibold))
+                                                .font(.system(size: Theme.size(15), weight: .semibold))
                                                 .foregroundStyle(Theme.label)
                                                 .lineLimit(1)
                                             Text(pair.element.desc)
-                                                .font(.system(size: 11))
+                                                .font(.system(size: Theme.size(11)))
                                                 .foregroundStyle(Theme.label2)
                                                 .lineLimit(1)
                                         }
@@ -1685,7 +1685,7 @@ struct RankView: View {
                                         Spacer(minLength: 4)
 
                                         Image(systemName: "chevron.right")
-                                            .font(.system(size: 13, weight: .semibold))
+                                            .font(.system(size: Theme.size(13), weight: .semibold))
                                             .foregroundStyle(Theme.label3)
                                     }
                                     .padding(.vertical, 8)
@@ -1760,7 +1760,7 @@ struct ChartDetailView: View {
                             HStack(spacing: 6) {
                                 if loadingMore { ProgressView().scaleEffect(0.7) }
                                 Text(loadingMore ? "加载中…" : "加载更多")
-                                    .font(.system(size: 13, weight: .medium))
+                                    .font(.system(size: Theme.size(13), weight: .medium))
                             }
                             .foregroundStyle(Theme.tint)
                             .frame(maxWidth: .infinity)
@@ -1891,20 +1891,20 @@ struct PlaylistDetailView: View {
 
             HStack(spacing: 6) {
                 Text(item.platName)
-                    .font(.system(size: 9.5, weight: .semibold))
+                    .font(.system(size: Theme.size(9.5), weight: .semibold))
                     .foregroundStyle(Theme.label2)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
                     .background(Capsule().fill(Theme.fill))
                 Text(countLine)
-                    .font(.system(size: 11))
+                    .font(.system(size: Theme.size(11)))
                     .foregroundStyle(Theme.label3)
                 Spacer(minLength: 4)
             }
 
             if !item.desc.isEmpty {
                 Text(item.desc)
-                    .font(.system(size: 12))
+                    .font(.system(size: Theme.size(12)))
                     .foregroundStyle(Theme.label2)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1913,7 +1913,7 @@ struct PlaylistDetailView: View {
             HStack(spacing: 10) {
                 Button { playAll() } label: {
                     Label("播放全部", systemImage: "play.fill")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: Theme.size(13), weight: .semibold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 16)
                         .frame(height: 34)
@@ -1928,7 +1928,7 @@ struct PlaylistDetailView: View {
                     MusicEngine.shared.append(songs)
                 } label: {
                     Image(systemName: "text.badge.plus")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: Theme.size(14), weight: .semibold))
                         .foregroundStyle(Theme.label)
                         .frame(width: 44, height: 34)
                         .background(Capsule().fill(Theme.fill))
@@ -1976,7 +1976,7 @@ struct PlaylistMosaic: View {
         ZStack {
             Theme.fill
             Image(systemName: "music.note")
-                .font(.system(size: 13))
+                .font(.system(size: Theme.size(13)))
                 .foregroundStyle(Theme.label3)
             if songs.count > i, !songs[i].cover.isEmpty {
                 RemoteImage(url: songs[i].cover, maxPixel: 300)
@@ -2004,17 +2004,18 @@ struct MineView: View {
 
                     HStack {
                         Text("我的")
-                            .font(.system(size: 30, weight: .bold))
+                            .font(.system(size: Theme.size(30), weight: .bold))
                             .foregroundStyle(Theme.label)
                         Spacer()
                         Button { showSettings = true } label: {
                             Image(systemName: "gearshape.fill")
-                                .font(.system(size: 17, weight: .medium))
+                                .font(.system(size: Theme.size(17), weight: .medium))
                                 .foregroundStyle(Theme.label2)
                                 .frame(width: 34, height: 34)
                                 .background(Circle().fill(Theme.fill))
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("设置")
                     }
                     .padding(.top, 8)
 
@@ -2066,23 +2067,23 @@ struct MineView: View {
                                     .frame(width: 44, height: 44)
                                     .overlay(
                                         Image(systemName: "plus")
-                                            .font(.system(size: 18, weight: .semibold))
+                                            .font(.system(size: Theme.size(18), weight: .semibold))
                                             .foregroundStyle(Theme.tint)
                                     )
 
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text("新建歌单")
-                                        .font(.system(size: 15, weight: .semibold))
+                                        .font(.system(size: Theme.size(15), weight: .semibold))
                                         .foregroundStyle(Theme.tint)
                                     Text("把喜欢的歌攒成一张自己的歌单")
-                                        .font(.system(size: 11))
+                                        .font(.system(size: Theme.size(11)))
                                         .foregroundStyle(Theme.label3)
                                 }
 
                                 Spacer(minLength: 8)
 
                                 Image(systemName: "chevron.right")
-                                    .font(.system(size: 12, weight: .semibold))
+                                    .font(.system(size: Theme.size(12), weight: .semibold))
                                     .foregroundStyle(Theme.label3)
                             }
                             .padding(.horizontal, 14)
@@ -2104,9 +2105,9 @@ struct MineView: View {
                         Button { newPlaylist = true } label: {
                             VStack(spacing: 6) {
                                 Image(systemName: "plus")
-                                    .font(.system(size: 17, weight: .semibold))
+                                    .font(.system(size: Theme.size(17), weight: .semibold))
                                 Text("新建歌单")
-                                    .font(.system(size: 13, weight: .semibold))
+                                    .font(.system(size: Theme.size(13), weight: .semibold))
                             }
                             .foregroundStyle(Theme.tint)
                             .frame(maxWidth: .infinity)
@@ -2131,11 +2132,11 @@ struct MineView: View {
 
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(p.name)
-                                            .font(.system(size: 13, weight: .semibold))
+                                            .font(.system(size: Theme.size(13), weight: .semibold))
                                             .foregroundStyle(Theme.label)
                                             .lineLimit(1)
                                         Text("\(p.songs.count) 首")
-                                            .font(.system(size: 11))
+                                            .font(.system(size: Theme.size(11)))
                                             .foregroundStyle(Theme.label2)
                                     }
                                     .padding(.horizontal, 10)
@@ -2184,10 +2185,10 @@ struct MineView: View {
     private func statItem(_ value: String, _ label: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 3) {
             Text(value)
-                .font(.system(size: 17, weight: .bold).monospacedDigit())
+                .font(.system(size: Theme.size(17), weight: .bold).monospacedDigit())
                 .foregroundStyle(Theme.label)
             Text(label)
-                .font(.system(size: 11))
+                .font(.system(size: Theme.size(11)))
                 .foregroundStyle(Theme.label2)
         }
     }
@@ -2210,17 +2211,17 @@ struct MineView: View {
                     .fill(LinearGradient(colors: [Color(hex: tintB), Color(hex: tintE)],
                                          startPoint: .topLeading, endPoint: .bottomTrailing))
                     .frame(width: 40, height: 40)
-                    .overlay(Image(systemName: icon).font(.system(size: 17, weight: .semibold)).foregroundStyle(.white))
+                    .overlay(Image(systemName: icon).font(.system(size: Theme.size(17), weight: .semibold)).foregroundStyle(.white))
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.label)
-                    Text(sub).font(.system(size: 11)).foregroundStyle(Theme.label2).lineLimit(1)
+                    Text(title).font(.system(size: Theme.size(15), weight: .semibold)).foregroundStyle(Theme.label)
+                    Text(sub).font(.system(size: Theme.size(11))).foregroundStyle(Theme.label2).lineLimit(1)
                 }
 
                 Spacer(minLength: 4)
 
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: Theme.size(13), weight: .semibold))
                     .foregroundStyle(Theme.label3)
             }
             .padding(.horizontal, 14)
@@ -2294,16 +2295,16 @@ struct LocalMusicView: View {
             if library.localSongs.isEmpty {
                 VStack(spacing: 10) {
                     Image(systemName: "folder.badge.plus")
-                        .font(.system(size: 34))
+                        .font(.system(size: Theme.size(34)))
                         .foregroundStyle(Theme.label3)
                     Text("还没有导入本地歌")
-                        .font(.system(size: 15, weight: .medium))
+                        .font(.system(size: Theme.size(15), weight: .medium))
                         .foregroundStyle(Theme.label2)
                     Text("支持 mp3 / flac / m4a / wav，同名 .lrc 一起选进来就有歌词")
-                        .font(.system(size: 12))
+                        .font(.system(size: Theme.size(12)))
                         .foregroundStyle(Theme.label3)
                     Button("从文件导入") { importing = true }
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: Theme.size(14), weight: .semibold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 10)
@@ -2326,7 +2327,7 @@ struct LocalMusicView: View {
                     .padding(.horizontal, 16)
                     if let tip = importingTip {
                         Text(tip)
-                            .font(.system(size: 12))
+                            .font(.system(size: Theme.size(12)))
                             .foregroundStyle(Theme.label3)
                             .padding(.top, 10)
                     }

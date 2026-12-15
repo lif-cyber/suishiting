@@ -205,6 +205,8 @@ struct Prefs: Codable, Equatable {
     /// 启动时播放哪个歌单/榜单：空串 = 接着上次那首，其余形如 "chart:qq:26"
     var launchPlaylist: String = ""
     /// 优先音质，取不到就降级
+    /// 界面字号缩放（0.85~1.20），设置 › 外观 里调
+    var uiScale: Double = 1.0
     var quality: String = "320"
     /// 跟着当前封面缓慢流动的模糊底图
     var dynamicBackground: Bool = true

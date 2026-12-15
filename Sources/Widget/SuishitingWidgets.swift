@@ -37,18 +37,18 @@ struct NowPlayingLiveActivity: Widget {
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     Text(s.total > 0 ? Player.mmss(s.total) : "")
-                        .font(.system(size: 11).monospacedDigit())
+                        .font(.system(size: Theme.size(11)).monospacedDigit())
                         .foregroundStyle(.white.opacity(0.55))
                         .padding(.trailing, 2)
                 }
                 DynamicIslandExpandedRegion(.center) {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(s.title)
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.system(size: Theme.size(13), weight: .semibold))
                             .foregroundStyle(.white)
                             .lineLimit(1)
                         Text(s.artist)
-                            .font(.system(size: 10))
+                            .font(.system(size: Theme.size(10)))
                             .foregroundStyle(.white.opacity(0.6))
                             .lineLimit(1)
                     }
@@ -58,7 +58,7 @@ struct NowPlayingLiveActivity: Widget {
                     VStack(spacing: 6) {
                         if !s.lyric.isEmpty {
                             Text(s.lyric)
-                                .font(.system(size: 12, weight: .medium))
+                                .font(.system(size: Theme.size(12), weight: .medium))
                                 .foregroundStyle(.white.opacity(0.95))
                                 .lineLimit(1)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -109,28 +109,28 @@ private struct LockCard: View {
                 ArtBlock(accent: accent, playing: state.isPlaying, size: 22)
 
                 Text(state.artist.isEmpty ? state.title : "\(state.title) · \(state.artist)")
-                    .font(.system(size: 11))
+                    .font(.system(size: Theme.size(11)))
                     .foregroundStyle(.white.opacity(0.62))
                     .lineLimit(1)
 
                 Spacer(minLength: 4)
 
                 Text(state.total > 0 ? Player.mmss(state.total) : "")
-                    .font(.system(size: 10).monospacedDigit())
+                    .font(.system(size: Theme.size(10)).monospacedDigit())
                     .foregroundStyle(.white.opacity(0.4))
             }
 
             // 歌词才是这张卡的主体
             VStack(alignment: .leading, spacing: 2) {
                 Text(state.lyric.isEmpty ? "♪" : state.lyric)
-                    .font(.system(size: 18, weight: .bold))
+                    .font(.system(size: Theme.size(18), weight: .bold))
                     .foregroundStyle(.white)
                     .lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                 if !state.nextLyric.isEmpty {
                     Text(state.nextLyric)
-                        .font(.system(size: 13))
+                        .font(.system(size: Theme.size(13)))
                         .foregroundStyle(.white.opacity(0.45))
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -144,7 +144,7 @@ private struct LockCard: View {
                     .progressViewStyle(.linear)
                     .tint(accent)
                 Text(Player.mmss(state.elapsed))
-                    .font(.system(size: 10).monospacedDigit())
+                    .font(.system(size: Theme.size(10)).monospacedDigit())
                     .foregroundStyle(.white.opacity(0.45))
             }
         }

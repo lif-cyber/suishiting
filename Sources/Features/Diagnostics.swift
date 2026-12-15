@@ -66,7 +66,7 @@ struct DiagnosticsView: View {
     private var summaryCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("这段时间发生了什么")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: Theme.size(13), weight: .semibold))
                 .foregroundStyle(Theme.label)
 
             HStack(spacing: 18) {
@@ -76,7 +76,7 @@ struct DiagnosticsView: View {
             }
 
             Text("每次搜索和取址都会记一条，滚动保留最近 300 条。记录只是旁路，写失败不影响播放。")
-                .font(.system(size: 11))
+                .font(.system(size: Theme.size(11)))
                 .foregroundStyle(Theme.label3)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -84,7 +84,7 @@ struct DiagnosticsView: View {
                 confirmClear = true
             } label: {
                 Text("清空记录")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: Theme.size(12), weight: .medium))
                     .foregroundStyle(Theme.tint)
             }
             .padding(.top, 2)
@@ -97,13 +97,13 @@ struct DiagnosticsView: View {
     private var emptyCard: some View {
         VStack(spacing: 8) {
             Image(systemName: "waveform.path.ecg")
-                .font(.system(size: 28))
+                .font(.system(size: Theme.size(28)))
                 .foregroundStyle(Theme.label3)
             Text("还没有记录")
-                .font(.system(size: 14, weight: .medium))
+                .font(.system(size: Theme.size(14), weight: .medium))
                 .foregroundStyle(Theme.label2)
             Text("回主页搜一次歌，或者放一首，这里就有数据了")
-                .font(.system(size: 12))
+                .font(.system(size: Theme.size(12)))
                 .foregroundStyle(Theme.label3)
                 .multilineTextAlignment(.center)
         }
@@ -115,24 +115,24 @@ struct DiagnosticsView: View {
     private var statsCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("各源表现 · 近 24 小时")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: Theme.size(13), weight: .semibold))
                 .foregroundStyle(Theme.label)
 
             ForEach(stats) { s in
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 6) {
                         Text(sourceName(s.source))
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.system(size: Theme.size(13), weight: .medium))
                             .foregroundStyle(Theme.label)
 
                         Text("\(s.ok) 成 / \(s.fail) 败")
-                            .font(.system(size: 11).monospacedDigit())
+                            .font(.system(size: Theme.size(11)).monospacedDigit())
                             .foregroundStyle(Theme.label3)
 
                         Spacer(minLength: 0)
 
                         Text("\(Int((s.rate * 100).rounded()))% · \(s.avgMs)ms")
-                            .font(.system(size: 11).monospacedDigit())
+                            .font(.system(size: Theme.size(11)).monospacedDigit())
                             .foregroundStyle(s.rate < 0.5 ? Theme.tint : Theme.label2)
                     }
 
@@ -157,25 +157,25 @@ struct DiagnosticsView: View {
     private var failuresCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("最近失败")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: Theme.size(13), weight: .semibold))
                 .foregroundStyle(Theme.label)
 
             ForEach(diag.failures.prefix(12)) { e in
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(sourceName(e.source))
-                            .font(.system(size: 11, weight: .medium))
+                            .font(.system(size: Theme.size(11), weight: .medium))
                             .foregroundStyle(Theme.tint)
                         Text(opName(e.op))
-                            .font(.system(size: 10))
+                            .font(.system(size: Theme.size(10)))
                             .foregroundStyle(Theme.label3)
                         Spacer(minLength: 0)
                         Text(timeText(e.at))
-                            .font(.system(size: 10).monospacedDigit())
+                            .font(.system(size: Theme.size(10)).monospacedDigit())
                             .foregroundStyle(Theme.label3)
                     }
                     Text(e.detail)
-                        .font(.system(size: 11))
+                        .font(.system(size: Theme.size(11)))
                         .foregroundStyle(Theme.label2)
                         .lineLimit(2)
                 }
@@ -190,7 +190,7 @@ struct DiagnosticsView: View {
     private var recentCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("最近记录")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: Theme.size(13), weight: .semibold))
                 .foregroundStyle(Theme.label)
 
             ForEach(Array(diag.events.suffix(25).reversed())) { e in
@@ -199,16 +199,16 @@ struct DiagnosticsView: View {
                         .fill(e.ok ? Theme.blue : Theme.tint)
                         .frame(width: 5, height: 5)
                     Text(sourceName(e.source))
-                        .font(.system(size: 11))
+                        .font(.system(size: Theme.size(11)))
                         .foregroundStyle(Theme.label2)
                         .frame(width: 52, alignment: .leading)
                     Text(e.detail)
-                        .font(.system(size: 11))
+                        .font(.system(size: Theme.size(11)))
                         .foregroundStyle(Theme.label3)
                         .lineLimit(1)
                     Spacer(minLength: 0)
                     Text("\(e.ms)ms")
-                        .font(.system(size: 10).monospacedDigit())
+                        .font(.system(size: Theme.size(10)).monospacedDigit())
                         .foregroundStyle(Theme.label3)
                 }
             }
@@ -223,10 +223,10 @@ struct DiagnosticsView: View {
     private func metric(_ value: String, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(value)
-                .font(.system(size: 19, weight: .semibold).monospacedDigit())
+                .font(.system(size: Theme.size(19), weight: .semibold).monospacedDigit())
                 .foregroundStyle(Theme.label)
             Text(label)
-                .font(.system(size: 10))
+                .font(.system(size: Theme.size(10)))
                 .foregroundStyle(Theme.label3)
         }
     }

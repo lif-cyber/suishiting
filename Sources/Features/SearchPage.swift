@@ -125,11 +125,11 @@ struct SearchPage: View {
         HStack(spacing: 10) {
             HStack(spacing: 7) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 15))
+                    .font(.system(size: Theme.size(15)))
                     .foregroundStyle(Theme.label3)
 
                 TextField("艺人、歌曲、歌词以及更多内容", text: Binding(get: { router.searchText }, set: { router.searchText = $0 }))
-                    .font(.system(size: 15))
+                    .font(.system(size: Theme.size(15)))
                     .foregroundStyle(Theme.label)
                     .focused($focused)
                     .submitLabel(.search)
@@ -146,7 +146,7 @@ struct SearchPage: View {
                         searched = false
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 14))
+                            .font(.system(size: Theme.size(14)))
                             .foregroundStyle(Theme.label3)
                     }
                     .buttonStyle(.plain)
@@ -160,7 +160,7 @@ struct SearchPage: View {
                 run(router.searchText)
             } label: {
                 Image(systemName: "arrow.right")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: Theme.size(16), weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 38, height: 38)
                     .background(Circle().fill(Theme.tint))
@@ -251,15 +251,15 @@ struct SearchPage: View {
                     } label: {
                         HStack(spacing: 10) {
                             Image(systemName: "magnifyingglass")
-                                .font(.system(size: 13))
+                                .font(.system(size: Theme.size(13)))
                                 .foregroundStyle(Theme.label3)
                             Text(w)
-                                .font(.system(size: 15))
+                                .font(.system(size: Theme.size(15)))
                                 .foregroundStyle(Theme.label)
                                 .lineLimit(1)
                             Spacer(minLength: 6)
                             Image(systemName: "arrow.up.left")
-                                .font(.system(size: 12))
+                                .font(.system(size: Theme.size(12)))
                                 .foregroundStyle(Theme.label3)
                         }
                         .contentShape(Rectangle())
@@ -276,10 +276,10 @@ struct SearchPage: View {
                 } label: {
                     HStack(spacing: 10) {
                         Image(systemName: "magnifyingglass")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.system(size: Theme.size(13), weight: .semibold))
                             .foregroundStyle(Theme.tint)
                         Text("搜索“\(typed)”")
-                            .font(.system(size: 15, weight: .medium))
+                            .font(.system(size: Theme.size(15), weight: .medium))
                             .foregroundStyle(Theme.label)
                             .lineLimit(1)
                         Spacer(minLength: 6)
@@ -315,7 +315,7 @@ struct SearchPage: View {
                                 ProgressView().scaleEffect(0.8)
                             }
                             Text(loadingMore ? "加载中…" : "加载更多")
-                                .font(.system(size: 13, weight: .medium))
+                                .font(.system(size: Theme.size(13), weight: .medium))
                         }
                         .foregroundStyle(Theme.label2)
                         .frame(maxWidth: .infinity)
@@ -341,13 +341,13 @@ struct SearchPage: View {
             if library.recentSearchSongs.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
-                        .font(.system(size: 30))
+                        .font(.system(size: Theme.size(30)))
                         .foregroundStyle(Theme.label3)
                     Text("搜点什么")
-                        .font(.system(size: 15, weight: .medium))
+                        .font(.system(size: Theme.size(15), weight: .medium))
                         .foregroundStyle(Theme.label2)
                     Text("歌名、歌手都行；几个源同时问")
-                        .font(.system(size: 12))
+                        .font(.system(size: Theme.size(12)))
                         .foregroundStyle(Theme.label3)
                 }
                 .frame(maxWidth: .infinity)
@@ -362,14 +362,14 @@ struct SearchPage: View {
                 } header: {
                     HStack {
                         Text("最近搜索")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.system(size: Theme.size(15), weight: .semibold))
                             .foregroundStyle(Theme.label)
                         Spacer()
                         Button("清除") {
                             Haptics.tap()
                             library.clearRecentSearches()
                         }
-                        .font(.system(size: 13))
+                        .font(.system(size: Theme.size(13)))
                         .foregroundStyle(.red)
                     }
                     .textCase(nil)
@@ -388,11 +388,11 @@ struct SearchPage: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(song.name)
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.system(size: Theme.size(15), weight: .medium))
                     .foregroundStyle(Theme.label)
                     .lineLimit(1)
                 Text(song.artist.isEmpty ? "歌曲" : "歌曲 · \(song.artist)")
-                    .font(.system(size: 12))
+                    .font(.system(size: Theme.size(12)))
                     .foregroundStyle(Theme.label2)
                     .lineLimit(1)
             }
@@ -413,7 +413,7 @@ struct SearchPage: View {
                 }
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.system(size: 14))
+                    .font(.system(size: Theme.size(14)))
                     .foregroundStyle(Theme.label2)
                     .frame(width: 32, height: 32)
                     .contentShape(Rectangle())
@@ -431,13 +431,13 @@ struct SearchPage: View {
     private var emptyState: some View {
         VStack(spacing: 8) {
             Image(systemName: "questionmark.circle")
-                .font(.system(size: 30))
+                .font(.system(size: Theme.size(30)))
                 .foregroundStyle(Theme.label3)
             Text("没搜到")
-                .font(.system(size: 15, weight: .medium))
+                .font(.system(size: Theme.size(15), weight: .medium))
                 .foregroundStyle(Theme.label2)
             Text("换个关键词，或到设置里打开更多音源")
-                .font(.system(size: 12))
+                .font(.system(size: Theme.size(12)))
                 .foregroundStyle(Theme.label3)
         }
         .frame(maxWidth: .infinity)
@@ -511,7 +511,7 @@ struct FlowChips: View {
                     onTap(w)
                 } label: {
                     Text(w)
-                        .font(.system(size: 13))
+                        .font(.system(size: Theme.size(13)))
                         .foregroundStyle(Theme.label)
                         .lineLimit(1)
                         .padding(.horizontal, 12)

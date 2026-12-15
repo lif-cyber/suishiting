@@ -11,6 +11,14 @@ enum Theme {
     static let label3 = Color.dyn(light: 0x3C3C43, dark: 0xEBEBF5).opacity(0.34)
     static let sep = Color.dyn(light: 0x3C3C43, dark: 0x545458).opacity(0.16)
     static let tint = Color(hex: 0xFA2D48)
+
+    /// 界面字号统一入口：全工程 .system(size:) 都走这里，乘上设置里的缩放系数。
+    /// 之前 249 处全是写死点数，系统「文字大小」对它完全无效。
+    static func size(_ base: CGFloat) -> CGFloat {
+        let f = Library.shared.prefs.uiScale
+        let clamped = min(1.20, max(0.85, f))
+        return (base * clamped).rounded()
+    }
     static let blue = Color(hex: 0x007AFF)
 }
 

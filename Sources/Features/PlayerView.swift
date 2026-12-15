@@ -114,7 +114,7 @@ struct PlayerView: View {
                 .glassSurface(Capsule(style: .continuous))
                 .overlay(
                     Image(systemName: "chevron.down")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: Theme.size(13), weight: .semibold))
                         .foregroundStyle(Theme.label2)
                 )
         }
@@ -146,7 +146,7 @@ struct PlayerView: View {
                 // 取址失败以前是完全静默的，用户只听到「这首怎么没声」
                 VStack(spacing: 6) {
                     Text(err)
-                        .font(.system(size: 12))
+                        .font(.system(size: Theme.size(12)))
                         .foregroundStyle(Theme.tint)
                         .lineLimit(2)
                         .multilineTextAlignment(.center)
@@ -155,7 +155,7 @@ struct PlayerView: View {
                         Button("重试") { engine.retryCurrent() }
                         Button("下一首") { engine.next() }
                     }
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: Theme.size(12), weight: .semibold))
                     .foregroundStyle(Theme.tint)
                 }
                 .padding(.horizontal, 12)
@@ -186,7 +186,7 @@ struct PlayerView: View {
     private var volumeRow: some View {
         HStack(spacing: 10) {
             Image(systemName: volumes.icon)
-                .font(.system(size: 10))
+                .font(.system(size: Theme.size(10)))
                 .foregroundStyle(Theme.label3)
                 .frame(width: 14)
 
@@ -207,7 +207,7 @@ struct PlayerView: View {
 
                     if engine.lyricLines.isEmpty {
                         Text(engine.isLoading ? "正在取歌词…" : "这首歌没有歌词")
-                            .font(.system(size: 15))
+                            .font(.system(size: Theme.size(15)))
                             .foregroundStyle(Theme.label3)
                             .padding(.top, 60)
                     } else {
@@ -227,7 +227,7 @@ struct PlayerView: View {
                                     }
                                 } else {
                                     Text(line.text.isEmpty ? "♪" : line.text)
-                                        .font(.system(size: 16 * lyricScale))
+                                        .font(.system(size: Theme.size(16) * lyricScale))
                                         .foregroundStyle(Theme.label2)
                                 }
                             }
@@ -264,13 +264,13 @@ struct PlayerView: View {
         HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(song?.name ?? "")
-                    .font(.system(size: 22, weight: .bold))
+                    .font(.system(size: Theme.size(22), weight: .bold))
                     .foregroundStyle(Theme.label)
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .minimumScaleFactor(0.8)
                 Text(artistLine)
-                    .font(.system(size: 13))
+                    .font(.system(size: Theme.size(13)))
                     .foregroundStyle(Theme.label2)
                     .lineLimit(1)
             }
@@ -319,28 +319,31 @@ struct PlayerView: View {
         HStack {
             Button { withAnimation(.easeInOut(duration: 0.25)) { showingLyrics.toggle() } } label: {
                 Image(systemName: showingLyrics ? "text.alignleft" : "textformat.size")
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.system(size: Theme.size(15), weight: .medium))
                     .foregroundStyle(Theme.label2)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(showingLyrics ? "关闭歌词" : "显示歌词")
 
             Spacer()
 
             Button { cycleRate() } label: {
                 Text(rateLabel)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: Theme.size(14), weight: .semibold))
                     .foregroundStyle(engine.rate == 1.0 ? Theme.label2 : Theme.blue)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("播放速度 \(String(format: "%.2g", engine.rate)) 倍")
 
             Spacer()
 
             Button { engine.mode = engine.mode == .shuffle ? .loop : .shuffle } label: {
                 Image(systemName: "shuffle")
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.system(size: Theme.size(15), weight: .medium))
                     .foregroundStyle(engine.mode == .shuffle ? Theme.blue : Theme.label2)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(engine.mode == .shuffle ? "随机播放，点击关闭" : "顺序播放，点击开启随机")
 
             Spacer()
 
@@ -356,18 +359,20 @@ struct PlayerView: View {
                 }
             } label: {
                 Image(systemName: engine.sleepDeadline == nil ? "moon" : "moon.fill")
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.system(size: Theme.size(15), weight: .medium))
                     .foregroundStyle(engine.sleepDeadline == nil ? Theme.label2 : Theme.blue)
             }
+            .accessibilityLabel(engine.sleepDeadline == nil ? "睡眠定时" : "睡眠定时已开启")
 
             Spacer()
 
             Button { showingQueue = true } label: {
                 Image(systemName: "list.bullet")
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.system(size: Theme.size(15), weight: .medium))
                     .foregroundStyle(Theme.label2)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("播放队列")
         }
         .padding(.horizontal, 26)
         .padding(.top, 14)
@@ -378,7 +383,7 @@ struct PlayerView: View {
         VStack(spacing: 4) {
             HStack(spacing: 10) {
                 Text(Self.mmss(dragging ? dragValue : engine.time))
-                    .font(.system(size: 11).monospacedDigit())
+                    .font(.system(size: Theme.size(11)).monospacedDigit())
                     .foregroundStyle(Theme.label2)
                     .frame(width: 40, alignment: .leading)
 
@@ -398,7 +403,7 @@ struct PlayerView: View {
                 .tint(Theme.blue)
 
                 Text(Self.mmss(engine.duration))
-                    .font(.system(size: 11).monospacedDigit())
+                    .font(.system(size: Theme.size(11)).monospacedDigit())
                     .foregroundStyle(Theme.label2)
                     .frame(width: 40, alignment: .trailing)
             }
@@ -432,7 +437,7 @@ struct PlayerView: View {
             // 一句唱 3 秒 8 个字，刷到第一个字时人已经唱到第三个，看着就是慢半拍。
             // 直接整句点亮，跟 Apple Music 的行高亮一致。
             Text(line.text.isEmpty ? "♪" : line.text)
-                .font(.system(size: 23 * lyricScale, weight: .bold))
+                .font(.system(size: Theme.size(23) * lyricScale, weight: .bold))
                 .foregroundStyle(lyricTint)
                 .frame(maxWidth: .infinity)
         } else {
@@ -458,7 +463,7 @@ struct PlayerView: View {
                     }
                 }
         }
-        .font(.system(size: 23 * lyricScale, weight: .bold))
+        .font(.system(size: Theme.size(23) * lyricScale, weight: .bold))
     }
 
     /// 这个字涂到几成
@@ -478,10 +483,10 @@ struct PlayerView: View {
     private var qualityLine: some View {
         HStack(spacing: 4) {
             Image(systemName: "waveform")
-                .font(.system(size: 9))
+                .font(.system(size: Theme.size(9)))
             // 如实显示这一首实际拿到的容器，不再假装「优先音质」生效
             Text(engine.currentFormat.isEmpty ? song?.sourceLabel ?? "" : engine.currentFormat)
-                .font(.system(size: 10, weight: .medium))
+                .font(.system(size: Theme.size(10), weight: .medium))
         }
         .foregroundStyle(Theme.label3)
         .padding(.top, 6)
@@ -518,13 +523,13 @@ struct PlayerView: View {
     private var empty: some View {
         VStack(spacing: 10) {
             Image(systemName: "music.note")
-                .font(.system(size: 34))
+                .font(.system(size: Theme.size(34)))
                 .foregroundStyle(Theme.label3)
             Text("还没有正在播放的歌")
-                .font(.system(size: 15, weight: .medium))
+                .font(.system(size: Theme.size(15), weight: .medium))
                 .foregroundStyle(Theme.label2)
             Text("回主页搜一首，或者点开一个榜单")
-                .font(.system(size: 12))
+                .font(.system(size: Theme.size(12)))
                 .foregroundStyle(Theme.label3)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -539,7 +544,7 @@ struct PlayerView: View {
                 .glassSurface(Circle())
                 .overlay(
                     Image(systemName: icon)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: Theme.size(15), weight: .semibold))
                         .foregroundStyle(on ? Theme.tint : Theme.label)
                 )
         }
@@ -609,7 +614,7 @@ struct AddToPlaylistSheet: View {
                                 Text(p.name).foregroundStyle(Theme.label)
                                 Spacer()
                                 Text("\(p.songs.count) 首")
-                                    .font(.system(size: 12))
+                                    .font(.system(size: Theme.size(12)))
                                     .foregroundStyle(Theme.label3)
                             }
                         }
@@ -722,22 +727,22 @@ private struct QueueRow: View {
         HStack(spacing: 10) {
             if isCurrent {
                 Image(systemName: isPlaying ? "speaker.wave.2.fill" : "speaker.fill")
-                    .font(.system(size: 12))
+                    .font(.system(size: Theme.size(12)))
                     .foregroundStyle(Theme.tint)
                     .frame(width: 16)
             } else {
                 Text("\(number)")
-                    .font(.system(size: 12).monospacedDigit())
+                    .font(.system(size: Theme.size(12)).monospacedDigit())
                     .foregroundStyle(Theme.label3)
                     .frame(width: 16)
             }
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(song.name)
-                    .font(.system(size: 14, weight: .medium))
+                    .font(.system(size: Theme.size(14), weight: .medium))
                     .lineLimit(1)
                 Text(song.artist)
-                    .font(.system(size: 11))
+                    .font(.system(size: Theme.size(11)))
                     .foregroundStyle(Theme.label2)
                     .lineLimit(1)
             }
@@ -745,7 +750,7 @@ private struct QueueRow: View {
             Spacer()
 
             Text(PlayerView.mmss(song.duration))
-                .font(.system(size: 11).monospacedDigit())
+                .font(.system(size: Theme.size(11)).monospacedDigit())
                 .foregroundStyle(Theme.label3)
         }
         .foregroundStyle(Theme.label)

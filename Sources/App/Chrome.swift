@@ -45,7 +45,7 @@ struct DockBar: View {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
         } label: {
             Image(systemName: on ? item.icon : item.iconOutline)
-                .font(.system(size: 19, weight: on ? .semibold : .regular))
+                .font(.system(size: Theme.size(19), weight: on ? .semibold : .regular))
                 .foregroundStyle(on ? Theme.tint : Theme.label2)
                 .frame(width: 54, height: 54)
                 .glassSurface(Circle())
@@ -74,7 +74,7 @@ struct MiniPill: View {
                         .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                 } else {
                     Image(systemName: "music.note")
-                        .font(.system(size: 12))
+                        .font(.system(size: Theme.size(12)))
                         .foregroundStyle(Theme.label3)
                 }
             }
@@ -82,12 +82,12 @@ struct MiniPill: View {
 
             VStack(alignment: .leading, spacing: 0) {
                 Text(engine.current?.name ?? "未在播放")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: Theme.size(13), weight: .semibold))
                     .foregroundStyle(Theme.label)
                     .lineLimit(1)
                 if let a = engine.current?.artist, !a.isEmpty {
                     Text(a)
-                        .font(.system(size: 10))
+                        .font(.system(size: Theme.size(10)))
                         .foregroundStyle(Theme.label2)
                         .lineLimit(1)
                 }
@@ -99,7 +99,7 @@ struct MiniPill: View {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
             } label: {
                 Image(systemName: engine.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: Theme.size(14), weight: .semibold))
                     .foregroundStyle(Theme.label)
                     .frame(width: 28, height: 28)
                     .contentShape(Rectangle())
@@ -168,7 +168,7 @@ struct MiniBar: View {
 
                     VStack(alignment: .leading, spacing: 1) {
                         Text(engine.current?.name ?? "未在播放")
-                            .font(.system(size: 13.5, weight: .semibold))
+                            .font(.system(size: Theme.size(13.5), weight: .semibold))
                             .foregroundStyle(Theme.label)
                             .lineLimit(1)
 
@@ -177,7 +177,7 @@ struct MiniBar: View {
                         if engine.current != nil {
                         ZStack(alignment: .leading) {
                             Text(subtitle)
-                                .font(.system(size: 11))
+                                .font(.system(size: Theme.size(11)))
                                 .foregroundStyle(Theme.label2)
                                 .lineLimit(1)
                                 .id(subtitle)
@@ -207,7 +207,7 @@ struct MiniBar: View {
                 onOpenQueue()
             } label: {
                 Image(systemName: "music.note.list")
-                    .font(.system(size: 14))
+                    .font(.system(size: Theme.size(14)))
                     .foregroundStyle(Theme.label)
                     .frame(width: 28, height: 32)
                     .contentShape(Rectangle())
@@ -225,7 +225,7 @@ struct MiniBar: View {
                         ProgressView().tint(Theme.label)
                     } else {
                         Image(systemName: engine.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 16))
+                            .font(.system(size: Theme.size(16)))
                             .foregroundStyle(Theme.label)
                     }
                 }
@@ -242,7 +242,7 @@ struct MiniBar: View {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
             } label: {
                 Image(systemName: "forward.fill")
-                    .font(.system(size: 14))
+                    .font(.system(size: Theme.size(14)))
                     .foregroundStyle(Theme.label)
                     .frame(width: 28, height: 32)
                     .contentShape(Rectangle())
@@ -300,7 +300,7 @@ struct MiniBar: View {
                 .fill(Theme.fill)
                 .overlay(
                     Image(systemName: "music.note")
-                        .font(.system(size: 16, weight: .medium))
+                        .font(.system(size: Theme.size(16), weight: .medium))
                         .foregroundStyle(Theme.label3)
                 )
 
@@ -336,13 +336,13 @@ struct TabBar: View {
                 } label: {
                     VStack(spacing: 3) {
                         Image(systemName: on ? item.icon : item.iconOutline)
-                            .font(.system(size: 20, weight: on ? .semibold : .regular))
+                            .font(.system(size: Theme.size(20), weight: on ? .semibold : .regular))
                             // 选中放大、未选中小一号：Apple Music 的手感
                             .scaleEffect(on ? 1.14 : 0.96)
                             .animation(.spring(response: 0.34, dampingFraction: 0.58), value: on)
 
                         Text(item.title)
-                            .font(.system(size: 10, weight: on ? .semibold : .medium))
+                            .font(.system(size: Theme.size(10), weight: on ? .semibold : .medium))
                             .scaleEffect(on ? 1.02 : 1)
                             .animation(.spring(response: 0.34, dampingFraction: 0.58), value: on)
                     }

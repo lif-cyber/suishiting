@@ -56,10 +56,10 @@ struct SettingsSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("设置").font(.system(size: 17, weight: .semibold))
+                Text("设置").font(.system(size: Theme.size(17), weight: .semibold))
                 Spacer()
                 Button("完成") { dismiss() }
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: Theme.size(15), weight: .semibold))
                     .foregroundStyle(Theme.tint)
             }
             .padding(.horizontal, 16)
@@ -137,10 +137,10 @@ struct SettingsSheet: View {
             card {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("优先音质")
-                        .font(.system(size: 15))
+                        .font(.system(size: Theme.size(15)))
                         .foregroundStyle(Theme.label)
                     Text("决定先问哪个源：选无损时优先走酷狗（它最常回 FLAC），其余按稳定性排。播放页会如实显示这一首实际拿到的格式。")
-                        .font(.system(size: 11))
+                        .font(.system(size: Theme.size(11)))
                         .foregroundStyle(Theme.label2)
                         .fixedSize(horizontal: false, vertical: true)
 
@@ -151,7 +151,7 @@ struct SettingsSheet: View {
                                 library.flush()
                             } label: {
                                 Text(q.label)
-                                    .font(.system(size: 13, weight: library.prefs.quality == q.key ? .semibold : .regular))
+                                    .font(.system(size: Theme.size(13), weight: library.prefs.quality == q.key ? .semibold : .regular))
                                     .foregroundStyle(library.prefs.quality == q.key ? .white : Theme.label)
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 9)
@@ -175,10 +175,10 @@ struct SettingsSheet: View {
                 Divider().background(Theme.sep)
                 VStack(alignment: .leading, spacing: 8) {
                     Text("启动时播放")
-                        .font(.system(size: 15))
+                        .font(.system(size: Theme.size(15)))
                         .foregroundStyle(Theme.label)
                     Text("选一个榜单，每次打开 App 就从它第一首开始放；选「继续上次播放」就接上一首和进度。")
-                        .font(.system(size: 11))
+                        .font(.system(size: Theme.size(11)))
                         .foregroundStyle(Theme.label2)
                         .fixedSize(horizontal: false, vertical: true)
 
@@ -189,7 +189,7 @@ struct SettingsSheet: View {
                                 library.flush()
                             } label: {
                                 Text(opt.title)
-                                    .font(.system(size: 12, weight: library.prefs.launchPlaylist == opt.id ? .semibold : .regular))
+                                    .font(.system(size: Theme.size(12), weight: library.prefs.launchPlaylist == opt.id ? .semibold : .regular))
                                     .foregroundStyle(library.prefs.launchPlaylist == opt.id ? .white : Theme.label)
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 8)
@@ -236,7 +236,7 @@ struct SettingsSheet: View {
                 toggle("点封面看歌词", "播放页点一下封面翻到歌词", $library.prefs.lyricsOnTap)
                 Divider().background(Theme.sep)
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("外观").font(.system(size: 15)).foregroundStyle(Theme.label)
+                    Text("外观").font(.system(size: Theme.size(15))).foregroundStyle(Theme.label)
                     Picker("外观", selection: $library.prefs.appearance) {
                         Text("跟随系统").tag(Appearance.system)
                         Text("浅色").tag(Appearance.light)
@@ -247,9 +247,27 @@ struct SettingsSheet: View {
                 .padding(.vertical, 11)
                 Divider().background(Theme.sep)
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("歌词高亮色").font(.system(size: 15)).foregroundStyle(Theme.label)
+                    Text("界面字号").font(.system(size: Theme.size(15))).foregroundStyle(Theme.label)
+                    Text("全局文字放大一档，歌名、设置、按钮都跟着变；排版按 1.0 设计，放到特大时个别长标题会省略。")
+                        .font(.system(size: Theme.size(11))).foregroundStyle(Theme.label2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Picker("界面字号", selection: Binding(
+                        get: { library.prefs.uiScale },
+                        set: { library.prefs.uiScale = $0; library.flush() }
+                    )) {
+                        Text("小").tag(0.92)
+                        Text("标准").tag(1.0)
+                        Text("大").tag(1.08)
+                        Text("特大").tag(1.16)
+                    }
+                    .pickerStyle(.segmented)
+                }
+                .padding(.vertical, 11)
+                Divider().background(Theme.sep)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("歌词高亮色").font(.system(size: Theme.size(15))).foregroundStyle(Theme.label)
                     Text("播放页当前那一句的颜色")
-                        .font(.system(size: 11)).foregroundStyle(Theme.label2)
+                        .font(.system(size: Theme.size(11))).foregroundStyle(Theme.label2)
                     HStack(spacing: 14) {
                         lyricSwatch("auto", color: nil, label: "封面")
                         lyricSwatch("#007AFF", color: Color(hex: 0x007AFF), label: "蓝")
@@ -265,25 +283,25 @@ struct SettingsSheet: View {
                 Divider().background(Theme.sep)
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        Text("歌词大小").font(.system(size: 15)).foregroundStyle(Theme.label)
+                        Text("歌词大小").font(.system(size: Theme.size(15))).foregroundStyle(Theme.label)
                         Spacer()
                         Text("\(Int((library.prefs.lyricScale * 100).rounded()))%")
-                            .font(.system(size: 12, weight: .medium).monospacedDigit())
+                            .font(.system(size: Theme.size(12), weight: .medium).monospacedDigit())
                             .foregroundStyle(Theme.label2)
                     }
                     Text("播放页里当前这一句的字号，拖到右边可以更大")
-                        .font(.system(size: 11)).foregroundStyle(Theme.label2)
+                        .font(.system(size: Theme.size(11))).foregroundStyle(Theme.label2)
 
                     HStack(spacing: 10) {
-                        Text("A").font(.system(size: 12)).foregroundStyle(Theme.label3)
+                        Text("A").font(.system(size: Theme.size(12))).foregroundStyle(Theme.label3)
                         Slider(value: $library.prefs.lyricScale, in: 0.8...1.6, step: 0.05)
                             .tint(Theme.tint)
-                        Text("A").font(.system(size: 20, weight: .bold)).foregroundStyle(Theme.label3)
+                        Text("A").font(.system(size: Theme.size(20), weight: .bold)).foregroundStyle(Theme.label3)
                     }
 
                     // 就地预览：改完不用进播放页猜效果
                     Text("这句就是播放页里的样子")
-                        .font(.system(size: 23 * library.prefs.lyricScale, weight: .bold))
+                        .font(.system(size: Theme.size(23) * library.prefs.lyricScale, weight: .bold))
                         .foregroundStyle(Theme.tint)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
@@ -295,7 +313,7 @@ struct SettingsSheet: View {
                         library.prefs.lyricScale = 1.0
                     } label: {
                         Text("恢复默认")
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.system(size: Theme.size(12), weight: .medium))
                             .foregroundStyle(Theme.tint)
                     }
                     .buttonStyle(.plain)
@@ -306,14 +324,14 @@ struct SettingsSheet: View {
 
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        Text("歌词延迟").font(.system(size: 15)).foregroundStyle(Theme.label)
+                        Text("歌词延迟").font(.system(size: Theme.size(15))).foregroundStyle(Theme.label)
                         Spacer()
                         Text(String(format: "%+.1f 秒", library.prefs.lyricOffset))
-                            .font(.system(size: 12, weight: .medium).monospacedDigit())
+                            .font(.system(size: Theme.size(12), weight: .medium).monospacedDigit())
                             .foregroundStyle(Theme.label2)
                     }
                     Text("歌词比人声慢就往左调、快就往右调。换源后播的版本和歌词不是同一版时，用它对齐。")
-                        .font(.system(size: 11)).foregroundStyle(Theme.label2)
+                        .font(.system(size: Theme.size(11))).foregroundStyle(Theme.label2)
 
                     Slider(value: $library.prefs.lyricOffset, in: -5...5, step: 0.1)
                         .tint(Theme.tint)
@@ -322,7 +340,7 @@ struct SettingsSheet: View {
                         library.prefs.lyricOffset = 0
                     } label: {
                         Text("恢复默认")
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.system(size: Theme.size(12), weight: .medium))
                             .foregroundStyle(Theme.tint)
                     }
                     .buttonStyle(.plain)
@@ -330,7 +348,7 @@ struct SettingsSheet: View {
                 .padding(.vertical, 11)
             }
             Text("律动条是按节拍算出来的，不是真实频谱——系统不给第三方读音频电平。")
-                .font(.system(size: 11))
+                .font(.system(size: Theme.size(11)))
                 .foregroundStyle(Theme.label3)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 4)
@@ -346,10 +364,10 @@ struct SettingsSheet: View {
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("音源配置")
-                            .font(.system(size: 15))
+                            .font(.system(size: Theme.size(15)))
                             .foregroundStyle(Theme.label)
                         Text(configLine)
-                            .font(.system(size: 11))
+                            .font(.system(size: Theme.size(11)))
                             .foregroundStyle(remote.lastError == nil ? Theme.label2 : Theme.tint)
                             .lineLimit(2)
                     }
@@ -360,7 +378,7 @@ struct SettingsSheet: View {
                         HStack(spacing: 4) {
                             if remote.updating { ProgressView().scaleEffect(0.55) }
                             Text(remote.updating ? "检查中" : "检查更新")
-                                .font(.system(size: 12, weight: .medium))
+                                .font(.system(size: Theme.size(12), weight: .medium))
                         }
                         .foregroundStyle(Theme.tint)
                     }
@@ -374,12 +392,12 @@ struct SettingsSheet: View {
             card {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("添加音源")
-                        .font(.system(size: 15))
+                        .font(.system(size: Theme.size(15)))
                         .foregroundStyle(Theme.label)
 
                     HStack(spacing: 8) {
                         TextField("粘贴音源链接（http 或 sy://add/…）", text: $sourceLink)
-                            .font(.system(size: 13))
+                            .font(.system(size: Theme.size(13)))
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .padding(.horizontal, 10)
@@ -393,7 +411,7 @@ struct SettingsSheet: View {
                             HStack(spacing: 4) {
                                 if sourceBusy { ProgressView().scaleEffect(0.55) }
                                 Text(sourceBusy ? "解析中" : "添加")
-                                    .font(.system(size: 13, weight: .semibold))
+                                    .font(.system(size: Theme.size(13), weight: .semibold))
                             }
                             .foregroundStyle(.white)
                             .padding(.horizontal, 14)
@@ -406,7 +424,7 @@ struct SettingsSheet: View {
 
                     if let msg = sourceMsg {
                         Text(msg)
-                            .font(.system(size: 11))
+                            .font(.system(size: Theme.size(11)))
                             .foregroundStyle(msg.hasPrefix("已添加") ? Theme.label2 : Theme.tint)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -414,15 +432,15 @@ struct SettingsSheet: View {
                     ForEach(custom.items) { item in
                         HStack(spacing: 8) {
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(item.name).font(.system(size: 13)).foregroundStyle(Theme.label)
-                                Text(item.id).font(.system(size: 10)).foregroundStyle(Theme.label3).lineLimit(1)
+                                Text(item.name).font(.system(size: Theme.size(13))).foregroundStyle(Theme.label)
+                                Text(item.id).font(.system(size: Theme.size(10))).foregroundStyle(Theme.label3).lineLimit(1)
                             }
                             Spacer(minLength: 4)
                             Button {
                                 custom.remove(id: item.id)
                                 sourceMsg = "已删除「\(item.name)」"
                             } label: {
-                                Text("删除").font(.system(size: 12)).foregroundStyle(Theme.tint)
+                                Text("删除").font(.system(size: Theme.size(12))).foregroundStyle(Theme.tint)
                             }
                             .buttonStyle(.plain)
                         }
@@ -430,7 +448,7 @@ struct SettingsSheet: View {
                     }
 
                     Text("脚本是「URL 模板 + JSON 取值 + 签名(md5/hmac) + AES 解密 + 正则抓地址」，不跑任意 JS；只用免登录接口，要 cookie / 卡密的源别加。")
-                        .font(.system(size: 11))
+                        .font(.system(size: Theme.size(11)))
                         .foregroundStyle(Theme.label3)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -444,10 +462,10 @@ struct SettingsSheet: View {
                         Toggle(isOn: binding(for: id)) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(pair.element.name)
-                                    .font(.system(size: 15))
+                                    .font(.system(size: Theme.size(15)))
                                     .foregroundStyle(Theme.label)
                                 Text(pair.element.note)
-                                    .font(.system(size: 11))
+                                    .font(.system(size: Theme.size(11)))
                                     .foregroundStyle(Theme.label2)
                                     .lineLimit(1)
                             }
@@ -463,7 +481,7 @@ struct SettingsSheet: View {
                                     ProgressView().scaleEffect(0.55).frame(width: 12)
                                 }
                                 Text(statusText(id))
-                                    .font(.system(size: 11, weight: .medium))
+                                    .font(.system(size: Theme.size(11), weight: .medium))
                                     .foregroundStyle(probeColor(id))
                                     .lineLimit(1)
                             }
@@ -483,7 +501,7 @@ struct SettingsSheet: View {
                 HStack(spacing: 6) {
                     if !probing.isEmpty { ProgressView().scaleEffect(0.65) }
                     Text(probing.isEmpty ? "全部测一下" : "正在测 \(probing.count) 个源…")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.system(size: Theme.size(13), weight: .medium))
                 }
                 .foregroundStyle(Theme.tint)
                 .frame(maxWidth: .infinity)
@@ -494,7 +512,7 @@ struct SettingsSheet: View {
             .disabled(!probing.isEmpty)
 
             Text("「测」会真的拿「晴天」去搜一次，只问这一个源，不走兜底——所以显示「不通」就是它自己不通。全关掉就搜不到任何东西。")
-                .font(.system(size: 11))
+                .font(.system(size: Theme.size(11)))
                 .foregroundStyle(Theme.label3)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 4)
@@ -572,15 +590,15 @@ struct SettingsSheet: View {
         HStack {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
-                    .font(.system(size: 15))
+                    .font(.system(size: Theme.size(15)))
                     .foregroundStyle(Theme.label)
                 Text(sub)
-                    .font(.system(size: 11))
+                    .font(.system(size: Theme.size(11)))
                     .foregroundStyle(Theme.label2)
             }
             Spacer(minLength: 8)
             Image(systemName: "chevron.right")
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: Theme.size(11), weight: .semibold))
                 .foregroundStyle(Theme.label3)
         }
         .padding(.vertical, 11)
@@ -625,14 +643,14 @@ struct SettingsSheet: View {
 
             if let tip {
                 Text(tip)
-                    .font(.system(size: 11))
+                    .font(.system(size: Theme.size(11)))
                     .foregroundStyle(Theme.label2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 4)
             }
 
             Text("免费签名 7 天到期，换设备、重装、换签名工具都可能清空沙盒。建议把备份存到「文件」里，重装后导回来。本地音乐只记数量，音频文件需要重新导入。")
-                .font(.system(size: 11))
+                .font(.system(size: Theme.size(11)))
                 .foregroundStyle(Theme.label3)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -674,7 +692,7 @@ struct SettingsSheet: View {
                 }
             }
             Text("清掉之后不可恢复。单曲缓存（播放地址）本来就不落盘，不用管。")
-                .font(.system(size: 11))
+                .font(.system(size: Theme.size(11)))
                 .foregroundStyle(Theme.label3)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 4)
@@ -688,8 +706,8 @@ struct SettingsSheet: View {
             card {
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("随身听").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.label)
-                        Text("版本 \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "-")（\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "-")）").font(.system(size: 12)).foregroundStyle(Theme.label2)
+                        Text("随身听").font(.system(size: Theme.size(16), weight: .semibold)).foregroundStyle(Theme.label)
+                        Text("版本 \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "-")（\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "-")）").font(.system(size: Theme.size(12))).foregroundStyle(Theme.label2)
                     }
                     Spacer()
                 }
@@ -697,9 +715,9 @@ struct SettingsSheet: View {
             }
             card {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("说明").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.label)
+                    Text("说明").font(.system(size: Theme.size(13), weight: .semibold)).foregroundStyle(Theme.label)
                     Text("音源来自公开接口聚合，播放地址有时效。取不到时会自动换源，不保证每首都一定成功。")
-                        .font(.system(size: 12))
+                        .font(.system(size: Theme.size(12)))
                         .foregroundStyle(Theme.label2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -720,9 +738,9 @@ struct SettingsSheet: View {
     private func toggle(_ title: String, _ sub: String, _ value: Binding<Bool>, disabled: Bool = false) -> some View {
         Toggle(isOn: value) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 15)).foregroundStyle(Theme.label)
+                Text(title).font(.system(size: Theme.size(15))).foregroundStyle(Theme.label)
                 if !sub.isEmpty {
-                    Text(sub).font(.system(size: 11)).foregroundStyle(Theme.label2).lineLimit(1)
+                    Text(sub).font(.system(size: Theme.size(11))).foregroundStyle(Theme.label2).lineLimit(1)
                 }
             }
         }
@@ -735,12 +753,12 @@ struct SettingsSheet: View {
     private func row(title: String, sub: String, action: @escaping () -> Void) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 15)).foregroundStyle(Theme.label)
-                Text(sub).font(.system(size: 11)).foregroundStyle(Theme.label2)
+                Text(title).font(.system(size: Theme.size(15))).foregroundStyle(Theme.label)
+                Text(sub).font(.system(size: Theme.size(11))).foregroundStyle(Theme.label2)
             }
             Spacer()
             Button("清空", action: action)
-                .font(.system(size: 13, weight: .medium))
+                .font(.system(size: Theme.size(13), weight: .medium))
                 .foregroundStyle(Theme.tint)
                 .buttonStyle(.plain)
         }
@@ -768,7 +786,7 @@ struct SettingsSheet: View {
             .frame(width: 24, height: 24)
 
             Text(label)
-                .font(.system(size: 10))
+                .font(.system(size: Theme.size(10)))
                 .foregroundStyle(on ? Theme.label : Theme.label3)
         }
         .onTapGesture { library.prefs.lyricColor = value }
@@ -800,7 +818,7 @@ private struct ChipPublic: View {
     var body: some View {
         Button(action: action) {
             Text(text)
-                .font(.system(size: 13, weight: on ? .semibold : .regular))
+                .font(.system(size: Theme.size(13), weight: on ? .semibold : .regular))
                 .foregroundStyle(on ? .white : Theme.label)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
