@@ -1,0 +1,615 @@
+﻿2026-12-15T16:25:56.1732100Z Current runner version: '2.338.2'
+2026-12-15T16:25:56.1788340Z ##[group]Runner Image Provisioner
+2026-12-15T16:25:56.1790730Z Hosted Compute Agent
+2026-12-15T16:25:56.1792230Z Version: 20261207.648
+2026-12-15T16:25:56.1793790Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+2026-12-15T16:25:56.1795690Z Build Date: 2026-12-07T12:11:09Z
+2026-12-15T16:25:56.1797440Z Worker ID: {91333c4b-b0a8-4d75-aa84-58259afc933f}
+2026-12-15T16:25:56.1799280Z Region: westus
+2026-12-15T16:25:56.1800600Z Cloud: MacCloud
+2026-12-15T16:25:56.1801910Z ##[endgroup]
+2026-12-15T16:25:56.1806400Z ##[group]Operating System
+2026-12-15T16:25:56.1807900Z macOS
+2026-12-15T16:25:56.1809110Z 26.7.3
+2026-12-15T16:25:56.1810300Z 25G342
+2026-12-15T16:25:56.1811530Z ##[endgroup]
+2026-12-15T16:25:56.1812840Z ##[group]Runner Image
+2026-12-15T16:25:56.1814330Z Image: macos-26
+2026-12-15T16:25:56.1815690Z Version: 20261208.0923.1
+2026-12-15T16:25:56.1819040Z Included Software: https://github.com/actions/runner-images/blob/macos-26/20261208.0923/images/macos/macos-26-Readme.md
+2026-12-15T16:25:56.3067790Z Image Release: https://github.com/actions/runner-images/releases/tag/macos-26%2F20261208.0923
+2026-12-15T16:25:56.3070560Z ##[endgroup]
+2026-12-15T16:25:56.3073950Z ##[group]GITHUB_TOKEN Permissions
+2026-12-15T16:25:56.3080670Z Contents: read
+2026-12-15T16:25:56.3081960Z Metadata: read
+2026-12-15T16:25:56.3083590Z Packages: read
+2026-12-15T16:25:56.3085060Z ##[endgroup]
+2026-12-15T16:25:56.3091550Z Secret source: Actions
+2026-12-15T16:25:56.3094130Z Cache mode: write
+2026-12-15T16:25:56.3097270Z Prepare workflow directory
+2026-12-15T16:25:56.4492170Z Prepare all required actions
+2026-12-15T16:25:56.4761310Z Getting action download info
+2026-12-15T16:25:57.0430470Z Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+2026-12-15T16:25:59.9552930Z Download action repository 'actions/upload-artifact@v4' (SHA:ea165f8d65b6e75b540449e92b4886f43607fa02)
+2026-12-15T16:26:02.1855810Z Complete job name: build
+2026-12-15T16:26:02.9347630Z ##[group]Run actions/checkout@v4
+2026-12-15T16:26:02.9352850Z with:
+2026-12-15T16:26:02.9355870Z   repository: lif-cyber/suishiting
+2026-12-15T16:26:02.9391800Z   token: ***
+2026-12-15T16:26:02.9394610Z   ssh-strict: true
+2026-12-15T16:26:02.9397300Z   ssh-user: git
+2026-12-15T16:26:02.9400280Z   persist-credentials: true
+2026-12-15T16:26:02.9403600Z   clean: true
+2026-12-15T16:26:02.9406460Z   sparse-checkout-cone-mode: true
+2026-12-15T16:26:02.9409930Z   fetch-depth: 1
+2026-12-15T16:26:02.9412650Z   fetch-tags: false
+2026-12-15T16:26:02.9415680Z   show-progress: true
+2026-12-15T16:26:02.9418890Z   lfs: false
+2026-12-15T16:26:02.9421760Z   submodules: false
+2026-12-15T16:26:02.9424880Z   set-safe-directory: true
+2026-12-15T16:26:02.9428480Z   allow-unsafe-pr-checkout: false
+2026-12-15T16:26:02.9433830Z ##[endgroup]
+2026-12-15T16:26:05.8443810Z Syncing repository: lif-cyber/suishiting
+2026-12-15T16:26:05.9435480Z ##[group]Getting Git version info
+2026-12-15T16:26:06.0440820Z Working directory is '/Users/runner/work/suishiting/suishiting'
+2026-12-15T16:26:06.2139740Z [command]/usr/local/bin/git version
+2026-12-15T16:26:06.2497950Z git version 2.55.0
+2026-12-15T16:26:06.2782760Z ##[endgroup]
+2026-12-15T16:26:06.2888830Z Copying '/Users/runner/.gitconfig' to '/Users/runner/work/_temp/8edf3d5e-bf17-4a45-a4a8-9770e6a8bd3b/.gitconfig'
+2026-12-15T16:26:06.2947630Z Temporarily overriding HOME='/Users/runner/work/_temp/8edf3d5e-bf17-4a45-a4a8-9770e6a8bd3b' before making global git config changes
+2026-12-15T16:26:06.3067210Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-15T16:26:06.3208690Z [command]/usr/local/bin/git config --global --add safe.directory /Users/runner/work/suishiting/suishiting
+2026-12-15T16:26:06.3360680Z Deleting the contents of '/Users/runner/work/suishiting/suishiting'
+2026-12-15T16:26:06.3412980Z ##[group]Initializing the repository
+2026-12-15T16:26:06.3475010Z [command]/usr/local/bin/git init /Users/runner/work/suishiting/suishiting
+2026-12-15T16:26:06.3540340Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-15T16:26:06.3621930Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-15T16:26:06.3681930Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-15T16:26:06.3970290Z hint: call:
+2026-12-15T16:26:06.4011780Z hint:
+2026-12-15T16:26:06.4060800Z hint: 	git config --global init.defaultBranch <name>
+2026-12-15T16:26:06.4104890Z hint:
+2026-12-15T16:26:06.4145810Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-15T16:26:06.4218260Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-15T16:26:06.4354370Z hint:
+2026-12-15T16:26:06.4450930Z hint: 	git branch -m <name>
+2026-12-15T16:26:06.4700170Z hint:
+2026-12-15T16:26:06.4772600Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-15T16:26:06.4823530Z Initialized empty Git repository in /Users/runner/work/suishiting/suishiting/.git/
+2026-12-15T16:26:06.5044160Z [command]/usr/local/bin/git remote add origin https://github.com/lif-cyber/suishiting
+2026-12-15T16:26:06.5186290Z ##[endgroup]
+2026-12-15T16:26:06.5245890Z ##[group]Disabling automatic garbage collection
+2026-12-15T16:26:06.5299530Z [command]/usr/local/bin/git config --local gc.auto 0
+2026-12-15T16:26:06.5471530Z ##[endgroup]
+2026-12-15T16:26:06.5531430Z ##[group]Setting up auth
+2026-12-15T16:26:06.5578830Z [command]/usr/local/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-15T16:26:06.5745820Z [command]/usr/local/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-15T16:26:06.6282340Z [command]/usr/local/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-15T16:26:06.6727500Z [command]/usr/local/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-15T16:26:06.6881640Z [command]/usr/local/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-15T16:26:06.7042780Z [command]/usr/local/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-15T16:26:06.7625140Z [command]/usr/local/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-15T16:26:06.8231470Z ##[endgroup]
+2026-12-15T16:26:06.8497240Z ##[group]Fetching the repository
+2026-12-15T16:26:06.8591430Z [command]/usr/local/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +374a9bcd3ff6574aa679e1d532df2676010cdd14:refs/remotes/origin/main
+2026-12-15T16:26:07.7060880Z From https://github.com/lif-cyber/suishiting
+2026-12-15T16:26:07.7134810Z  * [new ref]         374a9bcd3ff6574aa679e1d532df2676010cdd14 -> origin/main
+2026-12-15T16:26:07.7639960Z ##[endgroup]
+2026-12-15T16:26:07.7752060Z ##[group]Determining the checkout info
+2026-12-15T16:26:07.7935500Z ##[endgroup]
+2026-12-15T16:26:07.8014050Z [command]/usr/local/bin/git sparse-checkout disable
+2026-12-15T16:26:07.8210690Z [command]/usr/local/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-15T16:26:07.8388430Z ##[group]Checking out the ref
+2026-12-15T16:26:07.8391280Z [command]/usr/local/bin/git checkout --progress --force -B main refs/remotes/origin/main
+2026-12-15T16:26:08.0315930Z Switched to a new branch 'main'
+2026-12-15T16:26:08.0379940Z branch 'main' set up to track 'origin/main'.
+2026-12-15T16:26:08.0632400Z ##[endgroup]
+2026-12-15T16:26:08.0830500Z [command]/usr/local/bin/git log -1 --format=%H
+2026-12-15T16:26:08.0911800Z 374a9bcd3ff6574aa679e1d532df2676010cdd14
+2026-12-15T16:26:08.1790360Z ##[group]Run ls /Applications | grep Xcode
+2026-12-15T16:26:08.1792970Z [36;1mls /Applications | grep Xcode[0m
+2026-12-15T16:26:08.1796400Z [36;1mfor v in Xcode_26.6.app Xcode_26.5.app Xcode_26.4.app Xcode_26.3.app Xcode_26.2.app Xcode_26.1.app Xcode_26.0.app; do[0m
+2026-12-15T16:26:08.1798940Z [36;1m  if [ -d "/Applications/$v" ]; then sudo xcode-select -s "/Applications/$v"; break; fi[0m
+2026-12-15T16:26:08.1801990Z [36;1mdone[0m
+2026-12-15T16:26:08.1803130Z [36;1mxcodebuild -version[0m
+2026-12-15T16:26:08.1931290Z shell: /bin/bash -e {0}
+2026-12-15T16:26:08.1932470Z ##[endgroup]
+2026-12-15T16:26:08.2872430Z Xcode_26.0.1.app
+2026-12-15T16:26:08.3212600Z Xcode_26.0.app
+2026-12-15T16:26:08.3340070Z Xcode_26.1.1.app
+2026-12-15T16:26:08.3350310Z Xcode_26.1.app
+2026-12-15T16:26:08.3443570Z Xcode_26.2.0.app
+2026-12-15T16:26:08.3546620Z Xcode_26.2.app
+2026-12-15T16:26:08.3744670Z Xcode_26.3.0.app
+2026-12-15T16:26:08.4637140Z Xcode_26.3.app
+2026-12-15T16:26:08.4781950Z Xcode_26.4.1.app
+2026-12-15T16:26:08.4873320Z Xcode_26.4.app
+2026-12-15T16:26:08.4964040Z Xcode_26.5.0.app
+2026-12-15T16:26:08.5486280Z Xcode_26.5.app
+2026-12-15T16:26:08.5717350Z Xcode_26.6.0.app
+2026-12-15T16:26:08.5860960Z Xcode_26.6.app
+2026-12-15T16:26:08.5989780Z Xcode.app
+2026-12-15T16:26:09.4114980Z Xcode 26.6
+2026-12-15T16:26:09.4186450Z Build version 17F113
+2026-12-15T16:26:09.4982790Z ##[group]Run brew install xcodegen
+2026-12-15T16:26:09.4994600Z [36;1mbrew install xcodegen[0m
+2026-12-15T16:26:09.6039550Z shell: /bin/bash -e {0}
+2026-12-15T16:26:09.6041210Z ##[endgroup]
+2026-12-15T16:26:20.9484090Z ##[warning]You are using macOS on Intel x86_64.
+We do not provide support for this platform (as-of September 2026, announced August 2025).
+
+Apple have dropped Intel x86_64 support in macOS Golden Gate (27).
+GitHub Actions are dropping macOS Intel x86_64 runners in 2027.
+Homebrew is a non-profit project run entirely by volunteers, not employees.
+If the biggest companies in the world cannot support macOS Intel x86_64
+any longer, sadly neither can we.
+
+Homebrew no longer builds bottles for this configuration.
+Existing bottles may still work, but updated formulae may build from source.
+2026-12-15T16:26:20.9530240Z 
+2026-12-15T16:26:24.9037830Z [34m==>[0m [1mDownloading https://raw.githubusercontent.com/Homebrew/homebrew-core/78be471e76fd08fda249cd6d800d265d04eb631e/Formula/x/xcodegen.rb[0m
+2026-12-15T16:26:24.9125560Z Already downloaded: /Users/runner/Library/Caches/Homebrew/downloads/007544a8be3771ecef26f8ba886577dab279d769342e6d47178240914688a402--xcodegen.rb
+2026-12-15T16:26:28.7251900Z [32m==>[0m [1mFetching downloads for: [32mxcodegen[39m[0m
+2026-12-15T16:26:28.7794850Z ✔︎ API Source xcodegen.rb
+2026-12-15T16:26:29.4911530Z ✔︎ Formula xcodegen (2.49.0)
+2026-12-15T16:26:44.4492260Z [34m==>[0m [1mswift package resolve --disable-sandbox[0m
+2026-12-15T16:29:06.7056660Z [34m==>[0m [1mswift build --disable-sandbox --configuration release --jobs 4[0m
+2026-12-15T16:38:28.4472140Z 🍺  /usr/local/Cellar/xcodegen/2.49.0: 38 files, 10MB, built in 11 minutes
+2026-12-15T16:38:28.4507870Z 
+2026-12-15T16:38:28.4509470Z This is a Tier 3 configuration:
+2026-12-15T16:38:28.4512290Z   [4mhttps://docs.brew.sh/Support-Tiers#tier-3[24m
+2026-12-15T16:38:28.4514360Z Please do not file Homebrew issues for problems specific to Tier 3.
+2026-12-15T16:38:28.4515630Z Ask the community on Homebrew Discussions:
+2026-12-15T16:38:28.4517190Z   [4mhttps://github.com/orgs/Homebrew/discussions[24m
+2026-12-15T16:38:28.5628820Z ##[group]Run xcodegen generate
+2026-12-15T16:38:28.5630260Z [36;1mxcodegen generate[0m
+2026-12-15T16:38:28.5636780Z [36;1mxcodebuild -project Suishiting.xcodeproj -scheme Suishiting \[0m
+2026-12-15T16:38:28.5638220Z [36;1m  -configuration Release -sdk iphoneos -derivedDataPath build \[0m
+2026-12-15T16:38:28.5640870Z [36;1m  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build[0m
+2026-12-15T16:38:28.6174150Z shell: /bin/bash -e {0}
+2026-12-15T16:38:28.6175450Z ##[endgroup]
+2026-12-15T16:38:28.7184250Z ⚙️  Generating plists...
+2026-12-15T16:38:28.7191380Z ⚙️  Generating project...
+2026-12-15T16:38:28.7554140Z ⚙️  Writing project...
+2026-12-15T16:38:28.7724410Z Created project at /Users/runner/work/suishiting/suishiting/Suishiting.xcodeproj
+2026-12-15T16:38:32.8511430Z Command line invocation:
+2026-12-15T16:38:32.8730710Z     /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/xcodebuild -project Suishiting.xcodeproj -scheme Suishiting -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= build
+2026-12-15T16:38:32.8766590Z 
+2026-12-15T16:38:32.8771490Z Build settings from command line:
+2026-12-15T16:38:32.8785690Z     CODE_SIGN_IDENTITY = 
+2026-12-15T16:38:32.8857460Z     CODE_SIGNING_ALLOWED = NO
+2026-12-15T16:38:32.8922300Z     CODE_SIGNING_REQUIRED = NO
+2026-12-15T16:38:32.9086710Z     SDKROOT = iphoneos26.5
+2026-12-15T16:38:32.9146630Z 
+2026-12-15T16:39:02.1186750Z --- xcodebuild: WARNING: Using the first of multiple matching destinations:
+2026-12-15T16:39:02.1262660Z { platform:iOS, id:dvtdevice-DVTiPhonePlaceholder-iphoneos:placeholder, name:Any iOS Device }
+2026-12-15T16:39:02.1355890Z { platform:iOS Simulator, id:dvtdevice-DVTiOSDeviceSimulatorPlaceholder-iphonesimulator:placeholder, name:Any iOS Simulator Device }
+2026-12-15T16:39:02.1554140Z { platform:iOS Simulator, arch:x86_64, id:F61E8FBB-AEBF-4918-AE1A-9514EF9ED584, OS:26.2, name:iPad (A16) }
+2026-12-15T16:39:02.1778820Z { platform:iOS Simulator, arch:x86_64, id:9637C233-16EF-4372-8590-FBC006F80103, OS:26.4.1, name:iPad (A16) }
+2026-12-15T16:39:02.1826020Z { platform:iOS Simulator, arch:x86_64, id:39B14BC0-71EB-4712-B7AF-9C6973612B0C, OS:26.5, name:iPad (A16) }
+2026-12-15T16:39:02.2677630Z { platform:iOS Simulator, arch:x86_64, id:11D0738C-55C2-4D6A-BAAB-071ED71EAFCA, OS:26.2, name:iPad Air 11-inch (M3) }
+2026-12-15T16:39:02.2680030Z note: Using codesigning identity override: 
+2026-12-15T16:39:02.2779150Z { platform:iOS Simulator, arch:x86_64, id:F509C18C-5F5A-4B71-BCFA-4E9E96609840, OS:26.4.1, name:iPad Air 11-inch (M4) }
+2026-12-15T16:39:02.2827790Z { platform:iOS Simulator, arch:x86_64, id:BEDD5AA1-EB64-41FC-A300-83A0CF67F0A9, OS:26.5, name:iPad Air 11-inch (M4) }
+2026-12-15T16:39:02.2915250Z { platform:iOS Simulator, arch:x86_64, id:9AD8E977-A587-46D2-A7B0-96E595EBE746, OS:26.2, name:iPad Air 13-inch (M3) }
+2026-12-15T16:39:02.2960960Z { platform:iOS Simulator, arch:x86_64, id:227A6D97-9314-4D2C-A43D-A0B54FD11BB1, OS:26.4.1, name:iPad Air 13-inch (M4) }
+2026-12-15T16:39:02.3023000Z { platform:iOS Simulator, arch:x86_64, id:5CF50FB0-EEA9-4580-A395-D14370CD1697, OS:26.5, name:iPad Air 13-inch (M4) }
+2026-12-15T16:39:02.3064010Z { platform:iOS Simulator, arch:x86_64, id:ABB38ECE-5451-4ADC-83D3-35C63C31CC40, OS:26.2, name:iPad Pro 11-inch (M5) }
+2026-12-15T16:39:02.3110430Z { platform:iOS Simulator, arch:x86_64, id:E668671C-9F86-4FD6-B055-87A3FA12ED7E, OS:26.4.1, name:iPad Pro 11-inch (M5) }
+2026-12-15T16:39:02.3205450Z { platform:iOS Simulator, arch:x86_64, id:508E5B4B-2C4A-4BED-90A7-8A7928D7D0DB, OS:26.5, name:iPad Pro 11-inch (M5) }
+2026-12-15T16:39:02.3238520Z { platform:iOS Simulator, arch:x86_64, id:5220B085-1053-4100-AAD6-11DF899F10A7, OS:26.2, name:iPad Pro 13-inch (M5) }
+2026-12-15T16:39:02.3305340Z { platform:iOS Simulator, arch:x86_64, id:71DB10C1-115A-4A33-82AE-6ABD9FCBE02D, OS:26.4.1, name:iPad Pro 13-inch (M5) }
+2026-12-15T16:39:02.3340850Z { platform:iOS Simulator, arch:x86_64, id:472EB7FE-04A5-46BC-9E86-A83A5E2629E4, OS:26.5, name:iPad Pro 13-inch (M5) }
+2026-12-15T16:39:02.3383730Z { platform:iOS Simulator, arch:x86_64, id:9CEE3D85-038A-488C-BE73-2CA062ABE532, OS:26.2, name:iPad mini (A17 Pro) }
+2026-12-15T16:39:02.3445330Z { platform:iOS Simulator, arch:x86_64, id:8C786CBB-A4DC-4159-B685-09F55D0AF929, OS:26.4.1, name:iPad mini (A17 Pro) }
+2026-12-15T16:39:02.3450340Z { platform:iOS Simulator, arch:x86_64, id:0FB47721-D724-4AD5-B653-51363EEBC0C5, OS:26.5, name:iPad mini (A17 Pro) }
+2026-12-15T16:39:02.3483820Z { platform:iOS Simulator, arch:x86_64, id:B4A0BA31-EB87-456E-B22E-E81BD21D8371, OS:26.2, name:iPhone 16e }
+2026-12-15T16:39:02.4489970Z { platform:iOS Simulator, arch:x86_64, id:E4FB0B02-3768-4C01-9AA0-4D6365435D28, OS:26.2, name:iPhone 17 }
+2026-12-15T16:39:02.4648300Z { platform:iOS Simulator, arch:x86_64, id:3A82B4F9-81E4-4343-BDA2-FC10606B3B0F, OS:26.4.1, name:iPhone 17 }
+2026-12-15T16:39:02.4783240Z { platform:iOS Simulator, arch:x86_64, id:1D3692EB-7A9B-4E0B-83C2-B07525C09FA4, OS:26.5, name:iPhone 17 }
+2026-12-15T16:39:02.4942510Z { platform:iOS Simulator, arch:x86_64, id:F09C5D25-D9B6-43EC-8827-7DF5E0A39D10, OS:26.2, name:iPhone 17 Pro }
+2026-12-15T16:39:02.5073090Z { platform:iOS Simulator, arch:x86_64, id:8FF25959-D75C-47F8-864C-2ACF7B27C783, OS:26.4.1, name:iPhone 17 Pro }
+2026-12-15T16:39:02.5079780Z { platform:iOS Simulator, arch:x86_64, id:6BB964B5-D0D5-4AEB-AFAE-2F834031F90B, OS:26.5, name:iPhone 17 Pro }
+2026-12-15T16:39:02.5427320Z { platform:iOS Simulator, arch:x86_64, id:F695C8EA-25A5-4BAB-B363-30F8A5DFC27B, OS:26.2, name:iPhone 17 Pro Max }
+2026-12-15T16:39:02.5815700Z { platform:iOS Simulator, arch:x86_64, id:B35207D8-993B-47CC-B734-2BD17AC3DD13, OS:26.4.1, name:iPhone 17 Pro Max }
+2026-12-15T16:39:02.5966400Z { platform:iOS Simulator, arch:x86_64, id:28E6106C-0B34-4692-AED5-B4F14F964D44, OS:26.5, name:iPhone 17 Pro Max }
+2026-12-15T16:39:02.5986670Z { platform:iOS Simulator, arch:x86_64, id:D7611D5D-3BEA-4FC9-A905-77FDA54949F9, OS:26.4.1, name:iPhone 17e }
+2026-12-15T16:39:02.6310850Z { platform:iOS Simulator, arch:x86_64, id:5920BBF1-DB94-4122-AF51-C5DAA5A0C4B4, OS:26.5, name:iPhone 17e }
+2026-12-15T16:39:02.6457080Z { platform:iOS Simulator, arch:x86_64, id:EF25A2F0-08F9-431D-9867-F56CAD3753F0, OS:26.2, name:iPhone Air }
+2026-12-15T16:39:02.6676060Z { platform:iOS Simulator, arch:x86_64, id:D4E4830F-A87E-4CA7-90BF-131D8B7250B7, OS:26.4.1, name:iPhone Air }
+2026-12-15T16:39:02.7278610Z { platform:iOS Simulator, arch:x86_64, id:37467634-7913-4FB7-B7B1-B475042D827F, OS:26.5, name:iPhone Air }
+2026-12-15T16:39:04.2567440Z ComputePackagePrebuildTargetDependencyGraph
+2026-12-15T16:39:04.5757370Z 
+2026-12-15T16:39:04.6011770Z Prepare packages
+2026-12-15T16:39:04.6430350Z 
+2026-12-15T16:39:04.6658450Z CreateBuildRequest
+2026-12-15T16:39:04.6686970Z 
+2026-12-15T16:39:04.6715300Z SendProjectDescription
+2026-12-15T16:39:04.6769380Z 
+2026-12-15T16:39:04.7065150Z CreateBuildOperation
+2026-12-15T16:39:04.7171720Z 
+2026-12-15T16:39:04.7192310Z ComputeTargetDependencyGraph
+2026-12-15T16:39:04.7193730Z note: Building targets in dependency order
+2026-12-15T16:39:04.7203770Z note: Target dependency graph (2 targets)
+2026-12-15T16:39:04.7229250Z     Target 'Suishiting' in project 'Suishiting'
+2026-12-15T16:39:04.7260870Z         ➜ Explicit dependency on target 'SuishitingWidget' in project 'Suishiting'
+2026-12-15T16:39:04.7297620Z     Target 'SuishitingWidget' in project 'Suishiting' (no dependencies)
+2026-12-15T16:39:04.7304500Z 
+2026-12-15T16:39:04.7311730Z GatherProvisioningInputs
+2026-12-15T16:39:04.7314820Z 
+2026-12-15T16:39:04.7321130Z CreateBuildDescription
+2026-12-15T16:39:04.8722490Z 
+2026-12-15T16:39:04.9468100Z ExecuteExternalTool /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc --version
+2026-12-15T16:39:05.4442140Z 
+2026-12-15T16:39:05.4649770Z ExecuteExternalTool /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/actool --print-asset-tag-combinations --output-format xml1 /Users/runner/work/suishiting/suishiting/Resources/Assets.xcassets
+2026-12-15T16:39:12.7409360Z 
+2026-12-15T16:39:12.7424500Z ExecuteExternalTool /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -v -E -dM -isysroot /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.5.sdk -x c -c /dev/null
+2026-12-15T16:39:12.7430060Z 
+2026-12-15T16:39:12.7432860Z ExecuteExternalTool /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/ld -version_details
+2026-12-15T16:39:12.7439780Z 
+2026-12-15T16:39:12.7444090Z ExecuteExternalTool /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/actool --version --output-format xml1
+2026-12-15T16:39:12.7630240Z 
+2026-12-15T16:39:12.8475660Z Build description signature: 802ac9f3d3c2f85629f2264f1d5b4bc6
+2026-12-15T16:39:12.8482320Z Build description path: /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/XCBuildData/802ac9f3d3c2f85629f2264f1d5b4bc6.xcbuilddata
+2026-12-15T16:39:13.0407550Z ClangStatCache /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang-stat-cache /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.5.sdk /Users/runner/work/suishiting/suishiting/build/SDKStatCaches.noindex/iphoneos26.5-23F81a-688ef53f1462e2c8f657fdc38a81448fee66e23052a0157c865c76b268046726.sdkstatcache
+2026-12-15T16:39:13.0481800Z     cd /Users/runner/work/suishiting/suishiting/Suishiting.xcodeproj
+2026-12-15T16:39:13.0494740Z     /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang-stat-cache /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.5.sdk -o /Users/runner/work/suishiting/suishiting/build/SDKStatCaches.noindex/iphoneos26.5-23F81a-688ef53f1462e2c8f657fdc38a81448fee66e23052a0157c865c76b268046726.sdkstatcache
+2026-12-15T16:39:17.2759250Z 
+2026-12-15T16:39:17.2823210Z CreateBuildDirectory /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex
+2026-12-15T16:39:17.3051250Z     cd /Users/runner/work/suishiting/suishiting/Suishiting.xcodeproj
+2026-12-15T16:39:17.3053950Z     builtin-create-build-directory /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex
+2026-12-15T16:39:17.3058700Z 
+2026-12-15T16:39:17.3069400Z CreateBuildDirectory /Users/runner/work/suishiting/suishiting/build/Build/Products
+2026-12-15T16:39:17.3271750Z     cd /Users/runner/work/suishiting/suishiting/Suishiting.xcodeproj
+2026-12-15T16:39:17.3276490Z     builtin-create-build-directory /Users/runner/work/suishiting/suishiting/build/Build/Products
+2026-12-15T16:39:17.3280380Z 
+2026-12-15T16:39:17.3283930Z CreateBuildDirectory /Users/runner/work/suishiting/suishiting/build/Build/Products/Release-iphoneos
+2026-12-15T16:39:17.3291180Z     cd /Users/runner/work/suishiting/suishiting/Suishiting.xcodeproj
+2026-12-15T16:39:17.3295160Z     builtin-create-build-directory /Users/runner/work/suishiting/suishiting/build/Build/Products/Release-iphoneos
+2026-12-15T16:39:17.3298930Z 
+2026-12-15T16:39:17.3304210Z CreateBuildDirectory /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules
+2026-12-15T16:39:17.3307860Z     cd /Users/runner/work/suishiting/suishiting/Suishiting.xcodeproj
+2026-12-15T16:39:17.3311080Z     builtin-create-build-directory /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules
+2026-12-15T16:39:17.3313770Z 
+2026-12-15T16:39:17.3317260Z WriteAuxiliaryFile /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/Suishiting-14f91750b9ab80a7fa1cba4c01a385f8-VFS-iphoneos/all-product-headers.yaml
+2026-12-15T16:39:17.3323190Z     cd /Users/runner/work/suishiting/suishiting/Suishiting.xcodeproj
+2026-12-15T16:39:17.3328190Z     write-file /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/Suishiting-14f91750b9ab80a7fa1cba4c01a385f8-VFS-iphoneos/all-product-headers.yaml
+2026-12-15T16:39:17.3332890Z 
+2026-12-15T16:39:17.3334180Z CreateBuildDirectory /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/ExplicitPrecompiledModules
+2026-12-15T16:39:17.3336220Z     cd /Users/runner/work/suishiting/suishiting/Suishiting.xcodeproj
+2026-12-15T16:39:17.3338720Z     builtin-create-build-directory /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/ExplicitPrecompiledModules
+2026-12-15T16:39:17.3340610Z 
+2026-12-15T16:39:17.3342690Z CreateBuildDirectory /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/EagerLinkingTBDs/Release-iphoneos
+2026-12-15T16:39:17.3346850Z     cd /Users/runner/work/suishiting/suishiting/Suishiting.xcodeproj
+2026-12-15T16:39:17.3349900Z     builtin-create-build-directory /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/EagerLinkingTBDs/Release-iphoneos
+2026-12-15T16:39:17.3351850Z 
+2026-12-15T16:39:17.3355220Z WriteAuxiliaryFile /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/SuishitingWidget.hmap (in target 'SuishitingWidget' from project 'Suishiting')
+2026-12-15T16:39:17.3360960Z     cd /Users/runner/work/suishiting/suishiting
+2026-12-15T16:39:17.3365080Z     write-file /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/SuishitingWidget.hmap
+2026-12-15T16:39:17.3367990Z 
+2026-12-15T16:39:17.3371930Z WriteAuxiliaryFile /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/SuishitingWidget.DependencyStaticMetadataFileList (in target 'SuishitingWidget' from project 'Suishiting')
+2026-12-15T16:39:17.3376380Z     cd /Users/runner/work/suishiting/suishiting
+2026-12-15T16:39:17.3380160Z     write-file /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/SuishitingWidget.DependencyStaticMetadataFileList
+2026-12-15T16:39:17.3383730Z 
+2026-12-15T16:39:17.3387190Z WriteAuxiliaryFile /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/SuishitingWidget.DependencyMetadataFileList (in target 'SuishitingWidget' from project 'Suishiting')
+2026-12-15T16:39:17.3392570Z     cd /Users/runner/work/suishiting/suishiting
+2026-12-15T16:39:17.3396140Z     write-file /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/SuishitingWidget.DependencyMetadataFileList
+2026-12-15T16:39:17.3399310Z 
+2026-12-15T16:39:17.3402970Z WriteAuxiliaryFile /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/SuishitingWidget-project-headers.hmap (in target 'SuishitingWidget' from project 'Suishiting')
+2026-12-15T16:39:17.3408230Z     cd /Users/runner/work/suishiting/suishiting
+2026-12-15T16:39:17.3411700Z     write-file /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/SuishitingWidget-project-headers.hmap
+2026-12-15T16:39:17.3419220Z 
+2026-12-15T16:39:17.3423560Z WriteAuxiliaryFile /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/SuishitingWidget-own-target-headers.hmap (in target 'SuishitingWidget' from project 'Suishiting')
+2026-12-15T16:39:17.3429900Z     cd /Users/runner/work/suishiting/suishiting
+2026-12-15T16:39:17.3433320Z     write-file /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/SuishitingWidget-own-target-headers.hmap
+2026-12-15T16:39:17.3436230Z 
+2026-12-15T16:39:17.3441210Z WriteAuxiliaryFile /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/SuishitingWidget-generated-files.hmap (in target 'SuishitingWidget' from project 'Suishiting')
+2026-12-15T16:39:17.3445830Z     cd /Users/runner/work/suishiting/suishiting
+2026-12-15T16:39:17.3449870Z     write-file /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/SuishitingWidget-generated-files.hmap
+2026-12-15T16:39:17.3452820Z 
+2026-12-15T16:39:17.3456590Z WriteAuxiliaryFile /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/SuishitingWidget-all-target-headers.hmap (in target 'SuishitingWidget' from project 'Suishiting')
+2026-12-15T16:39:17.4104210Z     cd /Users/runner/work/suishiting/suishiting
+2026-12-15T16:39:17.4108230Z     write-file /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/SuishitingWidget-all-target-headers.hmap
+2026-12-15T16:39:17.4112640Z 
+2026-12-15T16:39:17.4118110Z WriteAuxiliaryFile /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/SuishitingWidget-all-non-framework-target-headers.hmap (in target 'SuishitingWidget' from project 'Suishiting')
+2026-12-15T16:39:17.4122720Z     cd /Users/runner/work/suishiting/suishiting
+2026-12-15T16:39:17.4126620Z     write-file /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/SuishitingWidget-all-non-framework-target-headers.hmap
+2026-12-15T16:39:17.4129990Z 
+2026-12-15T16:39:17.4134440Z WriteAuxiliaryFile /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/Objects-normal/arm64/SuishitingWidget_const_extract_protocols.json (in target 'SuishitingWidget' from project 'Suishiting')
+2026-12-15T16:39:17.4139520Z     cd /Users/runner/work/suishiting/suishiting
+2026-12-15T16:39:17.4143760Z     write-file /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/Objects-normal/arm64/SuishitingWidget_const_extract_protocols.json
+2026-12-15T16:39:17.4147680Z 
+2026-12-15T16:39:17.4151470Z WriteAuxiliaryFile /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/Objects-normal/arm64/SuishitingWidget.SwiftFileList (in target 'SuishitingWidget' from project 'Suishiting')
+2026-12-15T16:39:17.4157630Z     cd /Users/runner/work/suishiting/suishiting
+2026-12-15T16:39:17.4161020Z     write-file /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/Objects-normal/arm64/SuishitingWidget.SwiftFileList
+2026-12-15T16:39:17.4164180Z 
+2026-12-15T16:39:17.4168080Z WriteAuxiliaryFile /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/Objects-normal/arm64/SuishitingWidget.SwiftConstValuesFileList (in target 'SuishitingWidget' from project 'Suishiting')
+2026-12-15T16:39:17.4172820Z     cd /Users/runner/work/suishiting/suishiting
+2026-12-15T16:39:17.4176410Z     write-file /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/Objects-normal/arm64/SuishitingWidget.SwiftConstValuesFileList
+2026-12-15T16:39:17.4179660Z 
+2026-12-15T16:39:17.4183310Z WriteAuxiliaryFile /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/Objects-normal/arm64/SuishitingWidget.LinkFileList (in target 'SuishitingWidget' from project 'Suishiting')
+2026-12-15T16:39:17.4187830Z     cd /Users/runner/work/suishiting/suishiting
+2026-12-15T16:39:17.4193410Z     write-file /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/Objects-normal/arm64/SuishitingWidget.LinkFileList
+2026-12-15T16:39:17.4197210Z 
+2026-12-15T16:39:17.4201020Z WriteAuxiliaryFile /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/Objects-normal/arm64/SuishitingWidget-OutputFileMap.json (in target 'SuishitingWidget' from project 'Suishiting')
+2026-12-15T16:39:17.4206180Z     cd /Users/runner/work/suishiting/suishiting
+2026-12-15T16:39:17.4209870Z     write-file /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/Objects-normal/arm64/SuishitingWidget-OutputFileMap.json
+2026-12-15T16:39:17.4214620Z 
+2026-12-15T16:39:17.4217770Z WriteAuxiliaryFile /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/Suishiting.build/Suishiting.hmap (in target 'Suishiting' from project 'Suishiting')
+2026-12-15T16:39:17.4221710Z     cd /Users/runner/work/suishiting/suishiting
+2026-12-15T16:39:17.4224830Z     write-file /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/Suishiting.build/Suishiting.hmap
+2026-12-15T16:39:17.4227470Z 
+2026-12-15T16:39:17.4231100Z WriteAuxiliaryFile /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/Suishiting.build/Suishiting.DependencyStaticMetadataFileList (in target 'Suishiting' from project 'Suishiting')
+2026-12-15T16:39:17.4235670Z     cd /Users/runner/work/suishiting/suishiting
+2026-12-15T16:39:17.4238950Z     write-file /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/Suishiting.build/Suishiting.DependencyStaticMetadataFileList
+2026-12-15T16:39:17.4241800Z 
+2026-12-15T16:39:17.4244620Z WriteAuxiliaryFile /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/Suishiting.build/Suishiting.DependencyMetadataFileList (in target 'Suishiting' from project 'Suishiting')
+2026-12-15T16:39:17.4248910Z     cd /Users/runner/work/suishiting/suishiting
+2026-12-15T16:39:17.4251820Z     write-file /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/Suishiting.build/Suishiting.DependencyMetadataFileList
+2026-12-15T16:39:17.4254500Z 
+2026-12-15T16:39:17.4257780Z WriteAuxiliaryFile /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/Suishiting.build/Suishiting-project-headers.hmap (in target 'Suishiting' from project 'Suishiting')
+2026-12-15T16:39:17.4263310Z     cd /Users/runner/work/suishiting/suishiting
+2026-12-15T16:39:17.4268670Z     write-file /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/Suishiting.build/Suishiting-project-headers.hmap
+2026-12-15T16:39:17.4271650Z 
+2026-12-15T16:39:17.4275870Z WriteAuxiliaryFile /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/Suishiting.build/Suishiting-own-target-headers.hmap (in target 'Suishiting' from project 'Suishiting')
+2026-12-15T16:39:17.4280020Z     cd /Users/runner/work/suishiting/suishiting
+2026-12-15T16:39:17.4286110Z     write-file /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/Suishiting.build/Suishiting-own-target-headers.hmap
+2026-12-15T16:39:17.4288970Z 
+2026-12-15T16:39:17.4291790Z WriteAuxiliaryFile /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/Suishiting.build/Suishiting-generated-files.hmap (in target 'Suishiting' from project 'Suishiting')
+2026-12-15T16:39:17.4294790Z     cd /Users/runner/work/suishiting/suishiting
+2026-12-15T16:39:17.4297980Z     write-file /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/Suishiting.build/Suishiting-generated-files.hmap
+2026-12-15T16:39:17.4300410Z 
+2026-12-15T16:39:17.4302690Z WriteAuxiliaryFile /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/Suishiting.build/Suishiting-all-target-headers.hmap (in target 'Suishiting' from project 'Suishiting')
+2026-12-15T16:39:17.4305630Z     cd /Users/runner/work/suishiting/suishiting
+2026-12-15T16:39:17.4307930Z     write-file /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/Suishiting.build/Suishiting-all-target-headers.hmap
+2026-12-15T16:39:17.4309900Z 
+2026-12-15T16:39:17.4313330Z WriteAuxiliaryFile /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/Suishiting.build/Suishiting-all-non-framework-target-headers.hmap (in target 'Suishiting' from project 'Suishiting')
+2026-12-15T16:39:17.4316450Z     cd /Users/runner/work/suishiting/suishiting
+2026-12-15T16:39:17.4318890Z     write-file /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/Suishiting.build/Suishiting-all-non-framework-target-headers.hmap
+2026-12-15T16:39:17.4321060Z 
+2026-12-15T16:39:17.4323700Z WriteAuxiliaryFile /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/Suishiting.build/Objects-normal/arm64/Suishiting_const_extract_protocols.json (in target 'Suishiting' from project 'Suishiting')
+2026-12-15T16:39:17.4327240Z     cd /Users/runner/work/suishiting/suishiting
+2026-12-15T16:39:17.4329710Z     write-file /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/Suishiting.build/Objects-normal/arm64/Suishiting_const_extract_protocols.json
+2026-12-15T16:39:17.4331960Z 
+2026-12-15T16:39:17.4335430Z WriteAuxiliaryFile /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/Suishiting.build/Objects-normal/arm64/Suishiting.SwiftFileList (in target 'Suishiting' from project 'Suishiting')
+2026-12-15T16:39:17.4342020Z     cd /Users/runner/work/suishiting/suishiting
+2026-12-15T16:39:17.4346480Z     write-file /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/Suishiting.build/Objects-normal/arm64/Suishiting.SwiftFileList
+2026-12-15T16:39:17.4349220Z 
+2026-12-15T16:39:17.4353660Z WriteAuxiliaryFile /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/Suishiting.build/Objects-normal/arm64/Suishiting.SwiftConstValuesFileList (in target 'Suishiting' from project 'Suishiting')
+2026-12-15T16:39:17.4357480Z     cd /Users/runner/work/suishiting/suishiting
+2026-12-15T16:39:17.4360810Z     write-file /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/Suishiting.build/Objects-normal/arm64/Suishiting.SwiftConstValuesFileList
+2026-12-15T16:39:17.4363920Z 
+2026-12-15T16:39:17.4367330Z WriteAuxiliaryFile /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/Suishiting.build/Objects-normal/arm64/Suishiting.LinkFileList (in target 'Suishiting' from project 'Suishiting')
+2026-12-15T16:39:17.4373780Z     cd /Users/runner/work/suishiting/suishiting
+2026-12-15T16:39:17.4376750Z     write-file /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/Suishiting.build/Objects-normal/arm64/Suishiting.LinkFileList
+2026-12-15T16:39:17.4379530Z 
+2026-12-15T16:39:17.4386970Z WriteAuxiliaryFile /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/Suishiting.build/Objects-normal/arm64/Suishiting-OutputFileMap.json (in target 'Suishiting' from project 'Suishiting')
+2026-12-15T16:39:17.4391650Z     cd /Users/runner/work/suishiting/suishiting
+2026-12-15T16:39:17.4397560Z     write-file /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/Suishiting.build/Objects-normal/arm64/Suishiting-OutputFileMap.json
+2026-12-15T16:39:17.4400760Z 
+2026-12-15T16:39:17.4402970Z MkDir /Users/runner/work/suishiting/suishiting/build/Build/Products/Release-iphoneos/SuishitingWidget.appex (in target 'SuishitingWidget' from project 'Suishiting')
+2026-12-15T16:39:17.4405950Z     cd /Users/runner/work/suishiting/suishiting
+2026-12-15T16:39:17.4408390Z     /bin/mkdir -p /Users/runner/work/suishiting/suishiting/build/Build/Products/Release-iphoneos/SuishitingWidget.appex
+2026-12-15T16:39:17.4410370Z 
+2026-12-15T16:39:17.4413500Z MkDir /Users/runner/work/suishiting/suishiting/build/Build/Products/Release-iphoneos/Suishiting.app/PlugIns (in target 'Suishiting' from project 'Suishiting')
+2026-12-15T16:39:17.4416650Z     cd /Users/runner/work/suishiting/suishiting
+2026-12-15T16:39:17.4418940Z     /bin/mkdir -p /Users/runner/work/suishiting/suishiting/build/Build/Products/Release-iphoneos/Suishiting.app/PlugIns
+2026-12-15T16:39:17.4420600Z 
+2026-12-15T16:39:17.4422340Z MkDir /Users/runner/work/suishiting/suishiting/build/Build/Products/Release-iphoneos/Suishiting.app (in target 'Suishiting' from project 'Suishiting')
+2026-12-15T16:39:17.4425070Z     cd /Users/runner/work/suishiting/suishiting
+2026-12-15T16:39:17.4426850Z     /bin/mkdir -p /Users/runner/work/suishiting/suishiting/build/Build/Products/Release-iphoneos/Suishiting.app
+2026-12-15T16:39:17.4428350Z 
+2026-12-15T16:39:17.4431740Z ProcessInfoPlistFile /Users/runner/work/suishiting/suishiting/build/Build/Products/Release-iphoneos/SuishitingWidget.appex/Info.plist /Users/runner/work/suishiting/suishiting/Resources/WidgetInfo.plist (in target 'SuishitingWidget' from project 'Suishiting')
+2026-12-15T16:39:17.4435880Z     cd /Users/runner/work/suishiting/suishiting
+2026-12-15T16:39:17.4442230Z     builtin-infoPlistUtility /Users/runner/work/suishiting/suishiting/Resources/WidgetInfo.plist -producttype com.apple.product-type.app-extension -expandbuildsettings -format binary -platform iphoneos -requiredArchitecture arm64 -o /Users/runner/work/suishiting/suishiting/build/Build/Products/Release-iphoneos/SuishitingWidget.appex/Info.plist
+2026-12-15T16:39:17.4448370Z 
+2026-12-15T16:39:17.4450000Z SwiftDriver SuishitingWidget normal arm64 com.apple.xcode.tools.swift.compiler (in target 'SuishitingWidget' from project 'Suishiting')
+2026-12-15T16:39:17.4452390Z     cd /Users/runner/work/suishiting/suishiting
+2026-12-15T16:39:17.4519070Z     builtin-SwiftDriver -- /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name SuishitingWidget -O -whole-module-optimization @/Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/Objects-normal/arm64/SuishitingWidget.SwiftFileList -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.5.sdk -target arm64-apple-ios17.0 -g -module-cache-path /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex -Xfrontend -serialize-debugging-options -application-extension -swift-version 5 -I /Users/runner/work/suishiting/suishiting/build/Build/Products/Release-iphoneos -F /Users/runner/work/suishiting/suishiting/build/Build/Products/Release-iphoneos -c -num-threads 4 -Xcc -ivfsstatcache -Xcc /Users/runner/work/suishiting/suishiting/build/SDKStatCaches.noindex/iphoneos26.5-23F81a-688ef53f1462e2c8f657fdc38a81448fee66e23052a0157c865c76b268046726.sdkstatcache -output-file-map /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/Objects-normal/arm64/SuishitingWidget-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/Objects-normal/arm64/SuishitingWidget.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/Objects-normal/arm64/SuishitingWidget_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/SuishitingWidget-generated-files.hmap -Xcc -I/Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/SuishitingWidget-own-target-headers.hmap -Xcc -I/Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/SuishitingWidget-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/SuishitingWidget-project-headers.hmap -Xcc -I/Users/runner/work/suishiting/suishiting/build/Build/Products/Release-iphoneos/include -Xcc -I/Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/DerivedSources -emit-objc-header -emit-objc-header-path /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/Objects-normal/arm64/SuishitingWidget-Swift.h -working-directory /Users/runner/work/suishiting/suishiting -no-emit-module-separately-wmo
+2026-12-15T16:39:22.2408240Z 
+2026-12-15T16:39:22.2516000Z SwiftDriver\ Compilation SuishitingWidget normal arm64 com.apple.xcode.tools.swift.compiler (in target 'SuishitingWidget' from project 'Suishiting')
+2026-12-15T16:39:22.2529730Z     cd /Users/runner/work/suishiting/suishiting
+2026-12-15T16:39:22.2607830Z     builtin-Swift-Compilation -- /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name SuishitingWidget -O -whole-module-optimization @/Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/Objects-normal/arm64/SuishitingWidget.SwiftFileList -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.5.sdk -target arm64-apple-ios17.0 -g -module-cache-path /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex -Xfrontend -serialize-debugging-options -application-extension -swift-version 5 -I /Users/runner/work/suishiting/suishiting/build/Build/Products/Release-iphoneos -F /Users/runner/work/suishiting/suishiting/build/Build/Products/Release-iphoneos -c -num-threads 4 -Xcc -ivfsstatcache -Xcc /Users/runner/work/suishiting/suishiting/build/SDKStatCaches.noindex/iphoneos26.5-23F81a-688ef53f1462e2c8f657fdc38a81448fee66e23052a0157c865c76b268046726.sdkstatcache -output-file-map /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/Objects-normal/arm64/SuishitingWidget-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/Objects-normal/arm64/SuishitingWidget.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/Objects-normal/arm64/SuishitingWidget_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/SuishitingWidget-generated-files.hmap -Xcc -I/Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/SuishitingWidget-own-target-headers.hmap -Xcc -I/Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/SuishitingWidget-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/SuishitingWidget-project-headers.hmap -Xcc -I/Users/runner/work/suishiting/suishiting/build/Build/Products/Release-iphoneos/include -Xcc -I/Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/DerivedSources -emit-objc-header -emit-objc-header-path /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/Objects-normal/arm64/SuishitingWidget-Swift.h -working-directory /Users/runner/work/suishiting/suishiting -no-emit-module-separately-wmo
+2026-12-15T16:39:22.2675830Z 
+2026-12-15T16:39:22.4889610Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_AvailabilityInternal-AF0KVLL2M912WRU32BI7HX3XZ.pcm
+2026-12-15T16:39:23.1226650Z 
+2026-12-15T16:39:23.2231280Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_Builtin_float-B55WHIZQWW4P1QRA5OVB5TMVC.pcm
+2026-12-15T16:39:23.3078900Z 
+2026-12-15T16:39:23.3083100Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/SwiftShims-BO698JQ82DLOG8H7OZJRQ95BE.pcm
+2026-12-15T16:39:23.3087970Z 
+2026-12-15T16:39:23.3092980Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_Builtin_stdarg-6AXXIXZ145OO0C7ZQ6RL6JZDS.pcm
+2026-12-15T16:39:23.3097560Z 
+2026-12-15T16:39:23.3103010Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_Builtin_stddef-8DY4K8VH7Z9BM971ODRKZ4ECI.pcm
+2026-12-15T16:39:23.3107930Z 
+2026-12-15T16:39:23.3112350Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/ptrcheck-4V3R8W593OOTL2J0IRI6CV8RJ.pcm
+2026-12-15T16:39:23.3117020Z 
+2026-12-15T16:39:23.3121320Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/ActivityKit-B6YIYNCPLZWWLZIFQIPPJWM53.pcm
+2026-12-15T16:39:23.3126150Z 
+2026-12-15T16:39:23.3130830Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_SwiftConcurrencyShims-DGFKWO1WMOW6O6WWSS1TQDQ2V.pcm
+2026-12-15T16:39:23.3136590Z 
+2026-12-15T16:39:23.3140030Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/ptrauth-23T40LMAR248EDPDZ3YFY6LTJ.pcm
+2026-12-15T16:39:23.3144620Z 
+2026-12-15T16:39:23.3148850Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_DarwinFoundation1-6U6MYV1RJKAWB5897POYQN2P3.pcm
+2026-12-15T16:39:23.3689680Z 
+2026-12-15T16:39:23.3702560Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_Builtin_stdbool-C4P0Z7Y5F1O5STEYC8L4J11FY.pcm
+2026-12-15T16:39:23.3716700Z 
+2026-12-15T16:39:23.3720940Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/DeveloperToolsSupport-9CO953W5UP44Y2TTVLM6MTS72.pcm
+2026-12-15T16:39:23.3725450Z 
+2026-12-15T16:39:23.3729460Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/ExtensionFoundation-DYO6KF8NXU7LUOWZY0TKH2HWU.pcm
+2026-12-15T16:39:23.6412000Z 
+2026-12-15T16:39:23.6426280Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_Builtin_limits-946HC8EUE3ILUF0OLTDMLNJSH.pcm
+2026-12-15T16:39:23.6430290Z 
+2026-12-15T16:39:23.6434490Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_DarwinFoundation2-571W3QITIZNOW4C4PBFU735GJ.pcm
+2026-12-15T16:39:23.7512850Z 
+2026-12-15T16:39:23.7528900Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_Builtin_stdint-7F9DL6V9ZGLT7D9V7LF1JUWWE.pcm
+2026-12-15T16:39:23.9776060Z 
+2026-12-15T16:39:24.0780890Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/sys_types-3H1VDNQL00LQ4GDT9G10XXBYS.pcm
+2026-12-15T16:39:24.1785500Z 
+2026-12-15T16:39:24.2140770Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_Builtin_tgmath-68CNUVGQINTVZ6IHHMK0PLFIO.pcm
+2026-12-15T16:39:24.2333000Z 
+2026-12-15T16:39:24.2883690Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_Builtin_intrinsics-C00H9AX5LTW14SKZUQULH15LH.pcm
+2026-12-15T16:39:25.1432160Z 
+2026-12-15T16:39:25.1509860Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_DarwinFoundation3-5OTLAFE2N2828R64X3XOYDGY8.pcm
+2026-12-15T16:39:25.2114700Z 
+2026-12-15T16:39:25.2429490Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_Builtin_stdatomic-1LT78AH9JQXDBHEGXVJ8UFFT9.pcm
+2026-12-15T16:39:25.3043610Z 
+2026-12-15T16:39:25.3263310Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_Builtin_inttypes-901RVO9R2UTDACCQCHT0LWG6T.pcm
+2026-12-15T16:39:25.3284820Z 
+2026-12-15T16:39:25.3301810Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/Darwin-F16Y9O894R8AV6BMA808T3VI.pcm
+2026-12-15T16:39:25.6949430Z 
+2026-12-15T16:39:25.6963170Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/simd-1L4ZA92S1CRNN5TRHHVGU4LUH.pcm
+2026-12-15T16:39:28.0013360Z 
+2026-12-15T16:39:28.0197990Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/ObjectiveC-DSDS8IIWEA6GI1KHCEX95E9H0.pcm
+2026-12-15T16:39:28.0295950Z 
+2026-12-15T16:39:28.0376410Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/MachO-EKL1BAUYUCDNX7KP6RBYEBVFT.pcm
+2026-12-15T16:39:28.0528440Z 
+2026-12-15T16:39:28.1036140Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/os_object-BOGCD3LSVEUVMS3LONOXNZI16.pcm
+2026-12-15T16:39:28.1077360Z 
+2026-12-15T16:39:28.1154160Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/os_workgroup-1XXX803W47PYJPOB3A6NBZJPF.pcm
+2026-12-15T16:39:28.1164220Z 
+2026-12-15T16:39:28.1187420Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/Dispatch-61XM38HKNN5OGPZ8OJ61DPQH3.pcm
+2026-12-15T16:39:28.1191440Z 
+2026-12-15T16:39:28.1194790Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/dnssd-5E12MQZB9Y5VJEDLB2NKG4EUW.pcm
+2026-12-15T16:39:28.1199790Z 
+2026-12-15T16:39:28.1203570Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/CoreFoundation-CISJJ10HRQOWMAN6I68VWG1MF.pcm
+2026-12-15T16:39:28.1209680Z 
+2026-12-15T16:39:28.1213680Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/XPC-59ECEM86C8NXCPOUNIH72P6DN.pcm
+2026-12-15T16:39:28.1219790Z 
+2026-12-15T16:39:28.1224270Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/os-614HWXFPLFM3LJRZHGIBR0ZQA.pcm
+2026-12-15T16:39:28.1228540Z 
+2026-12-15T16:39:28.1232190Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/Security-A9CH7PIAZAS5KUQYHBKNBU9X8.pcm
+2026-12-15T16:39:28.1236070Z 
+2026-12-15T16:39:28.1239740Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/CFNetwork-6LPQZJK70Q5KT8CM0VNGTRKZ1.pcm
+2026-12-15T16:39:28.1244010Z 
+2026-12-15T16:39:28.1247740Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/CoreGraphics-8YSP7R9UCKIRSQVV2FD77JIKZ.pcm
+2026-12-15T16:39:28.1252150Z 
+2026-12-15T16:39:28.1255920Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/Foundation-457JHIS2X4LNL145NVAE7EYYQ.pcm
+2026-12-15T16:39:28.7878500Z 
+2026-12-15T16:39:28.7955210Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/CoreText-1KLAO9YNYPH3XMLR77RFNBDYU.pcm
+2026-12-15T16:39:28.7971220Z 
+2026-12-15T16:39:28.7977880Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/ImageIO-A28N33A6MTJ6ZHXEY41FU96EB.pcm
+2026-12-15T16:39:28.7995070Z 
+2026-12-15T16:39:28.8007840Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/Spatial-8FTGUK2SKKGTZ2R1PJ1JSSHDD.pcm
+2026-12-15T16:39:28.8022910Z 
+2026-12-15T16:39:28.8027370Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/CoreData-7V48F3UHNQS3BXQS4EFQ15WCN.pcm
+2026-12-15T16:39:29.6801960Z 
+2026-12-15T16:39:29.7072040Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/UIUtilities-13HDED1Q190UWDP93YUMY6KGC.pcm
+2026-12-15T16:39:29.7231220Z 
+2026-12-15T16:39:29.8236560Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/AppIntents-645RA60BB65VE6CGEGWA7T5VZ.pcm
+2026-12-15T16:39:29.8928180Z 
+2026-12-15T16:39:29.9139030Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/RelevanceKit-29LO5ISNDMGQCKW7P072P6CWN.pcm
+2026-12-15T16:39:29.9560160Z 
+2026-12-15T16:39:30.0406080Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/Symbols-C6FEYW7PRO978JHL9JUZLN64O.pcm
+2026-12-15T16:39:30.1412120Z 
+2026-12-15T16:39:30.1476590Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/OSLog-2YQBQOAETWUGXYN4EG00CE0G0.pcm
+2026-12-15T16:39:30.1943290Z 
+2026-12-15T16:39:30.2601200Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/CoreTransferable-573SDBEQ10MTI6C414ZCJZKHC.pcm
+2026-12-15T16:39:30.3608900Z 
+2026-12-15T16:39:30.4037160Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/Network-9SSCGC5INOXJRN7DN5N658752.pcm
+2026-12-15T16:39:30.4328430Z 
+2026-12-15T16:39:30.5052570Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/IOSurface-E4IK06Q6ZJ0268ZL2Y8ZXA3Z2.pcm
+2026-12-15T16:39:30.5461130Z 
+2026-12-15T16:39:30.6104450Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/DataDetection-CLXE48AJDCNRNXGZ58SIBVMMP.pcm
+2026-12-15T16:39:30.7112460Z 
+2026-12-15T16:39:30.7900930Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/UserNotifications-7KQBV861UK47S8WMAXGONYKRT.pcm
+2026-12-15T16:39:30.8309930Z 
+2026-12-15T16:39:30.8417550Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_LocationEssentials-1RRUWOXSIIB1BU2G3YSSXWMZ4.pcm
+2026-12-15T16:39:30.8470560Z 
+2026-12-15T16:39:30.8507380Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/FileProvider-1CYOX0TGBX3XBFAAIY48PMGLQ.pcm
+2026-12-15T16:39:30.8523230Z 
+2026-12-15T16:39:30.8536940Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/OpenGLES-E33DILLE1ML4WD45KPPU6F4FF.pcm
+2026-12-15T16:39:30.8585070Z 
+2026-12-15T16:39:30.8610200Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/CoreLocation-6MNUAIG9YSKN2XX19IIGKDZBH.pcm
+2026-12-15T16:39:30.8614010Z 
+2026-12-15T16:39:30.8618140Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/Accessibility-2HLIBQ7DMWQ96KV7G967JM9HO.pcm
+2026-12-15T16:39:30.8621890Z 
+2026-12-15T16:39:30.8625360Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/Metal-C598EAY93PHTW8QJE9QMZ0J3C.pcm
+2026-12-15T16:39:31.1963410Z 
+2026-12-15T16:39:31.1967790Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/WidgetKit-4MVF81XPY3IPFWW6R73W807MM.pcm
+2026-12-15T16:39:31.1972220Z 
+2026-12-15T16:39:31.1975590Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/Intents-53FIW8DE5CHWD35MP4A44UMWG.pcm
+2026-12-15T16:39:31.5209620Z 
+2026-12-15T16:39:31.5213430Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/UniformTypeIdentifiers-A7QWYN0R6F7ZT0TWCQH47EZCZ.pcm
+2026-12-15T16:39:31.5216180Z 
+2026-12-15T16:39:31.5220000Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/CoreSpotlight-5EZO3SYSK1NKJM6BZRZ3BGYPT.pcm
+2026-12-15T16:39:31.5222560Z 
+2026-12-15T16:39:31.5224470Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/CoreVideo-EJCK7TF2AUY3DB7S8P26J152.pcm
+2026-12-15T16:39:31.5226960Z 
+2026-12-15T16:39:31.5229120Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/CoreImage-6AWW6R48CLSM61B68H17RPYS8.pcm
+2026-12-15T16:39:31.9693070Z 
+2026-12-15T16:39:31.9704390Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/QuartzCore-COWOLXVU8B4YUDHBPT3QECH52.pcm
+2026-12-15T16:39:31.9708960Z 
+2026-12-15T16:39:31.9712660Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/SwiftUICore-9CRS6KIBQHC6JLK73HVVIMHK9.pcm
+2026-12-15T16:39:32.0863920Z 
+2026-12-15T16:39:32.0868250Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/UIKit-7XXKE49OAW9JPFHA2YTH471IS.pcm
+2026-12-15T16:39:34.1460010Z 
+2026-12-15T16:39:34.1489730Z SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/SwiftUI-6IS8ANDJYTI6CI2BJG9WU38OL.pcm
+2026-12-15T16:39:34.3633780Z 
+2026-12-15T16:39:34.3935320Z SwiftCompile normal arm64 Compiling\ NowPlayingAttributes.swift,\ SuishitingWidgets.swift /Users/runner/work/suishiting/suishiting/Sources/Shared/NowPlayingAttributes.swift /Users/runner/work/suishiting/suishiting/Sources/Widget/SuishitingWidgets.swift /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/ObjectiveC.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/DataDetection.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/CoreImage.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/SwiftUICore.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/AppIntents.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/Intents.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/CoreText.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/UIKit.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/Foundation.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/SwiftUI.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/CoreFoundation.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/Observation.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/FileProvider.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/Symbols.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/Distributed.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/OSLog.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/QuartzCore.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/Accessibility.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/_DarwinFoundation2.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/CoreData.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/Spatial.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/Dispatch.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/_Concurrency.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/_StringProcessing.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/ActivityKit.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/Network.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/System.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/Swift.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/CoreLocation.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/DeveloperToolsSupport.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/Metal.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/_AppIntents_SwiftUI.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/_Builtin_float.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/_DarwinFoundation1.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/RelevanceKit.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/simd.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/CoreTransferable.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/LightweightCodeRequirements.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/UniformTypeIdentifiers.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/XPC.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/CoreVideo.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/CoreGraphics.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/Combine.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/os.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/WidgetKit.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/CoreSpotlight.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/Darwin.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/_DarwinFoundation3.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/ExtensionFoundation.swiftmodule/arm64e-apple-ios.swiftmodule /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/Spatial-8FTGUK2SKKGTZ2R1PJ1JSSHDD.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/ActivityKit-B6YIYNCPLZWWLZIFQIPPJWM53.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/CoreVideo-EJCK7TF2AUY3DB7S8P26J152.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_Builtin_stdarg-6AXXIXZ145OO0C7ZQ6RL6JZDS.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/IOSurface-E4IK06Q6ZJ0268ZL2Y8ZXA3Z2.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_Builtin_intrinsics-C00H9AX5LTW14SKZUQULH15LH.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/WidgetKit-4MVF81XPY3IPFWW6R73W807MM.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_Builtin_float-B55WHIZQWW4P1QRA5OVB5TMVC.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/UIUtilities-13HDED1Q190UWDP93YUMY6KGC.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/UserNotifications-7KQBV861UK47S8WMAXGONYKRT.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/Metal-C598EAY93PHTW8QJE9QMZ0J3C.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/os_workgroup-1XXX803W47PYJPOB3A6NBZJPF.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/Foundation-457JHIS2X4LNL145NVAE7EYYQ.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/CoreImage-6AWW6R48CLSM61B68H17RPYS8.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/UIKit-7XXKE49OAW9JPFHA2YTH471IS.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/simd-1L4ZA92S1CRNN5TRHHVGU4LUH.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/CoreLocation-6MNUAIG9YSKN2XX19IIGKDZBH.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/CFNetwork-6LPQZJK70Q5KT8CM0VNGTRKZ1.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/ptrcheck-4V3R8W593OOTL2J0IRI6CV8RJ.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/CoreSpotlight-5EZO3SYSK1NKJM6BZRZ3BGYPT.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/Security-A9CH7PIAZAS5KUQYHBKNBU9X8.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/SwiftUICore-9CRS6KIBQHC6JLK73HVVIMHK9.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/QuartzCore-COWOLXVU8B4YUDHBPT3QECH52.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/CoreTransferable-573SDBEQ10MTI6C414ZCJZKHC.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_Builtin_stdatomic-1LT78AH9JQXDBHEGXVJ8UFFT9.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/os-614HWXFPLFM3LJRZHGIBR0ZQA.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/ImageIO-A28N33A6MTJ6ZHXEY41FU96EB.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/OpenGLES-E33DILLE1ML4WD45KPPU6F4FF.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_Builtin_stdbool-C4P0Z7Y5F1O5STEYC8L4J11FY.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/OSLog-2YQBQOAETWUGXYN4EG00CE0G0.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/Intents-53FIW8DE5CHWD35MP4A44UMWG.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/RelevanceKit-29LO5ISNDMGQCKW7P072P6CWN.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/AppIntents-645RA60BB65VE6CGEGWA7T5VZ.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/CoreFoundation-CISJJ10HRQOWMAN6I68VWG1MF.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_Builtin_stdint-7F9DL6V9ZGLT7D9V7LF1JUWWE.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_Builtin_limits-946HC8EUE3ILUF0OLTDMLNJSH.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/Network-9SSCGC5INOXJRN7DN5N658752.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_DarwinFoundation2-571W3QITIZNOW4C4PBFU735GJ.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/Darwin-F16Y9O894R8AV6BMA808T3VI.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_AvailabilityInternal-AF0KVLL2M912WRU32BI7HX3XZ.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/DataDetection-CLXE48AJDCNRNXGZ58SIBVMMP.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_Builtin_inttypes-901RVO9R2UTDACCQCHT0LWG6T.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_DarwinFoundation1-6U6MYV1RJKAWB5897POYQN2P3.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/sys_types-3H1VDNQL00LQ4GDT9G10XXBYS.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/Dispatch-61XM38HKNN5OGPZ8OJ61DPQH3.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/SwiftUI-6IS8ANDJYTI6CI2BJG9WU38OL.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/ObjectiveC-DSDS8IIWEA6GI1KHCEX95E9H0.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/ptrauth-23T40LMAR248EDPDZ3YFY6LTJ.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/CoreText-1KLAO9YNYPH3XMLR77RFNBDYU.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/CoreGraphics-8YSP7R9UCKIRSQVV2FD77JIKZ.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/CoreData-7V48F3UHNQS3BXQS4EFQ15WCN.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/UniformTypeIdentifiers-A7QWYN0R6F7ZT0TWCQH47EZCZ.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_Builtin_stddef-8DY4K8VH7Z9BM971ODRKZ4ECI.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_DarwinFoundation3-5OTLAFE2N2828R64X3XOYDGY8.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/MachO-EKL1BAUYUCDNX7KP6RBYEBVFT.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/XPC-59ECEM86C8NXCPOUNIH72P6DN.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/SwiftShims-BO698JQ82DLOG8H7OZJRQ95BE.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/dnssd-5E12MQZB9Y5VJEDLB2NKG4EUW.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/DeveloperToolsSupport-9CO953W5UP44Y2TTVLM6MTS72.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_SwiftConcurrencyShims-DGFKWO1WMOW6O6WWSS1TQDQ2V.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_Builtin_tgmath-68CNUVGQINTVZ6IHHMK0PLFIO.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/Symbols-C6FEYW7PRO978JHL9JUZLN64O.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/Accessibility-2HLIBQ7DMWQ96KV7G967JM9HO.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/ExtensionFoundation-DYO6KF8NXU7LUOWZY0TKH2HWU.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/FileProvider-1CYOX0TGBX3XBFAAIY48PMGLQ.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_LocationEssentials-1RRUWOXSIIB1BU2G3YSSXWMZ4.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/os_object-BOGCD3LSVEUVMS3LONOXNZI16.pcm /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/Objects-normal/arm64/SuishitingWidget-dependencies-1.json (in target 'SuishitingWidget' from project 'Suishiting')
+2026-12-15T16:39:34.4880010Z 
+2026-12-15T16:39:34.4882010Z CompileSwift normal arm64 (in target 'SuishitingWidget' from project 'Suishiting')
+2026-12-15T16:39:34.4883790Z     cd /Users/runner/work/suishiting/suishiting
+2026-12-15T16:39:34.4884780Z     
+2026-12-15T16:39:35.1776770Z /Users/runner/work/suishiting/suishiting/Sources/Widget/SuishitingWidgets.swift:40:45: error: cannot find 'Theme' in scope
+2026-12-15T16:39:35.1784720Z                         .font(.system(size: Theme.size(11)).monospacedDigit())
+2026-12-15T16:39:35.1788240Z                                             ^~~~~
+2026-12-15T16:39:35.1795130Z /Users/runner/work/suishiting/suishiting/Sources/Widget/SuishitingWidgets.swift:47:49: error: cannot find 'Theme' in scope
+2026-12-15T16:39:35.1798070Z                             .font(.system(size: Theme.size(13), weight: .semibold))
+2026-12-15T16:39:35.1800120Z                                                 ^~~~~
+2026-12-15T16:39:35.1802820Z /Users/runner/work/suishiting/suishiting/Sources/Widget/SuishitingWidgets.swift:51:49: error: cannot find 'Theme' in scope
+2026-12-15T16:39:35.1806220Z                             .font(.system(size: Theme.size(10)))
+2026-12-15T16:39:35.1810300Z                                                 ^~~~~
+2026-12-15T16:39:35.1813140Z /Users/runner/work/suishiting/suishiting/Sources/Widget/SuishitingWidgets.swift:61:53: error: cannot find 'Theme' in scope
+2026-12-15T16:39:35.1815930Z                                 .font(.system(size: Theme.size(12), weight: .medium))
+2026-12-15T16:39:35.1817590Z                                                     ^~~~~
+2026-12-15T16:39:35.1819920Z /Users/runner/work/suishiting/suishiting/Sources/Widget/SuishitingWidgets.swift:34:20: error: generic parameter 'Expanded' could not be inferred
+2026-12-15T16:39:35.1822440Z             return DynamicIsland {
+2026-12-15T16:39:35.1823260Z                    ^
+2026-12-15T16:39:35.1824400Z WidgetKit.DynamicIsland.init:2:8: note: in call to initializer
+2026-12-15T16:39:35.1829740Z public init<Expanded, CompactLeading, CompactTrailing, Minimal>(@DynamicIslandExpandedContentBuilder expanded: @escaping () -> DynamicIslandExpandedContent<Expanded>, @ViewBuilder compactLeading: @escaping () -> CompactLeading, @ViewBuilder compactTrailing: @escaping () -> CompactTrailing, @ViewBuilder minimal: @escaping () -> Minimal) where Expanded : View, CompactLeading : View, CompactTrailing : View, Minimal : View}
+2026-12-15T16:39:35.1835670Z        ^
+2026-12-15T16:39:35.1837460Z /Users/runner/work/suishiting/suishiting/Sources/Widget/SuishitingWidgets.swift:112:41: error: cannot find 'Theme' in scope
+2026-12-15T16:39:35.1839170Z                     .font(.system(size: Theme.size(11)))
+2026-12-15T16:39:35.1839880Z                                         ^~~~~
+2026-12-15T16:39:35.1842610Z /Users/runner/work/suishiting/suishiting/Sources/Widget/SuishitingWidgets.swift:119:41: error: cannot find 'Theme' in scope
+2026-12-15T16:39:35.1844900Z                     .font(.system(size: Theme.size(10)).monospacedDigit())
+2026-12-15T16:39:35.1845940Z                                         ^~~~~
+2026-12-15T16:39:35.1847950Z /Users/runner/work/suishiting/suishiting/Sources/Widget/SuishitingWidgets.swift:126:41: error: cannot find 'Theme' in scope
+2026-12-15T16:39:35.1850380Z                     .font(.system(size: Theme.size(18), weight: .bold))
+2026-12-15T16:39:35.1851550Z                                         ^~~~~
+2026-12-15T16:39:35.1853720Z /Users/runner/work/suishiting/suishiting/Sources/Widget/SuishitingWidgets.swift:133:45: error: cannot find 'Theme' in scope
+2026-12-15T16:39:35.1857830Z                         .font(.system(size: Theme.size(13)))
+2026-12-15T16:39:35.1858920Z                                             ^~~~~
+2026-12-15T16:39:35.1860900Z /Users/runner/work/suishiting/suishiting/Sources/Widget/SuishitingWidgets.swift:147:41: error: cannot find 'Theme' in scope
+2026-12-15T16:39:35.1863430Z                     .font(.system(size: Theme.size(10)).monospacedDigit())
+2026-12-15T16:39:35.1864630Z                                         ^~~~~
+2026-12-15T16:39:35.1865560Z 
+2026-12-15T16:39:35.1865870Z Failed frontend command:
+2026-12-15T16:39:35.1993860Z /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift-frontend -frontend -c /Users/runner/work/suishiting/suishiting/Sources/Shared/NowPlayingAttributes.swift /Users/runner/work/suishiting/suishiting/Sources/Widget/SuishitingWidgets.swift -emit-module-path /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/Objects-normal/arm64/SuishitingWidget.swiftmodule -emit-module-doc-path /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/Objects-normal/arm64/SuishitingWidget.swiftdoc -emit-module-source-info-path /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/Objects-normal/arm64/SuishitingWidget.swiftsourceinfo -emit-dependencies-path /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/Objects-normal/arm64/SuishitingWidget-primary.d -emit-const-values-path /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/Objects-normal/arm64/SuishitingWidget-primary.swiftconstvalues -serialize-diagnostics-path /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/Objects-normal/arm64/SuishitingWidget-primary.dia -emit-objc-header-path /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/Objects-normal/arm64/SuishitingWidget-Swift.h -emit-abi-descriptor-path /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/Objects-normal/arm64/SuishitingWidget.abi.json -target arm64-apple-ios17.0 -load-resolved-plugin /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/lib/swift/host/plugins/libAppIntentsMacros.dylib\#/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/bin/swift-plugin-server\#AppIntentsMacros -load-resolved-plugin /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/lib/swift/host/plugins/libFoundationMacros.dylib\#/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/bin/swift-plugin-server\#FoundationMacros -load-resolved-plugin /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/lib/swift/host/plugins/libObservationMacros.dylib\#/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/bin/swift-plugin-server\#ObservationMacros -load-resolved-plugin /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/lib/swift/host/plugins/libPreviewsMacros.dylib\#/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/bin/swift-plugin-server\#PreviewsMacros -load-resolved-plugin /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/lib/swift/host/plugins/libSwiftMacros.dylib\#/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/bin/swift-plugin-server\#SwiftMacros -load-resolved-plugin /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/lib/swift/host/plugins/libSwiftUIMacros.dylib\#/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/bin/swift-plugin-server\#SwiftUIMacros -disable-implicit-swift-modules -Xcc -fno-implicit-modules -Xcc -fno-implicit-module-maps -explicit-swift-module-map-file /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/Objects-normal/arm64/SuishitingWidget-dependencies-1.json -debug-module-path /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/Objects-normal/arm64/SuishitingWidget.swiftmodule -Xllvm -aarch64-use-tbi -enable-objc-interop -stack-check -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.5.sdk -I /Users/runner/work/suishiting/suishiting/build/Build/Products/Release-iphoneos -F /Users/runner/work/suishiting/suishiting/build/Build/Products/Release-iphoneos -no-color-diagnostics -Xcc -fno-color-diagnostics -application-extension -g -debug-info-format\=dwarf -dwarf-version\=4 -module-cache-path /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -swift-version 5 -O -serialize-debugging-options -const-gather-protocols-file /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/Objects-normal/arm64/SuishitingWidget_const_extract_protocols.json -enable-experimental-feature DebugDescriptionMacro -enable-bare-slash-regex -empty-abi-descriptor -validate-clang-modules-once -clang-build-session-file /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/Session.modulevalidation -Xcc -working-directory -Xcc /Users/runner/work/suishiting/suishiting -file-compilation-dir /Users/runner/work/suishiting/suishiting -Xcc -ivfsstatcache -Xcc /Users/runner/work/suishiting/suishiting/build/SDKStatCaches.noindex/iphoneos26.5-23F81a-688ef53f1462e2c8f657fdc38a81448fee66e23052a0157c865c76b268046726.sdkstatcache -Xcc -I/Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/swift-overrides.hmap -Xcc -iquote -Xcc /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/SuishitingWidget-generated-files.hmap -Xcc -I/Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/SuishitingWidget-own-target-headers.hmap -Xcc -I/Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/SuishitingWidget-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/SuishitingWidget-project-headers.hmap -Xcc -I/Users/runner/work/suishiting/suishiting/build/Build/Products/Release-iphoneos/include -Xcc -I/Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/DerivedSources -no-auto-bridging-header-chaining -module-name SuishitingWidget -frontend-parseable-output -disable-clang-spi -clang-target arm64-apple-ios26.5 -target-sdk-version 26.5 -target-sdk-name iphoneos26.5 -in-process-plugin-server-path /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/libSwiftInProcPluginServer.dylib -enable-default-cmo -num-threads 4 -o /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/Objects-normal/arm64/NowPlayingAttributes.o -o /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/Objects-normal/arm64/SuishitingWidgets.o -index-unit-output-path /Suishiting.build/Release-iphoneos/SuishitingWidget.build/Objects-normal/arm64/NowPlayingAttributes.o -index-unit-output-path /Suishiting.build/Release-iphoneos/SuishitingWidget.build/Objects-normal/arm64/SuishitingWidgets.o
+2026-12-15T16:39:35.2107890Z ** BUILD FAILED **
+2026-12-15T16:39:35.2108340Z 
+2026-12-15T16:39:35.2108350Z 
+2026-12-15T16:39:35.2108710Z The following build commands failed:
+2026-12-15T16:39:35.2110180Z 	CompileSwift normal arm64 (in target 'SuishitingWidget' from project 'Suishiting')
+2026-12-15T16:39:35.2402950Z 	SwiftCompile normal arm64 Compiling\ NowPlayingAttributes.swift,\ SuishitingWidgets.swift /Users/runner/work/suishiting/suishiting/Sources/Shared/NowPlayingAttributes.swift /Users/runner/work/suishiting/suishiting/Sources/Widget/SuishitingWidgets.swift /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/ObjectiveC.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/DataDetection.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/CoreImage.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/SwiftUICore.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/AppIntents.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/Intents.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/CoreText.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/UIKit.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/Foundation.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/SwiftUI.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/CoreFoundation.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/Observation.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/FileProvider.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/Symbols.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/Distributed.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/OSLog.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/QuartzCore.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/Accessibility.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/_DarwinFoundation2.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/CoreData.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/Spatial.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/Dispatch.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/_Concurrency.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/_StringProcessing.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/ActivityKit.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/Network.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/System.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/Swift.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/CoreLocation.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/DeveloperToolsSupport.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/Metal.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/_AppIntents_SwiftUI.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/_Builtin_float.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/_DarwinFoundation1.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/RelevanceKit.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/simd.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/CoreTransferable.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/LightweightCodeRequirements.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/UniformTypeIdentifiers.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/XPC.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/CoreVideo.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/CoreGraphics.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/Combine.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/os.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/WidgetKit.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/CoreSpotlight.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/Darwin.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/_DarwinFoundation3.swiftmodule/arm64e-apple-ios.swiftmodule /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphoneos/prebuilt-modules/26.5/ExtensionFoundation.swiftmodule/arm64e-apple-ios.swiftmodule /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/Spatial-8FTGUK2SKKGTZ2R1PJ1JSSHDD.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/ActivityKit-B6YIYNCPLZWWLZIFQIPPJWM53.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/CoreVideo-EJCK7TF2AUY3DB7S8P26J152.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_Builtin_stdarg-6AXXIXZ145OO0C7ZQ6RL6JZDS.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/IOSurface-E4IK06Q6ZJ0268ZL2Y8ZXA3Z2.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_Builtin_intrinsics-C00H9AX5LTW14SKZUQULH15LH.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/WidgetKit-4MVF81XPY3IPFWW6R73W807MM.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_Builtin_float-B55WHIZQWW4P1QRA5OVB5TMVC.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/UIUtilities-13HDED1Q190UWDP93YUMY6KGC.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/UserNotifications-7KQBV861UK47S8WMAXGONYKRT.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/Metal-C598EAY93PHTW8QJE9QMZ0J3C.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/os_workgroup-1XXX803W47PYJPOB3A6NBZJPF.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/Foundation-457JHIS2X4LNL145NVAE7EYYQ.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/CoreImage-6AWW6R48CLSM61B68H17RPYS8.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/UIKit-7XXKE49OAW9JPFHA2YTH471IS.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/simd-1L4ZA92S1CRNN5TRHHVGU4LUH.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/CoreLocation-6MNUAIG9YSKN2XX19IIGKDZBH.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/CFNetwork-6LPQZJK70Q5KT8CM0VNGTRKZ1.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/ptrcheck-4V3R8W593OOTL2J0IRI6CV8RJ.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/CoreSpotlight-5EZO3SYSK1NKJM6BZRZ3BGYPT.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/Security-A9CH7PIAZAS5KUQYHBKNBU9X8.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/SwiftUICore-9CRS6KIBQHC6JLK73HVVIMHK9.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/QuartzCore-COWOLXVU8B4YUDHBPT3QECH52.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/CoreTransferable-573SDBEQ10MTI6C414ZCJZKHC.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_Builtin_stdatomic-1LT78AH9JQXDBHEGXVJ8UFFT9.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/os-614HWXFPLFM3LJRZHGIBR0ZQA.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/ImageIO-A28N33A6MTJ6ZHXEY41FU96EB.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/OpenGLES-E33DILLE1ML4WD45KPPU6F4FF.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_Builtin_stdbool-C4P0Z7Y5F1O5STEYC8L4J11FY.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/OSLog-2YQBQOAETWUGXYN4EG00CE0G0.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/Intents-53FIW8DE5CHWD35MP4A44UMWG.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/RelevanceKit-29LO5ISNDMGQCKW7P072P6CWN.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/AppIntents-645RA60BB65VE6CGEGWA7T5VZ.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/CoreFoundation-CISJJ10HRQOWMAN6I68VWG1MF.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_Builtin_stdint-7F9DL6V9ZGLT7D9V7LF1JUWWE.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_Builtin_limits-946HC8EUE3ILUF0OLTDMLNJSH.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/Network-9SSCGC5INOXJRN7DN5N658752.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_DarwinFoundation2-571W3QITIZNOW4C4PBFU735GJ.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/Darwin-F16Y9O894R8AV6BMA808T3VI.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_AvailabilityInternal-AF0KVLL2M912WRU32BI7HX3XZ.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/DataDetection-CLXE48AJDCNRNXGZ58SIBVMMP.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_Builtin_inttypes-901RVO9R2UTDACCQCHT0LWG6T.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_DarwinFoundation1-6U6MYV1RJKAWB5897POYQN2P3.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/sys_types-3H1VDNQL00LQ4GDT9G10XXBYS.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/Dispatch-61XM38HKNN5OGPZ8OJ61DPQH3.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/SwiftUI-6IS8ANDJYTI6CI2BJG9WU38OL.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/ObjectiveC-DSDS8IIWEA6GI1KHCEX95E9H0.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/ptrauth-23T40LMAR248EDPDZ3YFY6LTJ.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/CoreText-1KLAO9YNYPH3XMLR77RFNBDYU.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/CoreGraphics-8YSP7R9UCKIRSQVV2FD77JIKZ.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/CoreData-7V48F3UHNQS3BXQS4EFQ15WCN.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/UniformTypeIdentifiers-A7QWYN0R6F7ZT0TWCQH47EZCZ.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_Builtin_stddef-8DY4K8VH7Z9BM971ODRKZ4ECI.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_DarwinFoundation3-5OTLAFE2N2828R64X3XOYDGY8.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/MachO-EKL1BAUYUCDNX7KP6RBYEBVFT.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/XPC-59ECEM86C8NXCPOUNIH72P6DN.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/SwiftShims-BO698JQ82DLOG8H7OZJRQ95BE.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/dnssd-5E12MQZB9Y5VJEDLB2NKG4EUW.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/DeveloperToolsSupport-9CO953W5UP44Y2TTVLM6MTS72.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_SwiftConcurrencyShims-DGFKWO1WMOW6O6WWSS1TQDQ2V.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_Builtin_tgmath-68CNUVGQINTVZ6IHHMK0PLFIO.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/Symbols-C6FEYW7PRO978JHL9JUZLN64O.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/Accessibility-2HLIBQ7DMWQ96KV7G967JM9HO.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/ExtensionFoundation-DYO6KF8NXU7LUOWZY0TKH2HWU.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/FileProvider-1CYOX0TGBX3XBFAAIY48PMGLQ.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/_LocationEssentials-1RRUWOXSIIB1BU2G3YSSXWMZ4.pcm /Users/runner/work/suishiting/suishiting/build/ModuleCache.noindex/os_object-BOGCD3LSVEUVMS3LONOXNZI16.pcm /Users/runner/work/suishiting/suishiting/build/Build/Intermediates.noindex/Suishiting.build/Release-iphoneos/SuishitingWidget.build/Objects-normal/arm64/SuishitingWidget-dependencies-1.json (in target 'SuishitingWidget' from project 'Suishiting')
+2026-12-15T16:39:35.2606930Z 	Building project Suishiting with scheme Suishiting and configuration Release
+2026-12-15T16:39:35.2607970Z (3 failures)
+2026-12-15T16:39:35.3034350Z ##[error]Process completed with exit code 65.
+2026-12-15T16:39:35.3584700Z Post job cleanup.
+2026-12-15T16:39:36.2216810Z [command]/usr/local/bin/git version
+2026-12-15T16:39:36.2989710Z git version 2.55.0
+2026-12-15T16:39:36.3125580Z Copying '/Users/runner/.gitconfig' to '/Users/runner/work/_temp/8fbfded7-4db1-421e-bec4-ecc19f1bd740/.gitconfig'
+2026-12-15T16:39:36.3159790Z Temporarily overriding HOME='/Users/runner/work/_temp/8fbfded7-4db1-421e-bec4-ecc19f1bd740' before making global git config changes
+2026-12-15T16:39:36.3163390Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-15T16:39:36.3176690Z [command]/usr/local/bin/git config --global --add safe.directory /Users/runner/work/suishiting/suishiting
+2026-12-15T16:39:36.3475220Z [command]/usr/local/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-15T16:39:36.3746310Z [command]/usr/local/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-15T16:39:36.7028340Z [command]/usr/local/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-15T16:39:36.7205420Z http.https://github.com/.extraheader
+2026-12-15T16:39:36.7233960Z [command]/usr/local/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-12-15T16:39:36.7501490Z [command]/usr/local/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-15T16:39:37.0227650Z [command]/usr/local/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-15T16:39:37.0414860Z [command]/usr/local/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-15T16:39:37.3223630Z Cleaning up orphan processes
+2026-12-15T16:39:37.7512350Z Terminate orphan process: pid (20410) (ibtoold)
+2026-12-15T16:39:40.2207310Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
