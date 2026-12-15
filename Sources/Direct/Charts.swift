@@ -18,7 +18,7 @@ struct ChartInfo: Identifiable, Hashable {
 ///
 /// `plat` 必须留着：四个平台的歌单 id 空间是重叠的（都有 3170369961 这种数字），
 /// 取歌时得知道该问哪一家。
-struct CuratedPlaylist: Identifiable, Hashable {
+struct CuratedPlaylist: Identifiable, Hashable, Codable {
     let plat: String      // ne / qq / kg / kw
     let key: String       // 平台自己的歌单 id
     let name: String
@@ -146,6 +146,12 @@ enum Charts {
     // 结果按平台轮流插进列表，保证一屏里能看到不同平台的歌单。
     // 单源 12 秒超时，挂掉的接口不能拖住整块。
 
+/// 落盘用的载体：内存里是元组，磁盘上得是 Codable，所以单独包一层
+    private struct PlaylistCacheFile: Codable {
+        var items: [CuratedPlaylist]
+        var at: Date
+    }
+
     private static var playlistCache: (items: [CuratedPlaylist], at: Date)?
     private static let playlistLock = NSLock()
     /// 「换一批」的翻页游标：每家一次多取几页量，按游标轮转窗口切片，
@@ -154,6 +160,14 @@ enum Charts {
 
     static func playlists(limit: Int = 12, force: Bool = false) async -> [CuratedPlaylist] {
         playlistLock.lock()
+        if playlistCache == nil,
+           let f = Store.load(PlaylistCacheFile.self, "playlists.json"), !f.items.isEmpty {
+            // 冷启动内存是空的，先把上次的落盘结果顶上来：
+            // 首页立刻有歌单卡可点，后台照常刷新。只有超过 12 小时才丢掉。
+            if Date().timeIntervalSince(f.at) < 12 * 3600 {
+                playlistCache = (f.items, f.at)
+            }
+        }
         let cached = playlistCache
         if force { playlistPage &+= 1 }
         let page = playlistPage
@@ -204,6 +218,7 @@ enum Charts {
 
         if !out.isEmpty {
             playlistLock.lock(); playlistCache = (out, Date()); playlistLock.unlock()
+            Store.save(PlaylistCacheFile(items: out, at: Date()), "playlists.json")
             return out
         }
         return cached?.items ?? []

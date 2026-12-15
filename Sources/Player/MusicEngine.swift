@@ -50,6 +50,10 @@ final class MusicEngine: NSObject, ObservableObject {
         }
     }
 
+    /// 「播完当前这首就停」的标记，由 next 时消费
+    private var stopAfterCurrent = false
+    private var sleepTask: Task<Void, Never>?
+
     @Published var volume: Double = 1.0 {
         didSet {
             player.volume = Float(volume)
@@ -694,6 +698,45 @@ final class MusicEngine: NSObject, ObservableObject {
         isPlaying ? pause() : resume()
     }
 
+    // MARK: - 睡眠定时
+    //
+    // 洛雪、MusicFree 都有这个，睡前听歌离不开。这里不用 Timer 轮询，
+    // 直接挂一个 Task 睡到点再 pause，后台被系统掐掉也不影响（掐了本来就不播了）。
+    @Published private(set) var sleepDeadline: Date?
+
+    /// minutes = nil 取消；0 表示「播完当前这首就停」
+    func setSleep(after minutes: Int?) {
+        sleepTask?.cancel()
+        sleepTask = nil
+        guard let minutes else {
+            sleepDeadline = nil
+            return
+        }
+        if minutes == 0 {
+            sleepDeadline = nil
+            stopAfterCurrent = true
+            return
+        }
+        stopAfterCurrent = false
+        let deadline = Date().addingTimeInterval(Double(minutes) * 60)
+        sleepDeadline = deadline
+        sleepTask = Task { [weak self] in
+            let secs = UInt64(Double(minutes) * 60 * 1_000_000_000)
+            try? await Task.sleep(nanoseconds: secs)
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                self?.sleepDeadline = nil
+                self?.pause()
+            }
+        }
+    }
+
+    /// 剩余秒数，给播放页显示倒计时用；没设定就是 nil
+    var sleepRemaining: Int? {
+        guard let d = sleepDeadline else { return nil }
+        return max(0, Int(d.timeIntervalSinceNow.rounded()))
+    }
+
     /// 取址失败后手动重试：把这首的缓存清掉再重新解析一次
     func retryCurrent() {
         guard let song = current else { return }
@@ -716,6 +759,13 @@ final class MusicEngine: NSObject, ObservableObject {
 
     func next(userInitiated: Bool = true) {
         guard !queue.isEmpty else { return }
+        // 「播完当前这首就停」：自动切歌时才消费，手动点下一首不受影响
+        if !userInitiated, stopAfterCurrent {
+            stopAfterCurrent = false
+            pause()
+            seek(to: 0)
+            return
+        }
         if userInitiated { consecutiveFailures = 0 }
 
         switch mode {

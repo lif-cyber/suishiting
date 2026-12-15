@@ -344,6 +344,24 @@ struct PlayerView: View {
 
             Spacer()
 
+            Menu {
+                Button("15 分钟后停") { engine.setSleep(after: 15) }
+                Button("30 分钟后停") { engine.setSleep(after: 30) }
+                Button("45 分钟后停") { engine.setSleep(after: 45) }
+                Button("60 分钟后停") { engine.setSleep(after: 60) }
+                Button("播完当前这首") { engine.setSleep(after: 0) }
+                if engine.sleepDeadline != nil {
+                    Divider()
+                    Button("取消定时", role: .destructive) { engine.setSleep(after: nil) }
+                }
+            } label: {
+                Image(systemName: engine.sleepDeadline == nil ? "moon" : "moon.fill")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(engine.sleepDeadline == nil ? Theme.label2 : Theme.blue)
+            }
+
+            Spacer()
+
             Button { showingQueue = true } label: {
                 Image(systemName: "list.bullet")
                     .font(.system(size: 15, weight: .medium))
@@ -470,16 +488,26 @@ struct PlayerView: View {
     }
 
     private var controls: some View {
-        HStack(spacing: 34) {
-            controlButton("backward.fill", size: 50) {
+        // 中间夹上 ±15 秒：长播客/慢歌想回一句词的时候，比拖进度条准得多。
+        // 原来是 3 个按钮 spacing 34，加了两个小按钮后收到 22 才不挤。
+        HStack(spacing: 22) {
+            controlButton("backward.fill", size: 46) {
                 Haptics.tap()
                 engine.previous()
+            }
+            controlButton("gobackward.15", size: 32) {
+                Haptics.tap()
+                engine.seek(to: max(0, engine.time - 15))
             }
             controlButton(engine.isPlaying ? "pause.fill" : "play.fill", size: 66, primary: true) {
                 Haptics.tap(.medium)
                 engine.toggle()
             }
-            controlButton("forward.fill", size: 50) {
+            controlButton("goforward.15", size: 32) {
+                Haptics.tap()
+                engine.seek(to: engine.time + 15)
+            }
+            controlButton("forward.fill", size: 46) {
                 Haptics.tap()
                 engine.next()
             }
