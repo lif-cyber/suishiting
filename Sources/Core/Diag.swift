@@ -86,6 +86,34 @@ final class Diag: ObservableObject {
         }
     }
 
+    /// 后台线程也能读的快照，给「取链排序」用。
+    /// stats() 读的是主线程的 events，排源发生在后台，所以这里直接算 buffer。
+    func snapshot(hours: Int = 24) -> [String: SourceStat] {
+        let since = Date().addingTimeInterval(-Double(hours) * 3600)
+        lock.lock()
+        let copy = buffer
+        lock.unlock()
+
+        var map: [String: (ok: Int, fail: Int, sumMs: Int, n: Int)] = [:]
+        for e in copy where e.at >= since {
+            var cur = map[e.source] ?? (0, 0, 0, 0)
+            if e.ok { cur.ok += 1 } else { cur.fail += 1 }
+            cur.sumMs += e.ms
+            cur.n += 1
+            map[e.source] = cur
+        }
+        var out: [String: SourceStat] = [:]
+        for pair in map {
+            out[pair.key] = SourceStat(
+                source: pair.key,
+                ok: pair.value.ok,
+                fail: pair.value.fail,
+                avgMs: pair.value.n > 0 ? pair.value.sumMs / pair.value.n : 0
+            )
+        }
+        return out
+    }
+
     /// 每个源在最近若干小时里的成功/失败与平均耗时
     func stats(hours: Int = 24) -> [SourceStat] {
         let since = Date().addingTimeInterval(-Double(hours) * 3600)

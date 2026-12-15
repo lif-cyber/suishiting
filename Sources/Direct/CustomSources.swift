@@ -105,13 +105,48 @@ final class CustomSources: ObservableObject {
 
     /// 跨平台兜底：这个源声明了能解哪个平台，就拿它给那个平台的歌取一次链。
     /// 只在用户开着这个源的时候试（关掉的源不该还偷偷发请求）。
+    ///
+    /// 顺序不是单纯按添加先后：先看「数据 → 诊断」里记下的表现，
+    /// 成功率高的排前面、同成功率按平均耗时短的排前面；
+    /// 近 24 小时失败多过成功的直接排到最后（约等于临时降级），
+    /// 完全没有记录的源保持用户添加顺序，排在两者之间。
     func tryResolve(_ song: Song) async -> String? {
         let enabled = Library.shared.prefs.enabledSources
-        for s in items where enabled.contains(s.id) {
-            guard s.plats.contains(song.source), let spec = s.resolve else { continue }
-            if let u = try? await RemoteRunner.resolve(song, spec: spec) { return u }
+        let stats = Diag.shared.snapshot(hours: 24)
+
+        // 先按原来的添加顺序取候选，再算一个排序分数
+        let pool = items.filter {
+            enabled.contains($0.id) && $0.plats.contains(song.source) && $0.resolve != nil
+        }
+        let ranked = pool.enumerated().sorted { a, b in
+            let sa = stats[a.element.id]
+            let sb = stats[b.element.id]
+            let ra = aRank(sa), rb = aRank(sb)
+            if ra != rb { return ra < rb }
+            let ma = sa?.avgMs ?? 0, mb = sb?.avgMs ?? 0
+            if ma != mb { return ma < mb }
+            return a.offset < b.offset          // 打平就按用户添加顺序，保证稳定
+        }.map { $0.element }
+
+        for s in ranked {
+            guard let spec = s.resolve else { continue }
+            let t0 = Date()
+            if let u = try? await RemoteRunner.resolve(song, spec: spec) {
+                Diag.shared.record(source: s.id, op: "resolve", ok: true,
+                                   ms: Int(Date().timeIntervalSince(t0) * 1000), detail: song.name)
+                return u
+            }
+            Diag.shared.record(source: s.id, op: "resolve", ok: false,
+                               ms: Int(Date().timeIntervalSince(t0) * 1000), detail: song.name)
         }
         return nil
+    }
+
+    /// 0 = 表现好、1 = 还没数据、2 = 明显在失败。数字越小越先试。
+    private func aRank(_ s: SourceStat?) -> Int {
+        guard let s, s.total > 0 else { return 1 }
+        if s.ok == 0 && s.total >= 2 { return 2 }
+        return 0
     }
 
     func remove(id: String) {

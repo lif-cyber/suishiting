@@ -457,7 +457,18 @@ enum RemoteRunner {
             guard !spec.base.isEmpty else { throw HTTPError.empty }
             link = spec.base + link
         }
-        let fixed = link.hasPrefix("http://") ? "https://" + link.dropFirst(7) : link
+        // 以前这里无条件把 http 改成 https，结果凡是只开 80 端口的自建服
+        // （例如 HYW 公益调度 23.254.145.153）全部秒挂：443 有监听但没证书，
+        // TLS 握手立刻失败，正好是「取链失败 · 3ms」。
+        // 现在先各探一次：谁真能取到东西就用谁；都探不通就保留原样交给播放器。
+        var fixed = link
+        if link.hasPrefix("http://") {
+            let secure = "https://" + link.dropFirst(7)
+            async let plainOK = live(link)
+            async let secureOK = live(secure)
+            let (p, q) = await (plainOK, secureOK)
+            if q && !p { fixed = secure }
+        }
 
         if spec.follow {
             let final = try await followFinal(fixed, headers: headers)
@@ -466,6 +477,23 @@ enum RemoteRunner {
         }
         guard await HTTP.looksLikeAudio(fixed) else { throw HTTPError.empty }
         return fixed
+    }
+
+    /// 只为「挑 http 还是 https」服务的探针：真发一次 Range 请求，
+    /// 状态码 <400 且不是 html/json 才算通。和 looksLikeAudio 的区别是
+    /// 探不通就返回 false（那边为了不误杀好歌是放行的），这里要用来做二选一。
+    static func live(_ raw: String) async -> Bool {
+        guard let url = URL(string: raw) else { return false }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 6
+        req.setValue("bytes=0-1", forHTTPHeaderField: "Range")
+        req.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
+        guard let (_, resp) = try? await URLSession.shared.data(for: req),
+              let http = resp as? HTTPURLResponse,
+              http.statusCode < 400 else { return false }
+        let ct = (http.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased()
+        if ct.contains("text/html") || ct.contains("application/json") { return false }
+        return true
     }
 
     /// 密文解成明文：base64 / AES（key 硬编码的那种常量方案）
