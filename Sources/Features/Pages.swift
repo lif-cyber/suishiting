@@ -752,6 +752,41 @@ struct HomeView: View {
             todayCard
                 .padding(.top, 14)
 
+            // 继续播放：进 App 最想要的多半是「刚才那首」。以前要先翻到「我的 → 最近播放」，
+            // 现在首页顶部一条就够；最近播放为空时整条不显示，不占位。
+            if let last = library.recent.first {
+                Button { MusicEngine.shared.play(last) } label: {
+                    HStack(spacing: 10) {
+                        Cover(url: last.cover, size: 40, radius: 9)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("继续播放")
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(Theme.label3)
+                            Text(last.name)
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(Theme.label)
+                                .lineLimit(1)
+                            Text(last.artist.isEmpty ? last.sourceLabel : last.artist)
+                                .font(.system(size: 11))
+                                .foregroundStyle(Theme.label2)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 4)
+                        Image(systemName: "play.circle.fill")
+                            .font(.system(size: 24))
+                            .foregroundStyle(Theme.tint)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.bg2)
+                    )
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 10)
+            }
+
             topicRow
                 .padding(.top, 10)
 
@@ -768,11 +803,14 @@ struct HomeView: View {
                         .buttonStyle(MoodPressStyle())
                     }
                 }
+                .scrollTargetLayout()
                 .padding(.vertical, 10)
             }
             .frame(maxWidth: .infinity)
             .contentMargins(.horizontal, 18, for: .scrollContent)
             .padding(.horizontal, -18)
+            // 松手后停在卡片边界，不再半张卡露在边上
+            .scrollTargetBehavior(.viewAligned)
 
             SectionHead(title: "根据你喜爱的歌曲推荐", more: loadingRec ? "正在挑…" : "换一批") {
                 loadRecommend(force: true)
@@ -780,7 +818,7 @@ struct HomeView: View {
 
             if !recommend.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(alignment: .top, spacing: 12) {
+                    LazyHStack(alignment: .top, spacing: 12) {
                         ForEach(Array(recommend.enumerated()), id: \.element.id) { pair in
                             Button {
                                 MusicEngine.shared.play(recommend, startAt: pair.offset)
@@ -806,11 +844,13 @@ struct HomeView: View {
                             .buttonStyle(.plain)
                         }
                     }
+                    .scrollTargetLayout()
                     .padding(.vertical, 10)
                 }
                 .frame(maxWidth: .infinity)
             .contentMargins(.horizontal, 18, for: .scrollContent)
             .padding(.horizontal, -18)
+            .scrollTargetBehavior(.viewAligned)
             } else if loadingRec {
                 LoadingBlock(text: "正在按你的口味挑歌…")
             } else {
@@ -823,7 +863,7 @@ struct HomeView: View {
             SectionHead(title: "排行榜", more: "每日更新")
 
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 12) {
+                LazyHStack(alignment: .top, spacing: 12) {
                     ForEach(Charts.featured) { c in
                         NavigationLink(value: c) {
                             VStack(alignment: .leading, spacing: 6) {
@@ -841,11 +881,13 @@ struct HomeView: View {
                         .buttonStyle(.plain)
                     }
                 }
+                .scrollTargetLayout()
                 .padding(.vertical, 10)
             }
             .frame(maxWidth: .infinity)
             .contentMargins(.horizontal, 18, for: .scrollContent)
             .padding(.horizontal, -18)
+            .scrollTargetBehavior(.viewAligned)
 
             SectionHead(title: "推荐歌单", more: loadingPlaylists ? "正在取…" : "换一批") {
                 loadPlaylists(force: true)
@@ -1622,7 +1664,7 @@ struct RankView: View {
                         EmptyState(icon: "chart.bar", title: "这个平台暂时没有榜单",
                                    message: "换一个平台看看")
                     } else {
-                        VStack(spacing: 0) {
+                        LazyVStack(spacing: 0) {
                             let list = Charts.list(plat)
                             ForEach(Array(list.enumerated()), id: \.element.id) { pair in
                                 NavigationLink(value: pair.element) {
