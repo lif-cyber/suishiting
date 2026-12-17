@@ -18,6 +18,7 @@ struct PlayerView: View {
     @ObservedObject private var library = Library.shared
     @ObservedObject private var volumes = VolumeWatcher.shared
     @ObservedObject private var offline = AudioCache.shared
+    @ObservedObject private var customSources = CustomSources.shared
     @Environment(\.dismiss) private var dismiss
 
     @State private var dragY: CGFloat = 0
@@ -580,8 +581,8 @@ struct PlayerView: View {
                                 Button {
                                     engine.switchToSource(opt.id, quality: tier.id == "auto" ? nil : tier.id)
                                 } label: {
-                                    Label("\(tier.label) · \(tier.detail)" + (activeTier(opt.id) == tier.id ? "（当前）" : ""),
-                                          systemImage: activeTier(opt.id) == tier.id ? "checkmark" : "circle")
+                                    Label("\(tier.label) · \(tier.detail)" + (opt.id == s.source && activeTier(opt.id) == tier.id ? "（当前）" : ""),
+                                          systemImage: opt.id == s.source && activeTier(opt.id) == tier.id ? "checkmark" : "circle")
                                 }
                             }
                         }
@@ -638,7 +639,20 @@ struct PlayerView: View {
 
     /// 当前已启用、可以手动切过去的音源
     private var sourceOptions: [SourceOption] {
-        Library.shared.prefs.enabledSources.map { SourceOption(id: $0, name: MusicEngine.sourceDisplayName($0)) }
+        Library.shared.prefs.enabledSources.map { id in
+            let builtin = MusicEngine.sourceDisplayName(id)
+            let name: String
+            if builtin != id {
+                name = builtin
+            } else if let r = CustomSources.shared.source(id) {
+                name = r.name
+            } else if let r = RemoteSources.shared.source(id) {
+                name = r.name
+            } else {
+                name = id
+            }
+            return SourceOption(id: id, name: name)
+        }
     }
 
     /// 各平台真实可选的档位：酷我三档 MP3 / 咪咕两档是接口真支持参数；
@@ -663,7 +677,7 @@ struct PlayerView: View {
         case SourceID.kugou:
             return [QualityTier(id: "auto", label: "无损优先", detail: "常回 FLAC/320k")]
         default:
-            return [QualityTier(id: "auto", label: "标准", detail: "自动")]
+            return [QualityTier(id: "auto", label: "自动", detail: "码率由该源决定")]
         }
     }
 
