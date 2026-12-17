@@ -36,6 +36,8 @@ final class AudioCache: ObservableObject {
     private var tasks: [String: Task<Void, Never>] = [:]
     private var monitor: NWPathMonitor?
     private let indexFile = "offline.json"
+    /// 自动缓存总上限 1.5GB：超了按保存时间从旧到新清，不碰正在下载的
+    private let maxBytes: Int64 = 1_500_000_000
 
     var dir: URL {
         let u = Store.dir.appendingPathComponent("Offline", isDirectory: true)
@@ -206,9 +208,26 @@ final class AudioCache: ObservableObject {
         let entry = OfflineEntry(song: song, fileName: fileName, bytes: written, savedAt: Date())
         entries[k] = entry
         progress[k] = 1
+        trimIfNeeded(keeping: k)
         saveIndex()
         totalBytes = entries.values.reduce(0) { $0 + $1.bytes }
         Log.add("offline saved: \(song.name) - \(song.artist) · \(written)B")
+    }
+
+    /// 超出上限时从最旧的开始删，刚刚存进来的这首保留
+    private func trimIfNeeded(keeping key: String) {
+        var total = entries.values.reduce(0) { $0 + $1.bytes }
+        guard total > maxBytes else { return }
+        let olds = entries.values
+            .filter { $0.song.dedupeKey != key }
+            .sorted { $0.savedAt < $1.savedAt }
+        for e in olds {
+            guard total > maxBytes else { break }
+            try? FileManager.default.removeItem(at: dir.appendingPathComponent(e.fileName))
+            entries[e.song.dedupeKey] = nil
+            total -= e.bytes
+            Log.add("offline evicted (over limit): \(e.song.name) · \(e.bytes)B")
+        }
     }
 
     func cancel(_ song: Song) {

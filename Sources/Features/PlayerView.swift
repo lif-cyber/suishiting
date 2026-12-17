@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // MARK: - 播放页
 //
@@ -24,6 +25,7 @@ struct PlayerView: View {
     @State private var showingAdd = false
     @State private var showingLyrics = true
     @State private var swipeX: CGFloat = 0
+    @State private var confirmCellular = false
 
     private var song: Song? { engine.current }
     private var accent: Color {
@@ -64,6 +66,14 @@ struct PlayerView: View {
         .modifier(DragToClose(enabled: allowsDrag, dragY: $dragY, onClose: { close() }))
         .sheet(isPresented: $showingQueue) { QueueSheet().presentationDetents([.large]) }
         .sheet(isPresented: $showingAdd) { AddToPlaylistSheet(song: song).presentationDetents([.medium]) }
+        .confirmationDialog("当前不是 Wi‑Fi", isPresented: $confirmCellular, titleVisibility: .visible) {
+            Button("仍要下载（约 4~10MB）") {
+                if let s = song { offline.download(s) }
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("用蜂窝网络或热点下载这首离线歌曲会消耗流量")
+        }
     }
 
     private func close() {
@@ -226,6 +236,8 @@ struct PlayerView: View {
                                     VStack(spacing: 4) {
                                         TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !engine.isPlaying)) { _ in
                                             karaokeLine(line, now: engine.lyricNowLive)
+                                                // 当前行淡淡辉光：唱的时候亮一点，暂停时收一半，别像霓虹灯
+                                                .shadow(color: lyricTint.opacity(engine.isPlaying ? 0.30 : 0.12), radius: 9)
                                         }
                                         if let tr = line.translation, !tr.isEmpty {
                                             Text(tr)
@@ -250,6 +262,15 @@ struct PlayerView: View {
                             .frame(maxWidth: .infinity)
                             .id(line.id)
                             .onTapGesture { engine.seek(to: line.time) }
+                            .contextMenu {
+                                Button {
+                                    let tr = line.translation ?? ""
+                                    UIPasteboard.general.string = tr.isEmpty ? line.text : line.text + "\n" + tr
+                                    Haptics.success()
+                                } label: {
+                                    Label("复制这句歌词", systemImage: "doc.on.doc")
+                                }
+                            }
                         }
                     }
 
@@ -332,7 +353,7 @@ struct PlayerView: View {
 
     private var iconRow: some View {
         HStack {
-            Button { withAnimation(.easeInOut(duration: 0.25)) { showingLyrics.toggle() } } label: {
+            Button { Haptics.tap(); withAnimation(.easeInOut(duration: 0.25)) { showingLyrics.toggle() } } label: {
                 Image(systemName: showingLyrics ? "text.alignleft" : "textformat.size")
                     .font(.system(size: Theme.size(15), weight: .medium))
                     .foregroundStyle(Theme.label2)
@@ -342,7 +363,7 @@ struct PlayerView: View {
 
             Spacer()
 
-            Button { cycleRate() } label: {
+            Button { cycleRate(); Haptics.selection() } label: {
                 Text(rateLabel)
                     .font(.system(size: Theme.size(14), weight: .semibold))
                     .foregroundStyle(engine.rate == 1.0 ? Theme.label2 : Theme.blue)
@@ -352,7 +373,7 @@ struct PlayerView: View {
 
             Spacer()
 
-            Button { engine.mode = engine.mode == .shuffle ? .loop : .shuffle } label: {
+            Button { Haptics.selection(); engine.mode = engine.mode == .shuffle ? .loop : .shuffle } label: {
                 Image(systemName: "shuffle")
                     .font(.system(size: Theme.size(15), weight: .medium))
                     .foregroundStyle(engine.mode == .shuffle ? Theme.blue : Theme.label2)
@@ -385,7 +406,7 @@ struct PlayerView: View {
 
             Spacer()
 
-            Button { showingQueue = true } label: {
+            Button { Haptics.tap(); showingQueue = true } label: {
                 Image(systemName: "list.bullet")
                     .font(.system(size: Theme.size(15), weight: .medium))
                     .foregroundStyle(Theme.label2)
@@ -409,6 +430,9 @@ struct PlayerView: View {
                 } else if offline.isDownloading(s) {
                     offline.cancel(s)
                     Haptics.tap()
+                } else if !offline.isWiFi {
+                    // 蜂窝/热点下手动下载先问一句，别悄悄吃掉流量
+                    confirmCellular = true
                 } else {
                     offline.download(s)
                     Haptics.tap()
@@ -459,6 +483,7 @@ struct PlayerView: View {
                         if !editing {
                             engine.seek(to: dragValue)
                             dragging = false
+                            Haptics.tap()
                         }
                     }
                 )
@@ -542,17 +567,70 @@ struct PlayerView: View {
         return s.artist.isEmpty ? s.sourceLabel : s.artist
     }
 
+    /// 可点的音源/音质行：点开就是「音源优选」，能看到当前音源并手动换到其它已启用音源
     private var qualityLine: some View {
+        Group {
+            if let s = song, s.source == "local" {
+                qualityLabel(s, tappable: false)
+            } else if let s = song {
+                Menu {
+                    Section("当前：\(s.sourceLabel)") {
+                        ForEach(sourceOptions) { opt in
+                            Button {
+                                engine.switchToSource(opt.id)
+                            } label: {
+                                Label(opt.name + (opt.id == s.source ? "（当前）" : ""),
+                                      systemImage: opt.id == s.source ? "checkmark" : "arrow.triangle.2.circlepath")
+                            }
+                        }
+                    }
+                    Button {
+                        engine.retryCurrent()
+                    } label: {
+                        Label("重新取链", systemImage: "arrow.clockwise")
+                    }
+                } label: {
+                    qualityLabel(s, tappable: true)
+                }
+                .disabled(engine.isLoading || engine.switchingSource)
+            }
+        }
+        .padding(.top, 6)
+    }
+
+    private func qualityLabel(_ s: Song, tappable: Bool) -> some View {
         HStack(spacing: 4) {
-            Image(systemName: "waveform")
-                .font(.system(size: Theme.size(9)))
-            // 如实显示这一首实际拿到的容器，不再假装「优先音质」生效
-            Text((engine.currentFormat.isEmpty ? song?.sourceLabel ?? "" : engine.currentFormat)
-                 + (song.map { offline.isCached($0) } == true ? " · 已离线" : ""))
+            if engine.switchingSource {
+                ProgressView().scaleEffect(0.55).frame(width: 10, height: 10)
+            } else {
+                Image(systemName: "waveform")
+                    .font(.system(size: Theme.size(9)))
+            }
+            // 如实显示这一首实际拿到的容器，不再假装「优先音质」生效；点开可手动切源
+            Text(engine.switchingSource
+                 ? "正在切换音源…"
+                 : ((engine.currentFormat.isEmpty ? s.sourceLabel : "\(s.sourceLabel) · \(engine.currentFormat)")
+                    + (offline.isCached(s) ? " · 已离线" : "")))
                 .font(.system(size: Theme.size(10), weight: .medium))
+            if tappable {
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: Theme.size(8), weight: .semibold))
+            }
         }
         .foregroundStyle(Theme.label3)
-        .padding(.top, 6)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .contentShape(Rectangle())
+    }
+
+    private struct SourceOption: Identifiable {
+        let id: String
+        let name: String
+    }
+
+    /// 当前已启用、可以手动切过去的音源
+    private var sourceOptions: [SourceOption] {
+        Library.shared.prefs.enabledSources.map { SourceOption(id: $0, name: MusicEngine.sourceDisplayName($0)) }
     }
 
     private var controls: some View {

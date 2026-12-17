@@ -24,6 +24,8 @@ final class MusicEngine: NSObject, ObservableObject {
     @Published private(set) var duration: Double = 0
     @Published private(set) var errorText: String?
     @Published private(set) var artwork: UIImage?
+    /// 正在手动切换音源（播放页音质那行显示“正在切源…”）
+    @Published private(set) var switchingSource = false
 
     // MARK: 歌词 / 视觉
 
@@ -793,6 +795,54 @@ final class MusicEngine: NSObject, ObservableObject {
     var sleepRemaining: Int? {
         guard let d = sleepDeadline else { return nil }
         return max(0, Int(d.timeIntervalSinceNow.rounded()))
+    }
+
+    static func sourceDisplayName(_ id: String) -> String {
+        switch id {
+        case SourceID.kuwo: return "酷我"
+        case SourceID.netease: return "网易云"
+        case SourceID.qq: return "QQ音乐"
+        case SourceID.kugou: return "酷狗"
+        case SourceID.migu: return "咪咕"
+        default: return id
+        }
+    }
+
+    /// 播放页手动切源：只去指定音源搜同名同歌手的版本，命中后替换队列里这一首再走正常取址。
+    /// 找不到就保持当前播放不动，只在错误条提示，不会把正在放的歌弄丢。
+    func switchToSource(_ sourceID: String) {
+        guard let song = current else { return }
+        if song.source == sourceID {
+            retryCurrent()
+            return
+        }
+        guard !switchingSource else { return }
+        switchingSource = true
+        errorText = nil
+        Task { [weak self] in
+            guard let self else { return }
+            let q = song.artist.isEmpty ? song.name : "\(song.name) \(song.artist)"
+            let list = await SourceRegistry.search(q, sources: [sourceID], page: 1, useFallback: false)
+            guard self.current?.id == song.id else {
+                self.switchingSource = false
+                return
+            }
+            // 只在歌名对得上、评分够高的候选里挑；翻唱/live/伴奏会被 matchScore 压下去
+            let scored = list.map { (SourceRegistry.matchScore($0, song), $0) }
+                .filter { $0.0 >= 6 }
+                .sorted { $0.0 > $1.0 }
+            self.switchingSource = false
+            guard let pick = scored.first?.1 else {
+                self.errorText = "《\(song.name)》在\(Self.sourceDisplayName(sourceID))没找到同名版本，继续播放当前音源"
+                return
+            }
+            if self.queue.indices.contains(self.index) {
+                self.queue[self.index] = pick
+            }
+            Diag.shared.record(source: pick.source, op: "resolve.swap", ok: true, ms: 0,
+                               detail: "\(song.name) 手动切源 \(song.source)→\(pick.source)")
+            self.loadCurrent(autoPlay: true)
+        }
     }
 
     /// 取址失败后手动重试：把这首的缓存清掉再重新解析一次

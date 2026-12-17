@@ -220,7 +220,7 @@ struct SettingsSheet: View {
                 Divider().background(Theme.sep)
                 toggle("切歌淡入", "150 毫秒音量渐入，避免那一下爆音", $library.prefs.fadeIn)
                 Divider().background(Theme.sep)
-                toggle("Wi‑Fi 下自动缓存听过的歌", "把听过的歌存一份到本机，没网也能听；蜂窝网络和热点不会自动下", $library.prefs.autoCache)
+                toggle("Wi‑Fi 下自动缓存听过的歌", "把听过的歌存一份到本机，没网也能听；蜂窝网络和热点不会自动下；上限 1.5GB，超了自动清最旧的", $library.prefs.autoCache)
             }
 
             card {
