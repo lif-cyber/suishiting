@@ -328,9 +328,9 @@ enum MiguClient {
     /// 这个接口只回一条，而且经常回错版本（搜《稻香》给「稻香 (Remix摇滚版)」，
     /// 搜《七里香》给同专辑的《我的地盘》），所以必须验：歌名对得上、
     /// 不能多出目标里没有的版本词、时长不能差太多。
-    static func resolve(_ song: Song) async throws -> String {
+    static func resolve(_ song: Song, br: Int = 320) async throws -> String {
         let q = song.artist.isEmpty ? song.name : "\(song.name) \(song.artist)"
-        let hit = try await query(q)
+        let hit = try await query(q, br: br)
 
         let want = Song.normalize(song.name)
         let got = Song.normalize(hit.name)
@@ -425,12 +425,12 @@ enum SourceRegistry {
     ///
     /// 这里只做计时和记录，真正的解析在 resolveInner —— 那里面 return 点太多，
     /// 每个都埋一次既啰嗦又容易漏。
-    static func resolve(_ song: Song) async throws -> String {
+    static func resolve(_ song: Song, quality: String? = nil) async throws -> String {
         let t0 = Date()
         let label = song.artist.isEmpty ? song.name : "\(song.name) - \(song.artist)"
 
         do {
-            var url = try await resolveInner(song)
+            var url = try await resolveInner(song, quality: quality)
 
             // 假音频检测。无版权/付费歌不会报错，而是回一段「仅在酷我音乐
             // 手机端最新版可播放」的提示语音：200、audio/mpeg、ID3 开头，
@@ -461,14 +461,15 @@ enum SourceRegistry {
         }
     }
 
-    private static func resolveInner(_ song: Song) async throws -> String {
+    private static func resolveInner(_ song: Song, quality: String? = nil) async throws -> String {
         // 注意：不要用 song.url 直接播。咪咕这类直链带时间戳、
         // 一旦落盘到队列，下次启动就是死链，而且因为 url 非空会跳过重新取址。
         // 所以每一次播放都重新解析，靠 MusicEngine 的内存缓存兜住 10 分钟内的重复请求。
 
         // 酷我自己最稳，不绕弯（失败才换源）
         if song.source == SourceID.kuwo, !song.id.hasPrefix(JBSou.mark) {
-            if let u = try? await KuwoClient.resolve(rid: song.id) { return u }
+            // 用户选了档位就按档位取（320k / 192k / 128k，实测三档都真实可用）
+            if let u = try? await KuwoClient.resolve(rid: song.id, br: kuwoBR(quality)) { return u }
             return try await fallbackAnywhere(song)
         }
 
@@ -499,11 +500,20 @@ enum SourceRegistry {
             switch song.source {
             case SourceID.qq: return try await QQClient.resolve(mid: song.id)
             case SourceID.netease: return try await NeteaseClient.resolve(id: song.id)
-            case SourceID.migu: return try await MiguClient.resolve(song)
+            case SourceID.migu: return try await MiguClient.resolve(song, br: quality == "128" ? 128 : 320)
             default: throw HTTPError.empty
             }
         } catch {
             return try await fallbackAnywhere(song)
+        }
+    }
+
+    /// 酷我码率参数：只支持 MP3 三档；无损/未指定都落回 320k
+    static func kuwoBR(_ quality: String?) -> String {
+        switch quality {
+        case "128": return "128kmp3"
+        case "192": return "192kmp3"
+        default: return "320kmp3"
         }
     }
 

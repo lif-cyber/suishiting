@@ -574,13 +574,15 @@ struct PlayerView: View {
                 qualityLabel(s, tappable: false)
             } else if let s = song {
                 Menu {
-                    Section("当前：\(s.sourceLabel)") {
-                        ForEach(sourceOptions) { opt in
-                            Button {
-                                engine.switchToSource(opt.id)
-                            } label: {
-                                Label(opt.name + (opt.id == s.source ? "（当前）" : ""),
-                                      systemImage: opt.id == s.source ? "checkmark" : "arrow.triangle.2.circlepath")
+                    ForEach(sourceOptions) { opt in
+                        Section(opt.name + (opt.id == s.source ? "（当前）" : "")) {
+                            ForEach(tiers(for: opt.id)) { tier in
+                                Button {
+                                    engine.switchToSource(opt.id, quality: tier.id == "auto" ? nil : tier.id)
+                                } label: {
+                                    Label("\(tier.label) · \(tier.detail)" + (activeTier(opt.id) == tier.id ? "（当前）" : ""),
+                                          systemImage: activeTier(opt.id) == tier.id ? "checkmark" : "circle")
+                                }
                             }
                         }
                     }
@@ -609,7 +611,7 @@ struct PlayerView: View {
             // 如实显示这一首实际拿到的容器，不再假装「优先音质」生效；点开可手动切源
             Text(engine.switchingSource
                  ? "正在切换音源…"
-                 : ((engine.currentFormat.isEmpty ? s.sourceLabel : "\(s.sourceLabel) · \(engine.currentFormat)")
+                 : ((engine.currentFormat.isEmpty ? s.sourceLabel + tierSuffix(s) : "\(s.sourceLabel)\(tierSuffix(s)) · \(engine.currentFormat)")
                     + (offline.isCached(s) ? " · 已离线" : "")))
                 .font(.system(size: Theme.size(10), weight: .medium))
             if tappable {
@@ -628,9 +630,65 @@ struct PlayerView: View {
         let name: String
     }
 
+    private struct QualityTier: Identifiable {
+        let id: String
+        let label: String
+        let detail: String
+    }
+
     /// 当前已启用、可以手动切过去的音源
     private var sourceOptions: [SourceOption] {
         Library.shared.prefs.enabledSources.map { SourceOption(id: $0, name: MusicEngine.sourceDisplayName($0)) }
+    }
+
+    /// 各平台真实可选的档位：酷我三档 MP3 / 咪咕两档是接口真支持参数；
+    /// 网易是官方外链、QQ 和酷狗走聚合站，码率由源决定，不假装能选。
+    private func tiers(for sourceID: String) -> [QualityTier] {
+        switch sourceID {
+        case SourceID.kuwo:
+            return [
+                QualityTier(id: "320", label: "320k 高品质", detail: "MP3"),
+                QualityTier(id: "192", label: "192k 标准", detail: "MP3"),
+                QualityTier(id: "128", label: "128k 省流量", detail: "MP3")
+            ]
+        case SourceID.migu:
+            return [
+                QualityTier(id: "320", label: "320k 高品质", detail: "MP3"),
+                QualityTier(id: "128", label: "128k 省流量", detail: "MP3")
+            ]
+        case SourceID.netease:
+            return [QualityTier(id: "auto", label: "标准", detail: "官方外链约 128k")]
+        case SourceID.qq:
+            return [QualityTier(id: "auto", label: "标准", detail: "自动取链")]
+        case SourceID.kugou:
+            return [QualityTier(id: "auto", label: "无损优先", detail: "常回 FLAC/320k")]
+        default:
+            return [QualityTier(id: "auto", label: "标准", detail: "自动")]
+        }
+    }
+
+    private func activeTier(_ sourceID: String) -> String {
+        if let s = song, s.source == sourceID, let t = engine.currentTier { return t }
+        if sourceID == SourceID.kuwo {
+            let q = library.prefs.quality
+            return ["320", "192", "128"].contains(q) ? q : "320"
+        }
+        if sourceID == SourceID.migu {
+            return library.prefs.quality == "128" ? "128" : "320"
+        }
+        return "auto"
+    }
+
+    private func tierSuffix(_ s: Song) -> String {
+        if s.source == SourceID.kuwo {
+            let t = engine.currentTier ?? library.prefs.quality
+            return " · " + (["320", "192", "128"].contains(t) ? "\(t)k" : "320k")
+        }
+        if s.source == SourceID.migu {
+            let t = engine.currentTier ?? (library.prefs.quality == "128" ? "128" : "320")
+            return " · \(t)k"
+        }
+        return ""
     }
 
     private var controls: some View {

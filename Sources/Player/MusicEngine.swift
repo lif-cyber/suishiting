@@ -26,6 +26,8 @@ final class MusicEngine: NSObject, ObservableObject {
     @Published private(set) var artwork: UIImage?
     /// 正在手动切换音源（播放页音质那行显示“正在切源…”）
     @Published private(set) var switchingSource = false
+    /// 当前这首本次播放显式选的音质档位（"320"/"192"/"128"）；nil = 按默认
+    @Published private(set) var currentTier: String?
 
     // MARK: 歌词 / 视觉
 
@@ -472,6 +474,11 @@ final class MusicEngine: NSObject, ObservableObject {
 
     private func loadCurrent(autoPlay: Bool) {
         guard let song = current else { return }
+        let forcedTier = pendingTier
+        pendingTier = nil
+        let skipOffline = skipOfflineOnce
+        skipOfflineOnce = false
+        currentTier = forcedTier
 
         // 本地文件直接按路径播，不走任何源
         if song.source == "local", !song.url.isEmpty {
@@ -483,14 +490,13 @@ final class MusicEngine: NSObject, ObservableObject {
         }
 
         // 离线缓存命中：直接放本机文件，零等待、没网也能听
-        if let off = AudioCache.shared.localURL(for: song) {
+        if !skipOffline, let off = AudioCache.shared.localURL(for: song) {
             startPlayback(url: off, autoPlay: autoPlay)
             return
         }
 
-        // 只用内存缓存里的直链（10 分钟内有效）；
-        // 不用歌对象自带的 url —— 它可能来自上次启动，早就过期了
-        if let direct = cachedURL(for: song), let url = URLSafe.url(direct) {
+        // 只用内存缓存里的直链（10 分钟内有效）；指定了新档位时不走旧直链
+        if forcedTier == nil, let direct = cachedURL(for: song), let url = URLSafe.url(direct) {
             startPlayback(url: url, autoPlay: autoPlay, remote: direct)
             return
         }
@@ -509,7 +515,17 @@ final class MusicEngine: NSObject, ObservableObject {
         Task { [weak self] in
             guard let self else { return }
             do {
-                let raw = try await SourceRegistry.resolve(song)
+                let resolveTier: String? = forcedTier ?? {
+                    if song.source == SourceID.kuwo {
+                        let q = Library.shared.prefs.quality
+                        return ["320", "192", "128"].contains(q) ? q : "320"
+                    }
+                    if song.source == SourceID.migu {
+                        return Library.shared.prefs.quality == "128" ? "128" : "320"
+                    }
+                    return nil
+                }()
+                let raw = try await SourceRegistry.resolve(song, quality: resolveTier)
                 guard self.current?.id == song.id else { return }   // 解析期间用户已切歌
 
                 // 最后一道闸。有些源（酷狗/酷我在没版权时最典型）会回一张
@@ -561,6 +577,10 @@ final class MusicEngine: NSObject, ObservableObject {
     private var deadUntil: [String: Date] = [:]
     /// 已经尝试过自动换源的歌，避免同一首在两个源之间来回换
     private var swappedKeys: Set<String> = []
+    /// 下一次 loadCurrent 要用的音质档位（只消费一次）
+    private var pendingTier: String?
+    /// 下一次 loadCurrent 先不走离线文件（手动换档位时保证真的重新取链）
+    private var skipOfflineOnce = false
 
     /// 播放失败后已经强制换过一次源的歌。每首只给一次机会，
     /// 免得一个恒定失败的地址把播放页卡在「重试→失败」的循环里。
@@ -808,15 +828,27 @@ final class MusicEngine: NSObject, ObservableObject {
         }
     }
 
-    /// 播放页手动切源：只去指定音源搜同名同歌手的版本，命中后替换队列里这一首再走正常取址。
-    /// 找不到就保持当前播放不动，只在错误条提示，不会把正在放的歌弄丢。
-    func switchToSource(_ sourceID: String) {
+    /// 播放页手动切源 / 切音质档位。quality 传 "320"/"192"/"128"，nil = 用音源默认。
+    /// 同源换档只重新取链；换到别的平台先搜同名同歌手的版本，找不到就保持当前播放不动。
+    func switchToSource(_ sourceID: String, quality: String? = nil) {
         guard let song = current else { return }
+        guard !switchingSource else { return }
+        if let q = quality {
+            Library.shared.prefs.quality = q
+            Library.shared.flush()
+        }
         if song.source == sourceID {
-            retryCurrent()
+            // 同源换档：清掉内存直链强制重新解析；若本机有离线缓存，这次先绕过它，保证真按新档位放
+            pendingTier = quality
+            currentTier = quality
+            urlCache.removeValue(forKey: cacheKey(song))
+            deadUntil[cacheKey(song)] = nil
+            errorText = nil
+            retriedSongs.remove(cacheKey(song))
+            skipOfflineOnce = true
+            loadCurrent(autoPlay: true)
             return
         }
-        guard !switchingSource else { return }
         switchingSource = true
         errorText = nil
         Task { [weak self] in
@@ -839,8 +871,11 @@ final class MusicEngine: NSObject, ObservableObject {
             if self.queue.indices.contains(self.index) {
                 self.queue[self.index] = pick
             }
+            self.pendingTier = quality
+            self.currentTier = quality
+            self.skipOfflineOnce = true
             Diag.shared.record(source: pick.source, op: "resolve.swap", ok: true, ms: 0,
-                               detail: "\(song.name) 手动切源 \(song.source)→\(pick.source)")
+                               detail: "\(song.name) 手动切源 \(song.source)→\(pick.source) \(quality ?? "默认")")
             self.loadCurrent(autoPlay: true)
         }
     }
