@@ -235,7 +235,7 @@ struct PlayerView: View {
                                     // 暂停时把时间轴停掉：暂停状态下 30fps 重绘纯属白烧电，
                                     // 拖进度条/切行时 body 仍会因 lineIndex 变化重算一次。
                                     VStack(spacing: 4) {
-                                        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !engine.isPlaying)) { _ in
+                                        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !engine.isPlaying || showingQueue)) { _ in
                                             karaokeLine(line, now: engine.lyricNowLive)
                                                 // 当前行淡淡辉光：唱的时候亮一点，暂停时收一半，别像霓虹灯
                                                 .shadow(color: lyricTint.opacity(engine.isPlaying ? 0.30 : 0.12), radius: 9)
@@ -876,33 +876,42 @@ struct QueueSheet: View {
     var body: some View {
         NavigationStack {
             ScrollViewReader { proxy in
-                List {
-                    ForEach(Array(queue.enumerated()), id: \.element.id) { pair in
-                        let i = pair.offset
-                        let song = pair.element
+                // 用 ScrollView + LazyVStack 代替 List：队列里同一首歌可能重复出现，
+                // 以前按 song.id 做 ForEach 身份，重复 id 会让 List diff 错乱、滑动一卡一卡；
+                // 现在按索引做稳定身份，行视图也少了系统 cell 的额外布局开销。
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(queue.enumerated()), id: \.offset) { pair in
+                            let i = pair.offset
+                            let song = pair.element
 
-                        // 行内容不再包 Button：编辑态下 Button 会被系统再套一层
-                        // 重新布局，看上去就是一行行左右闪。用点击手势只有一次命中区。
-                        QueueRow(
-                            song: song,
-                            number: i + 1,
-                            isCurrent: i == currentIndex,
-                            isPlaying: playing
-                        )
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            Haptics.selection()
-                            engine.jump(to: i)
+                            QueueRow(
+                                song: song,
+                                number: i + 1,
+                                isCurrent: i == currentIndex,
+                                isPlaying: playing
+                            )
+                            .padding(.horizontal, 20)
+                            .padding(.vertical, 10)
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                Haptics.selection()
+                                engine.jump(to: i)
+                            }
+                            .id(i)
+
+                            if i < queue.count - 1 {
+                                Divider().padding(.leading, 46)
+                            }
                         }
-                        .id(song.id)
                     }
+                    .padding(.vertical, 6)
                 }
-                .listStyle(.plain)
                 .task {
                     // 打开就定位到正在播的那首，队列几十上百首时不用手动找
-                    if let cur = engine.current?.id {
+                    if currentIndex >= 0 {
                         try? await Task.sleep(nanoseconds: 60_000_000)
-                        proxy.scrollTo(cur, anchor: .center)
+                        proxy.scrollTo(currentIndex, anchor: .center)
                     }
                 }
             }
