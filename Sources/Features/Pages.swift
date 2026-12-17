@@ -376,7 +376,7 @@ struct PlaylistCard: View {
                     colors: [Color(hex: 0x8A94A6), Color(hex: 0x39424F)],
                     startPoint: .topLeading, endPoint: .bottomTrailing
                 )
-                RemoteImage(url: item.cover)
+                RemoteImage(url: item.cover, maxPixel: 540)
                 if item.playCount > 0 {
                     HStack(spacing: 3) {
                         Image(systemName: "headphones")
@@ -751,41 +751,6 @@ struct HomeView: View {
             // 跟下面有封面的内容卡不是一套视觉语言。
             todayCard
                 .padding(.top, 14)
-
-            // 继续播放：进 App 最想要的多半是「刚才那首」。以前要先翻到「我的 → 最近播放」，
-            // 现在首页顶部一条就够；最近播放为空时整条不显示，不占位。
-            if let last = library.recent.first {
-                Button { MusicEngine.shared.play(last) } label: {
-                    HStack(spacing: 10) {
-                        Cover(url: last.cover, size: 40, radius: 9)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("继续播放")
-                                .font(.system(size: Theme.size(10), weight: .medium))
-                                .foregroundStyle(Theme.label3)
-                            Text(last.name)
-                                .font(.system(size: Theme.size(14), weight: .semibold))
-                                .foregroundStyle(Theme.label)
-                                .lineLimit(1)
-                            Text(last.artist.isEmpty ? last.sourceLabel : last.artist)
-                                .font(.system(size: Theme.size(11)))
-                                .foregroundStyle(Theme.label2)
-                                .lineLimit(1)
-                        }
-                        Spacer(minLength: 4)
-                        Image(systemName: "play.circle.fill")
-                            .font(.system(size: Theme.size(24)))
-                            .foregroundStyle(Theme.tint)
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 9)
-                    .background(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.bg2)
-                    )
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .padding(.top, 10)
-            }
 
             topicRow
                 .padding(.top, 10)
