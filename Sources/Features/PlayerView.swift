@@ -65,7 +65,6 @@ struct PlayerView: View {
             .clipShape(RoundedRectangle(cornerRadius: 40 * dragProgress, style: .continuous))
         }
         .modifier(DragToClose(enabled: allowsDrag, dragY: $dragY, onClose: { close() }))
-        .sheet(isPresented: $showingQueue) { QueueSheet().presentationDetents([.large]) }
         .sheet(isPresented: $showingAdd) { AddToPlaylistSheet(song: song).presentationDetents([.medium]) }
         .confirmationDialog("当前不是 Wi‑Fi", isPresented: $confirmCellular, titleVisibility: .visible) {
             Button("仍要下载（约 4~10MB）") {
@@ -407,7 +406,11 @@ struct PlayerView: View {
 
             Spacer()
 
-            Button { Haptics.tap(); showingQueue = true } label: {
+            Button {
+                Haptics.tap()
+                showingQueue = true
+                QueueSheet.present { showingQueue = false }
+            } label: {
                 Image(systemName: "list.bullet")
                     .font(.system(size: Theme.size(15), weight: .medium))
                     .foregroundStyle(Theme.label2)
@@ -864,6 +867,8 @@ struct AddToPlaylistSheet: View {
 
 struct QueueSheet: View {
     private let engine = MusicEngine.shared
+    /// 关闭回调给宿主页面恢复状态（比如暂停歌词时间轴）
+    var onClose: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
 
     /// 只镜像三个低频信号：队列、当前下标、是否在播。
@@ -928,6 +933,44 @@ struct QueueSheet: View {
         .onReceive(engine.$queue) { queue = $0 }
         .onReceive(engine.$index) { currentIndex = $0 }
         .onReceive(engine.$isPlaying) { playing = $0 }
+        .onDisappear { onClose?() }
+    }
+
+    /// 用独立的 UIKit sheet 承载，而不是挂在播放页的 SwiftUI `.sheet` 上。
+    /// 播放页会因为 time / lineIndex 等 @Published 每 0.25 秒甚至每句歌词刷新一次，
+    /// 挂在它上面的弹层内容闭包会被跟着反复重建，滚动位置就被顶回去，表现为“一闪一闪往上跑”。
+    /// 独立 UIHostingController 只订阅队列/下标/播放态三个低频信号，彻底不受播放页刷新影响。
+    @MainActor
+    static func present(onClose: (() -> Void)? = nil) {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let windows = scenes.flatMap { $0.windows }
+        guard let window = windows.first(where: { $0.isKeyWindow }) ?? windows.first,
+              let top = topViewController(window.rootViewController) else {
+            onClose?()
+            return
+        }
+        if top.restorationIdentifier == "suishiting.queue" { return }
+        let host = UIHostingController(rootView: QueueSheet(onClose: onClose))
+        host.restorationIdentifier = "suishiting.queue"
+        host.modalPresentationStyle = .pageSheet
+        if let sheet = host.sheetPresentationController {
+            sheet.detents = [.large()]
+        }
+        top.present(host, animated: true)
+    }
+
+    private static func topViewController(_ base: UIViewController?) -> UIViewController? {
+        guard let base else { return nil }
+        if let presented = base.presentedViewController, !presented.isBeingDismissed {
+            return topViewController(presented)
+        }
+        if let nav = base as? UINavigationController {
+            return topViewController(nav.visibleViewController ?? nav)
+        }
+        if let tab = base as? UITabBarController {
+            return topViewController(tab.selectedViewController ?? tab)
+        }
+        return base
     }
 
     private func syncFromEngine() {

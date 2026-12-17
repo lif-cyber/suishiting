@@ -61,7 +61,6 @@ struct RootView: View {
 struct LegacyRoot: View {
     @ObservedObject private var router = AppRouter.shared
     @State private var showPlayer = false
-    @State private var showQueue = false
     @StateObject private var hub = ScrollHub()
     @ObservedObject private var engine = MusicEngine.shared
 
@@ -103,7 +102,7 @@ struct LegacyRoot: View {
                     // 所以这时候强制保持展开
                     collapsed: hub.collapsed && engine.current != nil,
                     playerNS: playerNS,
-                    onOpenQueue: { showQueue = true }
+                    onOpenQueue: { QueueSheet.present() }
                 ) {
                     showPlayer = true
                 }
@@ -131,9 +130,6 @@ struct LegacyRoot: View {
                     hub.collapsed = false
                 }
             }
-        }
-        .sheet(isPresented: $showQueue) {
-            QueueSheet().presentationDetents([.large])
         }
     }
 

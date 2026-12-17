@@ -18,7 +18,6 @@ import SwiftUI
 struct ModernRoot: View {
     @ObservedObject private var router = AppRouter.shared
     @State private var showPlayer = false
-    @State private var showQueue = false
     @StateObject private var hub = ScrollHub()
     @ObservedObject private var engine = MusicEngine.shared
     @Namespace private var playerNS
@@ -50,7 +49,7 @@ struct ModernRoot: View {
         .tabViewBottomAccessory {
             MiniBar(
                 onTap: openPlayer,
-                onOpenQueue: { showQueue = true },
+                onOpenQueue: { QueueSheet.present() },
                 glass: false,
                 playerNS: playerNS
             )
@@ -71,9 +70,6 @@ struct ModernRoot: View {
                     Diag.shared.record(source: "ui", op: "player.cover", ok: true, ms: 0, detail: "presented")
                 }
                 .navigationTransition(.zoom(sourceID: PlayerAnchor.nowPlaying, in: playerNS))
-        }
-        .sheet(isPresented: $showQueue) {
-            QueueSheet().presentationDetents([.large])
         }
         .task {
             _ = Diag.shared
