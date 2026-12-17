@@ -29,6 +29,7 @@ struct SettingsSheet: View {
     @State private var cacheSizeText = ""
 
     @ObservedObject private var remote = RemoteSources.shared
+    @ObservedObject private var offline = AudioCache.shared
     @ObservedObject private var custom = CustomSources.shared
     @State private var sourceLink = ""
     @State private var sourceBusy = false
@@ -93,6 +94,10 @@ struct SettingsSheet: View {
         // 设置是浮层，用系统材质当底，跟底部玻璃胶囊同一套观感
         .presentationBackground(.ultraThinMaterial)
         .onChange(of: library.prefs) { _, _ in library.flush() }
+        .onChange(of: library.prefs.showTranslation) { _, _ in
+            // 开关一拨，当前这首歌立刻显示/收起译文，不用等下一首
+            MusicEngine.shared.reloadLyricsTranslation()
+        }
         .fileExporter(
             isPresented: $exporting,
             document: backupDoc,
@@ -214,6 +219,8 @@ struct SettingsSheet: View {
                 toggle("提前解析下一首", "换歌更快更稳；流量紧张时可以先关掉", $library.prefs.prefetchNext)
                 Divider().background(Theme.sep)
                 toggle("切歌淡入", "150 毫秒音量渐入，避免那一下爆音", $library.prefs.fadeIn)
+                Divider().background(Theme.sep)
+                toggle("Wi‑Fi 下自动缓存听过的歌", "把听过的歌存一份到本机，没网也能听；蜂窝网络和热点不会自动下", $library.prefs.autoCache)
             }
 
             card {
@@ -234,6 +241,8 @@ struct SettingsSheet: View {
                 toggle("封面取色", "从专辑图里挑最饱和的一块当强调色", $library.prefs.dynamicAccent)
                 Divider().background(Theme.sep)
                 toggle("点封面看歌词", "播放页点一下封面翻到歌词", $library.prefs.lyricsOnTap)
+                Divider().background(Theme.sep)
+                toggle("歌词显示翻译", "有译文时在原文下方显示一行（来源：网易云）", $library.prefs.showTranslation)
                 Divider().background(Theme.sep)
                 VStack(alignment: .leading, spacing: 8) {
                     Text("外观").font(.system(size: Theme.size(15))).foregroundStyle(Theme.label)
@@ -671,6 +680,15 @@ struct SettingsSheet: View {
                     Haptics.success()
                     cacheSizeText = "0 KB · 已清理"
                     tip = "封面缓存已清除，收藏、歌单和本地音乐不受影响"
+                }
+                Divider().background(Theme.sep)
+                row(title: "清除离线缓存",
+                    sub: offline.sortedEntries.isEmpty
+                        ? "暂无离线歌曲"
+                        : "\(offline.sortedEntries.count) 首 · \(OfflineListView.sizeText(offline.totalBytes)) · 点按清空") {
+                    offline.clearAll()
+                    Haptics.success()
+                    tip = "离线缓存已清空，收藏、歌单和本地音乐不受影响"
                 }
             }
             .onAppear { refreshCacheSize() }

@@ -216,6 +216,10 @@ struct Prefs: Codable, Equatable {
     var prefetchNext: Bool = true
     /// 切歌时音量渐入，避免爆音
     var fadeIn: Bool = true
+    /// Wi‑Fi 下把听过的歌自动存到本机，离线也能听
+    var autoCache: Bool = true
+    /// 歌词显示翻译（网易云译文，有就显示）
+    var showTranslation: Bool = true
 
     /// 播放页歌词大小（0.8…1.6 倍）。当前行以 23pt 为基准，这个系数直接乘上去
     var lyricScale: Double = 1.0
@@ -230,7 +234,7 @@ struct Prefs: Codable, Equatable {
     enum CodingKeys: String, CodingKey {
         case appearance, theme, lyricColor, glass, enabledSources, playMode, rate, volume
         case liveActivity, lockLyrics, islandBars, dynamicAccent, lyricsOnTap
-        case autoplayOnLaunch, launchPlaylist, quality, dynamicBackground, lyricInBar, prefetchNext, fadeIn
+        case autoplayOnLaunch, launchPlaylist, quality, dynamicBackground, lyricInBar, prefetchNext, fadeIn, autoCache, showTranslation
         case lyricScale, lyricOffset
     }
 
@@ -274,6 +278,8 @@ struct Prefs: Codable, Equatable {
         lyricInBar = bool(.lyricInBar, true)
         prefetchNext = bool(.prefetchNext, true)
         fadeIn = bool(.fadeIn, true)
+        autoCache = bool(.autoCache, true)
+        showTranslation = bool(.showTranslation, true)
 
         lyricScale = min(1.6, max(0.8, dbl(.lyricScale, 1.0)))
         lyricOffset = min(5.0, max(-5.0, dbl(.lyricOffset, 0)))

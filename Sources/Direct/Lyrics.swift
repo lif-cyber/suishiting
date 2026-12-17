@@ -7,6 +7,8 @@ struct LyricLine: Identifiable, Hashable, Codable {
     var text: String
     /// 逐字时间轴（来自 TTML / YRC 一类）。没有就是普通行歌词
     var chars: [LyricChar]? = nil
+    /// 译文（网易云 tlyric）。没有就是 nil，播放页不显示第二行
+    var translation: String? = nil
     /// 时间戳天然唯一，直接拿来当 id，省掉 UUID 让 ForEach 稳定复用
     var id: TimeInterval { time }
 }
@@ -32,6 +34,8 @@ enum Lyrics {
     private static var order: [String] = []
     private static let cacheLimit = 40
     private static let lock = NSLock()
+    /// 已经尝试过取译文、但没取到的歌，避免每次加载都重复请求
+    private static var triedTranslation: Set<String> = []
 
     static func cached(_ song: Song) -> [LyricLine]? {
         lock.lock(); defer { lock.unlock() }
@@ -113,6 +117,53 @@ enum Lyrics {
 
         remember(song, lines)
         return lines
+    }
+
+    /// 给已有歌词补译文（网易云 tlyric）。只在有译文时返回新数组，
+    /// 行时间对不上的（同名不同版）宁可不配也不硬塞。
+    static func withTranslation(_ song: Song, _ lines: [LyricLine]) async -> [LyricLine] {
+        guard !lines.isEmpty else { return lines }
+        let on = await MainActor.run { Library.shared.prefs.showTranslation }
+        guard on else { return lines }
+        if lines.contains(where: { !($0.translation ?? "").isEmpty }) { return lines }
+
+        let key = "tr:" + song.dedupeKey
+        lock.lock()
+        let tried = triedTranslation.contains(key)
+        lock.unlock()
+        if tried { return lines }
+
+        let nid: String?
+        if song.source == SourceID.netease {
+            nid = song.id
+        } else {
+            nid = await neteaseID(song)
+        }
+        guard let nid, !nid.isEmpty else { return lines }
+
+        let u = "https://music.163.com/api/song/lyric?id=\(HTTP.escape(nid))&lv=-1&kv=-1&tv=1"
+        guard let root = try? await HTTP.json(u, referer: "https://music.163.com/"),
+              let raw = J.value(root, "tlyric.lyric") as? String, !raw.isEmpty else { return lines }
+        let tr = parse(raw).filter { !$0.text.isEmpty }
+        guard !tr.isEmpty else { return lines }
+
+        lock.lock()
+        triedTranslation.insert(key)
+        lock.unlock()
+
+        var out = lines
+        for i in out.indices {
+            let t = out[i].time
+            var best: (Double, String)?
+            for x in tr {
+                let d = abs(x.time - t)
+                if best == nil || d < best!.0 { best = (d, x.text) }
+            }
+            if let b = best, b.0 <= 1.2, b.1 != out[i].text {
+                out[i].translation = b.1
+            }
+        }
+        return out
     }
 
     /// 逐字歌词。顺序就是「谁的时间轴跟音源同源」：
@@ -569,7 +620,7 @@ enum Lyrics {
 
         // [offset:±毫秒] 是整体平移量，以前完全没处理，导致部分歌整首偏早/偏晚
         var shift: TimeInterval = 0
-        if let r = raw.range(of: #"\[offset://s*([+-]?//d+)//s*//]"#, options: .regularExpression) {
+        if let r = raw.range(of: #"\[offset:\s*([+-]?\d+)\s*\]"#, options: .regularExpression) {
             let tag = String(raw[r])
             let digits = tag.filter { $0.isNumber || $0 == "-" || $0 == "+" }
             shift = (Double(digits) ?? 0) / 1000.0

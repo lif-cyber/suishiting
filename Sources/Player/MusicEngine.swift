@@ -169,7 +169,11 @@ final class MusicEngine: NSObject, ObservableObject {
         lineIndex = Lyrics.index(at: lineNow, in: lyricLines)
         // 本地文件不联外网取词：按名字搜回来十有八九是别的版本
         guard song.source != "local" else { return }
-        guard lyricLines.isEmpty else { return }
+        guard lyricLines.isEmpty else {
+            // 内存缓存/磁盘逐字词里可能还没有译文，补一次
+            applyTranslationIfNeeded(song)
+            return
+        }
 
         Task { [weak self] in
             // 1) 行级歌词先出，别让人对着空屏等
@@ -179,6 +183,7 @@ final class MusicEngine: NSObject, ObservableObject {
                 self.lyricLines = quick
                 self.lineIndex = Lyrics.index(at: self.lineNow, in: quick)
                 self.pushLiveActivity()
+                self.applyTranslationIfNeeded(song)
             }
 
             // 2) 逐字到了再无缝替换（AMLL 是网络请求，慢一点但值）
@@ -188,7 +193,42 @@ final class MusicEngine: NSObject, ObservableObject {
                 self.lyricLines = karaoke
                 self.lineIndex = Lyrics.index(at: self.lineNow, in: karaoke)
                 self.pushLiveActivity()
+                self.applyTranslationIfNeeded(song)
             }
+        }
+    }
+
+    /// 给当前歌词补译文（网易云 tlyric）。异步回来时校验歌和歌词快照都没变，
+    /// 免得把上一首/上一版歌词的译文盖到新歌词上。
+    private func applyTranslationIfNeeded(_ song: Song) {
+        guard Library.shared.prefs.showTranslation else { return }
+        let base = lyricLines
+        guard !base.isEmpty,
+              !base.contains(where: { !($0.translation ?? "").isEmpty }) else { return }
+        Task { [weak self] in
+            let tr = await Lyrics.withTranslation(song, base)
+            guard let self, self.current?.id == song.id else { return }
+            guard self.lyricLines.count == base.count,
+                  zip(self.lyricLines, base).allSatisfy({ $0.time == $1.time }) else { return }
+            if tr.contains(where: { !($0.translation ?? "").isEmpty }) {
+                self.lyricLines = tr
+                self.pushLiveActivity()
+            }
+        }
+    }
+
+    /// 设置里切换「歌词翻译」开关后立刻生效，不用等下一首
+    func reloadLyricsTranslation() {
+        guard let song = current else { return }
+        if Library.shared.prefs.showTranslation {
+            applyTranslationIfNeeded(song)
+        } else if lyricLines.contains(where: { $0.translation != nil }) {
+            lyricLines = lyricLines.map { l in
+                var c = l
+                c.translation = nil
+                return c
+            }
+            pushLiveActivity()
         }
     }
 
@@ -440,10 +480,16 @@ final class MusicEngine: NSObject, ObservableObject {
             return
         }
 
+        // 离线缓存命中：直接放本机文件，零等待、没网也能听
+        if let off = AudioCache.shared.localURL(for: song) {
+            startPlayback(url: off, autoPlay: autoPlay)
+            return
+        }
+
         // 只用内存缓存里的直链（10 分钟内有效）；
         // 不用歌对象自带的 url —— 它可能来自上次启动，早就过期了
         if let direct = cachedURL(for: song), let url = URLSafe.url(direct) {
-            startPlayback(url: url, autoPlay: autoPlay)
+            startPlayback(url: url, autoPlay: autoPlay, remote: direct)
             return
         }
 
@@ -474,7 +520,7 @@ final class MusicEngine: NSObject, ObservableObject {
 
                 self.cacheURL(raw, for: song)
                 guard let url = URLSafe.url(raw) else { throw HTTPError.badURL }
-                self.startPlayback(url: url, autoPlay: autoPlay)
+                self.startPlayback(url: url, autoPlay: autoPlay, remote: raw)
             } catch {
                 guard self.current?.id == song.id else { return }
                 self.isLoading = false
@@ -528,7 +574,7 @@ final class MusicEngine: NSObject, ObservableObject {
         return e.url
     }
 
-    private func startPlayback(url: URL, autoPlay: Bool) {
+    private func startPlayback(url: URL, autoPlay: Bool, remote: String? = nil) {
         guard let song = current else { return }
 
         isLoading = true
@@ -538,7 +584,13 @@ final class MusicEngine: NSObject, ObservableObject {
 
         // AVURLAssetHTTPHeaderFieldsKey 从来不是公开 API，新版 SDK 里连符号都没了，
         // 只能用字符串键。取不到就退回不带头的版本，不要因此整首播不了。
-        let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": Self.playHeaders(for: song, url: url)])
+        // 本机文件（本地导入 / 离线缓存）不带网络头，直接交给播放器
+        let asset: AVURLAsset
+        if url.isFileURL {
+            asset = AVURLAsset(url: url)
+        } else {
+            asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": Self.playHeaders(for: song, url: url)])
+        }
         let item = AVPlayerItem(asset: asset)
         item.preferredForwardBufferDuration = 4
 
@@ -555,6 +607,10 @@ final class MusicEngine: NSObject, ObservableObject {
                         self.consecutiveFailures = 0
                         if let d, d.isFinite, d > 0 { self.duration = d }
                         if autoPlay { self.resume() } else { self.notifyNowPlaying() }
+                        // 能正常起播了才缓存：Wi‑Fi 下自动存一份到本机（设置可关）
+                        if let cur = self.current, cur.id == song.id {
+                            AudioCache.shared.cacheIfNeeded(cur, remote: remote)
+                        }
                     case .failed:
                         self.isLoading = false
                         if let cur = self.current {
@@ -581,7 +637,7 @@ final class MusicEngine: NSObject, ObservableObject {
             .store(in: &cancellables)
 
         player.replaceCurrentItem(with: item)
-        currentFormat = Self.formatOf(url)
+        currentFormat = url.isFileURL ? url.pathExtension.uppercased() : Self.formatOf(url)
         prefetchNext()
 
         loadArtwork(song)
@@ -600,7 +656,7 @@ final class MusicEngine: NSObject, ObservableObject {
     /// （比如一首网易的歌最终放的是 QQ 的 CDN），这时候按 song.source 发
     /// 酷我/网易的 Referer 反而会被判定成盗链。所以以 URL 的 host 为准，
     /// host 认不出来再退回 song.source。
-    private static func playHeaders(for song: Song, url: URL? = nil) -> [String: String] {
+    static func playHeaders(for song: Song, url: URL? = nil) -> [String: String] {
         var h: [String: String] = [
             "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
         ]
@@ -673,6 +729,8 @@ final class MusicEngine: NSObject, ObservableObject {
         Task { [weak self] in
             guard let raw = try? await SourceRegistry.resolve(next) else { return }
             self?.cacheURL(raw, for: next)
+            // Wi‑Fi 下顺手把下一首也存到本机：轮到它时直接从磁盘起播，切歌几乎无停顿
+            AudioCache.shared.cacheIfNeeded(next, remote: raw)
         }
     }
 
@@ -754,6 +812,7 @@ final class MusicEngine: NSObject, ObservableObject {
             toleranceBefore: .zero, toleranceAfter: .zero
         )
         time = clamped
+        refreshLyricLine()
         notifyNowPlaying()
     }
 

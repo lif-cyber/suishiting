@@ -16,6 +16,7 @@ struct PlayerView: View {
     @ObservedObject private var engine = MusicEngine.shared
     @ObservedObject private var library = Library.shared
     @ObservedObject private var volumes = VolumeWatcher.shared
+    @ObservedObject private var offline = AudioCache.shared
     @Environment(\.dismiss) private var dismiss
 
     @State private var dragY: CGFloat = 0
@@ -222,13 +223,27 @@ struct PlayerView: View {
                                     // 靠状态推必然是一格一格跳。
                                     // 暂停时把时间轴停掉：暂停状态下 30fps 重绘纯属白烧电，
                                     // 拖进度条/切行时 body 仍会因 lineIndex 变化重算一次。
-                                    TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !engine.isPlaying)) { _ in
-                                        karaokeLine(line, now: engine.lyricNowLive)
+                                    VStack(spacing: 4) {
+                                        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !engine.isPlaying)) { _ in
+                                            karaokeLine(line, now: engine.lyricNowLive)
+                                        }
+                                        if let tr = line.translation, !tr.isEmpty {
+                                            Text(tr)
+                                                .font(.system(size: Theme.size(13) * lyricScale))
+                                                .foregroundStyle(Theme.label2)
+                                        }
                                     }
                                 } else {
-                                    Text(line.text.isEmpty ? "♪" : line.text)
-                                        .font(.system(size: Theme.size(16) * lyricScale))
-                                        .foregroundStyle(Theme.label2)
+                                    VStack(spacing: 3) {
+                                        Text(line.text.isEmpty ? "♪" : line.text)
+                                            .font(.system(size: Theme.size(16) * lyricScale))
+                                            .foregroundStyle(Theme.label2)
+                                        if let tr = line.translation, !tr.isEmpty {
+                                            Text(tr)
+                                                .font(.system(size: Theme.size(12) * lyricScale))
+                                                .foregroundStyle(Theme.label3)
+                                        }
+                                    }
                                 }
                             }
                             .multilineTextAlignment(.center)
@@ -366,6 +381,10 @@ struct PlayerView: View {
 
             Spacer()
 
+            offlineButton
+
+            Spacer()
+
             Button { showingQueue = true } label: {
                 Image(systemName: "list.bullet")
                     .font(.system(size: Theme.size(15), weight: .medium))
@@ -377,6 +396,49 @@ struct PlayerView: View {
         .padding(.horizontal, 26)
         .padding(.top, 14)
         .padding(.bottom, 10)
+    }
+
+    /// 离线缓存按钮：未缓存=下载；下载中=环形进度，点一下取消；已缓存=蓝色实心，点一下删除
+    @ViewBuilder
+    private var offlineButton: some View {
+        if let s = song, s.source != "local" {
+            Button {
+                if offline.isCached(s) {
+                    offline.remove(s)
+                    Haptics.success()
+                } else if offline.isDownloading(s) {
+                    offline.cancel(s)
+                    Haptics.tap()
+                } else {
+                    offline.download(s)
+                    Haptics.tap()
+                }
+            } label: {
+                Group {
+                    if offline.isCached(s) {
+                        Image(systemName: "arrow.down.circle.fill")
+                            .font(.system(size: Theme.size(15), weight: .medium))
+                            .foregroundStyle(Theme.blue)
+                    } else if offline.isDownloading(s) {
+                        ZStack {
+                            Circle()
+                                .stroke(Theme.label3.opacity(0.35), lineWidth: 1.6)
+                            Circle()
+                                .trim(from: 0, to: max(0.04, offline.fraction(s) ?? 0))
+                                .stroke(Theme.blue, style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+                                .rotationEffect(.degrees(-90))
+                        }
+                        .frame(width: 15, height: 15)
+                    } else {
+                        Image(systemName: offline.failed.contains(offline.key(s)) ? "exclamationmark.circle" : "arrow.down.circle")
+                            .font(.system(size: Theme.size(15), weight: .medium))
+                            .foregroundStyle(Theme.label2)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(offline.isCached(s) ? "已离线缓存，点击删除" : "下载到本机离线听")
+        }
     }
 
     private var progressPill: some View {
@@ -485,7 +547,8 @@ struct PlayerView: View {
             Image(systemName: "waveform")
                 .font(.system(size: Theme.size(9)))
             // 如实显示这一首实际拿到的容器，不再假装「优先音质」生效
-            Text(engine.currentFormat.isEmpty ? song?.sourceLabel ?? "" : engine.currentFormat)
+            Text((engine.currentFormat.isEmpty ? song?.sourceLabel ?? "" : engine.currentFormat)
+                 + (song.map { offline.isCached($0) } == true ? " · 已离线" : ""))
                 .font(.system(size: Theme.size(10), weight: .medium))
         }
         .foregroundStyle(Theme.label3)

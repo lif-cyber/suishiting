@@ -613,6 +613,20 @@ enum Charts {
         return nil
     }
 
+    private static var didPrefetchCovers = false
+
+    /// 首页每次出现都会触发 .task；预取一次就够，回首页不重复打接口
+    static func prefetchCoversOnce() {
+        songsLock.lock()
+        if didPrefetchCovers {
+            songsLock.unlock()
+            return
+        }
+        didPrefetchCovers = true
+        songsLock.unlock()
+        prefetchCovers(featured)
+    }
+
     /// 首页一进来就把几张卡的图预热掉，别等滚动到才一次打七八个接口
     static func prefetchCovers(_ charts: [ChartInfo]) {
         Task {

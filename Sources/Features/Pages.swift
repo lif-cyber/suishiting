@@ -196,6 +196,8 @@ struct SongRow: View {
     // 重绘二十次。这里只订阅「队列 / 当前下标 / 播放状态 / 收藏」四个低频信号。
     @State private var isCurrent = false
     @State private var isFav = false
+    @State private var isOffline = false
+    @State private var dlFrac: Double? = nil
 
     var body: some View {
         Button {
@@ -250,6 +252,10 @@ struct SongRow: View {
                     } label: {
                         Label("添加到队列末尾", systemImage: "text.append")
                     }
+                    if song.source != "local" {
+                        Divider()
+                        offlineMenuButton
+                    }
                 } label: {
                     Image(systemName: "ellipsis")
                         .font(.system(size: Theme.size(14), weight: .semibold))
@@ -285,17 +291,52 @@ struct SongRow: View {
             } label: {
                 Label("添加到队列末尾", systemImage: "text.append")
             }
+            if song.source != "local" {
+                Divider()
+                offlineMenuButton
+            }
         }
         .onAppear { sync() }
         .onReceive(MusicEngine.shared.$index) { _ in sync() }
         .onReceive(MusicEngine.shared.$isPlaying) { _ in sync() }
         .onReceive(MusicEngine.shared.$queue) { _ in sync() }
         .onReceive(Library.shared.$favorites) { _ in sync() }
+        .onReceive(AudioCache.shared.$entries) { _ in sync() }
+        .onReceive(AudioCache.shared.$progress) { _ in sync() }
+    }
+
+    @ViewBuilder
+    private var offlineMenuButton: some View {
+        if isOffline {
+            Button {
+                AudioCache.shared.remove(song)
+                Haptics.success()
+            } label: {
+                Label("删除离线缓存", systemImage: "arrow.down.circle.fill")
+            }
+        } else if dlFrac != nil {
+            Button {
+                AudioCache.shared.cancel(song)
+                Haptics.tap()
+            } label: {
+                Label("取消下载", systemImage: "xmark.circle")
+            }
+        } else {
+            Button {
+                AudioCache.shared.download(song)
+                Haptics.tap()
+            } label: {
+                Label("下载到本机离线听", systemImage: "arrow.down.circle")
+            }
+        }
     }
 
     private func sync() {
         isCurrent = MusicEngine.shared.current?.dedupeKey == song.dedupeKey
         isFav = Library.shared.isFavorite(song)
+        isOffline = AudioCache.shared.isCached(song)
+        let k = AudioCache.shared.key(song)
+        dlFrac = AudioCache.shared.isDownloading(song) ? (AudioCache.shared.progress[k] ?? 0) : nil
     }
 }
 
@@ -422,19 +463,9 @@ struct PlaylistCard: View {
 // MARK: - 主页
 
 struct HomeView: View {
-    @State private var query = ""
-    @State private var results: [Song] = []
-    @State private var searching = false
-    @State private var searched = false
     @State private var showSettings = false
     @State private var chips: [String] = HomeFeeds.chips(shuffle: false)
     @State private var mixing = false
-    @State private var debounce: Task<Void, Never>?
-    @State private var searchTask: Task<Void, Never>?
-    @State private var page = 1
-    @State private var hasMore = true
-    @State private var loadingMore = false
-    @State private var lastKeyword = ""
 
     @State private var recommend: [Song] = []
     @State private var mixCount: Int?
@@ -443,8 +474,6 @@ struct HomeView: View {
     @State private var loadingPlaylists = false
     @State private var showMoodGrid = false
 
-    @FocusState private var focused: Bool
-    @ObservedObject private var library = Library.shared
     @ObservedObject private var router = AppRouter.shared
 
     var body: some View {
@@ -469,12 +498,8 @@ struct HomeView: View {
             .task {
                 if recommend.isEmpty { loadRecommend() }
                 if playlists.isEmpty { loadPlaylists() }
-                // 六张榜单卡的封面在进页面时就预热，别等滚动到才开始下载
-                Charts.prefetchCovers(Charts.featured)
-            }
-            .onChange(of: query) { _, _ in
-                // 首页已经不承载搜索了（搜索归底部「搜索」标签），
-                // 这里只保留状态占位，不再触发搜索
+                // 六张榜单卡的封面在进页面时预热一次就够，别每次回首页都重打
+                Charts.prefetchCoversOnce()
             }
             .sheet(isPresented: $showSettings) {
                 SettingsSheet().presentationDetents([.large])
@@ -500,106 +525,6 @@ struct HomeView: View {
         .padding(.top, 8)
     }
 
-    private var searchBar: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 7) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: Theme.size(15)))
-                    .foregroundStyle(Theme.label3)
-                TextField("艺人、歌曲、歌词以及更多内容", text: $query)
-                    .font(.system(size: Theme.size(15)))
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .submitLabel(.search)
-                    .focused($focused)
-                    .onSubmit(run)
-                if !query.isEmpty {
-                    Button {
-                        query = ""; results = []; searched = false
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: Theme.size(15)))
-                            .foregroundStyle(Theme.label3)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .background(Capsule().fill(Theme.fill))
-
-            Button(action: run) {
-                Image(systemName: "arrow.right")
-                    .font(.system(size: Theme.size(16), weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 40, height: 40)
-                    .background(Circle().fill(Theme.tint))
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(.top, 12)
-    }
-
-    private var suggestions: [String] {
-        let kw = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let hist = library.topSearchWords(8)
-
-        if kw.isEmpty {
-            return hist.isEmpty ? Array(HomeFeeds.hotWords.prefix(8)) : hist
-        }
-
-        var seen = Set<String>()
-        var out: [String] = []
-        // 历史优先，再补词池，按「包含关键词」过滤
-        for w in hist + HomeFeeds.hotWords {
-            guard w.localizedCaseInsensitiveContains(kw) else { continue }
-            guard w.localizedCaseInsensitiveCompare(kw) != .orderedSame else { continue }
-            if seen.insert(w).inserted { out.append(w) }
-            if out.count >= 8 { break }
-        }
-        return out
-    }
-
-    private var suggestionList: some View {
-        VStack(spacing: 0) {
-            ForEach(suggestions, id: \.self) { w in
-                Button {
-                    query = w
-                    run()
-                } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "magnifyingglass")
-                            .font(.system(size: Theme.size(13)))
-                            .foregroundStyle(Theme.label3)
-                        Text(w)
-                            .font(.system(size: Theme.size(14)))
-                            .foregroundStyle(Theme.label)
-                            .lineLimit(1)
-                        Spacer(minLength: 6)
-                        Image(systemName: "arrow.up.left")
-                            .font(.system(size: Theme.size(12)))
-                            .foregroundStyle(Theme.label3)
-                    }
-                    .padding(.vertical, 10)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-
-                if w != suggestions.last {
-                    Divider().background(Theme.sep)
-                }
-            }
-        }
-        .padding(.horizontal, 12)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.bg2)
-        )
-        .padding(.top, 8)
-    }
-
-    // MARK: 发现区
-
-    /// 大卡底图：优先用推荐/歌单里已经下过的真实封面拼成三张，纯色渐变只做兜底。
     private var featureCovers: [String] {
         let rec = recommend.map(\.cover).filter { !$0.isEmpty }
         if rec.count >= 3 { return Array(rec.prefix(3)) }
@@ -898,117 +823,6 @@ struct HomeView: View {
         }
         .sheet(isPresented: $showMoodGrid) {
             MoodGridSheet()
-        }
-    }
-
-    // MARK: 结果区
-
-    private var resultBlock: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if searching {
-                HStack(spacing: 8) {
-                    ProgressView()
-                    Text("正在检索各音源…").font(.system(size: Theme.size(13))).foregroundStyle(Theme.label2)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.top, 50)
-            } else if results.isEmpty {
-                EmptyState(icon: "music.note.list", title: "没搜到",
-                           message: "换个关键词，或到设置里打开更多音源")
-            } else {
-                HStack {
-                    Text("找到 \(results.count) 首")
-                        .font(.system(size: Theme.size(13)))
-                        .foregroundStyle(Theme.label2)
-                    Spacer()
-                    Button {
-                        guard !results.isEmpty else { return }
-                        MusicEngine.shared.play(results, startAt: 0)
-                    } label: {
-                        Label("全部播放", systemImage: "play.fill")
-                            .font(.system(size: Theme.size(13), weight: .medium))
-                            .foregroundStyle(Theme.tint)
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(.top, 14)
-
-                LazyVStack(spacing: 0) {
-                    ForEach(Array(results.enumerated()), id: \.element.id) { pair in
-                        SongRow(song: pair.element, index: pair.offset) {
-                            MusicEngine.shared.play(results, startAt: pair.offset)
-                        }
-                        if pair.offset < results.count - 1 {
-                            Divider().background(Theme.sep).padding(.leading, 22)
-                        }
-                    }
-
-                    if hasMore {
-                        Button { loadMore() } label: {
-                            HStack(spacing: 6) {
-                                if loadingMore { ProgressView().scaleEffect(0.7) }
-                                Text(loadingMore ? "加载中…" : "加载更多")
-                                    .font(.system(size: Theme.size(13), weight: .medium))
-                            }
-                            .foregroundStyle(Theme.tint)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(loadingMore)
-                    }
-                }
-                .padding(.top, 4)
-            }
-        }
-    }
-
-    private func run() {
-        let kw = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !kw.isEmpty else { return }
-        focused = false
-        searchNow(kw, record: true)
-    }
-
-    /// record = true 才计入「熟悉」的词频，打字防抖触发的不算
-    private func searchNow(_ kw: String, record: Bool) {
-        // 连打三个词不应该有三份请求同时跑
-        searchTask?.cancel()
-
-        searching = true
-        searched = true
-        results = []
-        page = 1
-        hasMore = true
-        lastKeyword = kw
-        if record { library.recordSearch(kw) }
-
-        let sources = Library.shared.prefs.enabledSources
-        searchTask = Task {
-            let list = await SourceRegistry.search(kw, sources: sources, page: 1)
-            guard !Task.isCancelled else { return }
-            await MainActor.run {
-                results = list
-                hasMore = list.count >= 15
-                searching = false
-            }
-        }
-    }
-
-    private func loadMore() {
-        guard !loadingMore, hasMore, !lastKeyword.isEmpty else { return }
-        loadingMore = true
-        let next = page + 1
-        let sources = Library.shared.prefs.enabledSources
-        Task {
-            let more = await SourceRegistry.search(lastKeyword, sources: sources, page: next)
-            await MainActor.run {
-                let known = Set(results.map { $0.dedupeKey })
-                results.append(contentsOf: more.filter { !known.contains($0.dedupeKey) })
-                page = next
-                hasMore = more.count >= 15
-                loadingMore = false
-            }
         }
     }
 
@@ -1957,6 +1771,7 @@ struct PlaylistMosaic: View {
 
 struct MineView: View {
     @ObservedObject private var library = Library.shared
+    @ObservedObject private var offline = AudioCache.shared
     @State private var showSettings = false
     @State private var newPlaylist = false
     @State private var draftName = ""
@@ -2014,6 +1829,14 @@ struct MineView: View {
                                title: "最近播放",
                                sub: library.recent.isEmpty ? "还没有播放记录" : "\(library.recent.count) 首") {
                             SongListView(title: "最近播放", songs: library.recent)
+                        }
+                        Divider().background(Theme.sep).padding(.leading, 64)
+                        libRow(icon: "arrow.down.circle.fill", tintB: 0x34C759, tintE: 0x1E9E4A,
+                               title: "离线音乐",
+                               sub: offline.sortedEntries.isEmpty
+                                   ? "下载到本机的歌 · 没网也能听"
+                                   : "\(offline.sortedEntries.count) 首 · \(OfflineListView.sizeText(offline.totalBytes))") {
+                            OfflineListView()
                         }
                     }
                     .background(
