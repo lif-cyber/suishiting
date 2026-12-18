@@ -1914,20 +1914,39 @@ struct MineView: View {
                     } else {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)],
                               spacing: 10) {
+                        // 结构和歌单卡一一对应：上面 126 的封面区 + 下面两行文字块。
+                        // 以前写死 148 高，比歌单卡矮一截，同一行并排看着一高一低
                         Button { newPlaylist = true } label: {
-                            VStack(spacing: 6) {
-                                Image(systemName: "plus")
-                                    .font(.system(size: Theme.size(17), weight: .semibold))
-                                Text("新建歌单")
-                                    .font(.system(size: Theme.size(13), weight: .semibold))
+                            VStack(alignment: .leading, spacing: 0) {
+                                VStack(spacing: 6) {
+                                    Image(systemName: "plus")
+                                        .font(.system(size: Theme.size(17), weight: .semibold))
+                                    Text("新建歌单")
+                                        .font(.system(size: Theme.size(13), weight: .semibold))
+                                }
+                                .foregroundStyle(Theme.tint)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 126)
+
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("新建歌单")
+                                        .font(.system(size: Theme.size(13), weight: .semibold))
+                                        .foregroundStyle(Theme.tint)
+                                        .lineLimit(1)
+                                    Text("攒一张自己的歌单")
+                                        .font(.system(size: Theme.size(11)))
+                                        .foregroundStyle(Theme.label2)
+                                        .lineLimit(1)
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 8)
                             }
-                            .foregroundStyle(Theme.tint)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 148)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                             .background(
                                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                                     .fill(Theme.bg2)
                             )
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                                     .strokeBorder(Theme.sep, style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
