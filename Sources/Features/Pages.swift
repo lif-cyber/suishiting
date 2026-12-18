@@ -190,6 +190,9 @@ struct SongRow: View {
     var song: Song
     var index: Int? = nil
     var showCover: Bool = true
+    /// 批量选择态：左侧出勾选圈，整行点击由调用方决定是「播放」还是「勾选」
+    var selecting: Bool = false
+    var selected: Bool = false
     var onTap: () -> Void
 
     // 不再整行订阅 MusicEngine：它每 0.25 秒发一次 time，一屏二十行就是每 0.25 秒
@@ -198,6 +201,7 @@ struct SongRow: View {
     @State private var isFav = false
     @State private var isOffline = false
     @State private var dlFrac: Double? = nil
+    @State private var showingAdd = false
 
     var body: some View {
         Button {
@@ -205,6 +209,13 @@ struct SongRow: View {
             onTap()
         } label: {
             HStack(spacing: 11) {
+                if selecting {
+                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: Theme.size(19)))
+                        .foregroundStyle(selected ? Theme.tint : Theme.label3)
+                        .transition(.opacity)
+                }
+
                 if let index {
                     Text("\(index + 1)")
                         .font(.system(size: Theme.size(14), weight: .medium).monospacedDigit())
@@ -241,6 +252,11 @@ struct SongRow: View {
                         sync()
                     } label: {
                         Label(Library.shared.isFavorite(song) ? "取消收藏" : "收藏", systemImage: "heart")
+                    }
+                    Button {
+                        showingAdd = true
+                    } label: {
+                        Label("加入歌单", systemImage: "text.badge.plus")
                     }
                     Button {
                         MusicEngine.shared.playNext(song)
@@ -280,6 +296,11 @@ struct SongRow: View {
                 Label(Library.shared.isFavorite(song) ? "取消收藏" : "收藏", systemImage: "heart")
             }
             Button {
+                showingAdd = true
+            } label: {
+                Label("加入歌单", systemImage: "text.badge.plus")
+            }
+            Button {
                 MusicEngine.shared.playNext(song)
                 Haptics.tap()
             } label: {
@@ -297,6 +318,9 @@ struct SongRow: View {
             }
         }
         .onAppear { sync() }
+        .sheet(isPresented: $showingAdd) {
+            AddToPlaylistSheet(song: song).presentationDetents([.medium])
+        }
         .onReceive(MusicEngine.shared.$index) { _ in sync() }
         .onReceive(MusicEngine.shared.$isPlaying) { _ in sync() }
         .onReceive(MusicEngine.shared.$queue) { _ in sync() }

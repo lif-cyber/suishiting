@@ -808,11 +808,25 @@ struct PlayerView: View {
 // MARK: - 加入歌单
 
 struct AddToPlaylistSheet: View {
-    var song: Song?
+    /// 一次可以带一批：搜索页勾了几十首也走得同一张表
+    var songs: [Song]
     @ObservedObject private var library = Library.shared
     @ObservedObject private var volumes = VolumeWatcher.shared
     @Environment(\.dismiss) private var dismiss
     @State private var draft = ""
+
+    init(song: Song?) {
+        self.songs = song.map { [$0] } ?? []
+    }
+
+    init(songs: [Song]) {
+        self.songs = songs
+    }
+
+    /// 一首时照旧只写歌名，多首时标题里带上首数，避免以为只加了一首
+    private var title: String {
+        songs.count > 1 ? "加入歌单（\(songs.count) 首）" : "加入歌单"
+    }
 
     var body: some View {
         NavigationStack {
@@ -823,7 +837,8 @@ struct AddToPlaylistSheet: View {
                     }
                     ForEach(library.playlists) { p in
                         Button {
-                            if let s = song { library.add(s, toPlaylist: p.id) }
+                            library.add(songs, toPlaylist: p.id)
+                            Haptics.success()
                             dismiss()
                         } label: {
                             HStack {
@@ -843,8 +858,8 @@ struct AddToPlaylistSheet: View {
                         Button("创建") {
                             let n = draft.trimmingCharacters(in: .whitespacesAndNewlines)
                             guard !n.isEmpty else { return }
-                            let p = library.createPlaylist(named: n)
-                            if let s = song { library.add(s, toPlaylist: p.id) }
+                            library.createPlaylist(named: n, songs: songs)
+                            Haptics.success()
                             draft = ""
                             dismiss()
                         }
@@ -852,7 +867,7 @@ struct AddToPlaylistSheet: View {
                     }
                 }
             }
-            .navigationTitle("加入歌单")
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {

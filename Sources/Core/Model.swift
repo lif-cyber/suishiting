@@ -426,6 +426,18 @@ final class Library: ObservableObject {
         return true
     }
 
+    /// 批量收藏：一次写盘，返回真正新增的首数（已在收藏里的跳过）
+    @discardableResult
+    func addFavorites(_ songs: [Song]) -> Int {
+        var known = Set(favorites.map { $0.dedupeKey })
+        var added: [Song] = []
+        for s in songs where known.insert(s.dedupeKey).inserted { added.append(s) }
+        guard !added.isEmpty else { return 0 }
+        favorites.insert(contentsOf: added, at: 0)
+        flush()
+        return added.count
+    }
+
     // MARK: 最近播放
     func pushRecent(_ song: Song) {
         recent.removeAll { $0.dedupeKey == song.dedupeKey }
@@ -436,7 +448,16 @@ final class Library: ObservableObject {
 
     // MARK: 歌单
     func createPlaylist(named name: String) -> Playlist {
-        let p = Playlist(name: name)
+        createPlaylist(named: name, songs: [])
+    }
+
+    /// 一键建歌单：直接把一批歌塞进新歌单，省掉「先建、再一首首加」两步
+    @discardableResult
+    func createPlaylist(named name: String, songs: [Song]) -> Playlist {
+        var seen = Set<String>()
+        var picked: [Song] = []
+        for s in songs where seen.insert(s.dedupeKey).inserted { picked.append(s) }
+        let p = Playlist(name: name, songs: picked)
         playlists.insert(p, at: 0)
         flush()
         return p
@@ -448,10 +469,21 @@ final class Library: ObservableObject {
     }
 
     func add(_ song: Song, toPlaylist id: String) {
-        guard let i = playlists.firstIndex(where: { $0.id == id }) else { return }
-        guard !playlists[i].songs.contains(where: { $0.dedupeKey == song.dedupeKey }) else { return }
-        playlists[i].songs.append(song)
-        flush()
+        add([song], toPlaylist: id)
+    }
+
+    /// 批量加入：同一批里重复的歌、歌单里已有的歌都跳过，返回真正新增的首数
+    @discardableResult
+    func add(_ songs: [Song], toPlaylist id: String) -> Int {
+        guard let i = playlists.firstIndex(where: { $0.id == id }) else { return 0 }
+        var known = Set(playlists[i].songs.map { $0.dedupeKey })
+        var added = 0
+        for s in songs where known.insert(s.dedupeKey).inserted {
+            playlists[i].songs.append(s)
+            added += 1
+        }
+        if added > 0 { flush() }
+        return added
     }
 
     func remove(_ song: Song, fromPlaylist id: String) {

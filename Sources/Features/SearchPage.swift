@@ -25,6 +25,13 @@ struct SearchPage: View {
     @State private var autoSearchTask: Task<Void, Never>?
     @State private var remoteWords: [String] = []
 
+    // 批量：搜一个歌手会出来几十首，一首首点「收藏」太笨；这里给全选 + 一次入单
+    @State private var selecting = false
+    @State private var picked = Set<String>()
+    @State private var showingBatchAdd = false
+    @State private var askingNewName = false
+    @State private var newName = ""
+
     @FocusState private var focused: Bool
     @ObservedObject private var library = Library.shared
     @ObservedObject private var router = AppRouter.shared
@@ -296,41 +303,201 @@ struct SearchPage: View {
     }
 
     private var resultList: some View {
-        ScrollView {
-            LazyVStack(spacing: 0) {
-                ForEach(Array(results.enumerated()), id: \.element.id) { pair in
-                    SongRow(song: pair.element, index: pair.offset) {
-                        library.recordSearchSong(pair.element)
-                        MusicEngine.shared.play(results, startAt: pair.offset)
+        VStack(spacing: 0) {
+            resultBar
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(results.enumerated()), id: \.element.id) { pair in
+                        let s = pair.element
+                        SongRow(
+                            song: s,
+                            index: pair.offset,
+                            selecting: selecting,
+                            selected: picked.contains(s.dedupeKey)
+                        ) {
+                            if selecting {
+                                Haptics.selection()
+                                togglePick(s)
+                            } else {
+                                library.recordSearchSong(s)
+                                MusicEngine.shared.play(results, startAt: pair.offset)
+                            }
+                        }
+                        if pair.offset < results.count - 1 {
+                            Divider().background(Theme.sep).padding(.leading, selecting ? 56 : 22)
+                        }
                     }
-                    if pair.offset < results.count - 1 {
-                        Divider().background(Theme.sep).padding(.leading, 22)
+
+                    if hasMore {
+                        Button { loadMore() } label: {
+                            HStack(spacing: 6) {
+                                if loadingMore {
+                                    ProgressView().scaleEffect(0.8)
+                                }
+                                Text(loadingMore ? "加载中…" : "加载更多")
+                                    .font(.system(size: Theme.size(13), weight: .medium))
+                            }
+                            .foregroundStyle(Theme.label2)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 44)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(loadingMore)
                     }
                 }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 16)
+            }
+            .scrollIndicators(.hidden)
+            .scrollDismissesKeyboard(.immediately)
+        }
+        // 选择态从底部浮一条操作栏，不挤掉列表本身
+        .safeAreaInset(edge: .bottom) {
+            if selecting { batchBar }
+        }
+        .sheet(isPresented: $showingBatchAdd) {
+            AddToPlaylistSheet(songs: pickedSongs).presentationDetents([.medium, .large])
+        }
+        // 加完就收起选择态，免得多勾了一次还要手动点「完成」
+        .onChange(of: showingBatchAdd) { _, open in
+            if !open, selecting {
+                selecting = false
+                picked.removeAll()
+            }
+        }
+        .alert("新建歌单", isPresented: $askingNewName) {
+            TextField("歌单名", text: $newName)
+            Button("创建") { createFromAll() }
+            Button("取消", role: .cancel) { newName = "" }
+        } message: {
+            Text("把当前 \(results.count) 首存成一个新歌单")
+        }
+    }
 
-                if hasMore {
-                    Button { loadMore() } label: {
-                        HStack(spacing: 6) {
-                            if loadingMore {
-                                ProgressView().scaleEffect(0.8)
-                            }
-                            Text(loadingMore ? "加载中…" : "加载更多")
-                                .font(.system(size: Theme.size(13), weight: .medium))
-                        }
-                        .foregroundStyle(Theme.label2)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 44)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(loadingMore)
+    /// 结果区顶端那一条：首数 + 选择开关 + 全部操作菜单
+    private var resultBar: some View {
+        HStack(spacing: 12) {
+            Text("共 \(results.count) 首")
+                .font(.system(size: Theme.size(12)))
+                .foregroundStyle(Theme.label3)
+
+            Spacer(minLength: 4)
+
+            Menu {
+                Button {
+                    library.createPlaylist(named: defaultName, songs: results)
+                    Haptics.success()
+                } label: {
+                    Label("存成新歌单「\(defaultName)」", systemImage: "plus.rectangle.on.folder")
+                }
+                Button {
+                    library.addFavorites(results)
+                    Haptics.success()
+                } label: {
+                    Label("全部收藏", systemImage: "heart")
+                }
+                Button {
+                    newName = defaultName
+                    askingNewName = true
+                } label: {
+                    Label("新歌单并起名…", systemImage: "square.and.pencil")
+                }
+                Button {
+                    showingBatchAdd = true
+                } label: {
+                    Label("全部加入歌单…", systemImage: "text.badge.plus")
+                }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+                    .font(.system(size: Theme.size(17)))
+                    .foregroundStyle(Theme.label2)
+                    .frame(width: 30, height: 30)
+                    .contentShape(Rectangle())
+            }
+
+            Button(selecting ? "完成" : "选择") {
+                Haptics.tap()
+                if selecting {
+                    selecting = false
+                    picked.removeAll()
+                } else {
+                    selecting = true
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 16)
+            .font(.system(size: Theme.size(13), weight: .medium))
+            .foregroundStyle(Theme.tint)
         }
-        .scrollIndicators(.hidden)
-        .scrollDismissesKeyboard(.immediately)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
+    }
+
+    private var batchBar: some View {
+        HStack(spacing: 10) {
+            Button(picked.count == results.count ? "取消全选" : "全选") {
+                Haptics.selection()
+                if picked.count == results.count {
+                    picked.removeAll()
+                } else {
+                    picked = Set(results.map { $0.dedupeKey })
+                }
+            }
+            .font(.system(size: Theme.size(14), weight: .medium))
+            .foregroundStyle(Theme.label)
+
+            Spacer(minLength: 0)
+
+            Text("已选 \(picked.count)")
+                .font(.system(size: Theme.size(12)))
+                .foregroundStyle(Theme.label3)
+
+            Button {
+                Haptics.tap()
+                showingBatchAdd = true
+            } label: {
+                Text("加入歌单")
+                    .font(.system(size: Theme.size(14), weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 16)
+                    .frame(height: 36)
+                    .background(Capsule().fill(Theme.tint))
+            }
+            .buttonStyle(.plain)
+            .disabled(picked.isEmpty)
+            .opacity(picked.isEmpty ? 0.45 : 1)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 6)
+        .background(.ultraThinMaterial)
+        .overlay(alignment: .top) {
+            Divider()
+        }
+    }
+
+    private var pickedSongs: [Song] {
+        results.filter { picked.contains($0.dedupeKey) }
+    }
+
+    /// 一键建歌单的默认名：直接用搜的词，比如搜「周杰伦」→「周杰伦」
+    private var defaultName: String {
+        let k = lastKeyword.trimmingCharacters(in: .whitespacesAndNewlines)
+        return k.isEmpty ? "新歌单" : k
+    }
+
+    private func togglePick(_ s: Song) {
+        if picked.contains(s.dedupeKey) { picked.remove(s.dedupeKey) } else { picked.insert(s.dedupeKey) }
+    }
+
+    /// 确认新建后把结果全部塞进新歌单，并退出选择态
+    private func createFromAll() {
+        let n = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        newName = ""
+        guard !n.isEmpty else { return }
+        library.createPlaylist(named: n, songs: results)
+        Haptics.success()
+        selecting = false
+        picked.removeAll()
     }
 
     @ViewBuilder
@@ -455,6 +622,9 @@ struct SearchPage: View {
         searching = true
         searched = true
         results = []
+        // 换了关键词，上一轮的勾选就作废；否则会把「上一批的勾」加进新结果里
+        selecting = false
+        picked.removeAll()
         page = 1
         hasMore = true
         lastKeyword = key
