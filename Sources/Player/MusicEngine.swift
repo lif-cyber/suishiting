@@ -1114,12 +1114,17 @@ final class MusicEngine: NSObject, ObservableObject {
     /// 之前这个入口根本没被任何人调用（resumeFromRestore 搜遍全工程只有定义、没有调用），
     /// 所以「启动自动播放」一直在设置里亮着、实际冷启动后一声不出。
     /// 现在的规则：
-    ///   1. 设置里选了「启动时播放」的榜单 → 直接拉这个榜（每日固定的热歌榜）从头放；
-    ///   2. 没选榜单且「启动自动播放」开着 → 接着上次那首和进度；
+    ///   1. 设置里选了「启动时播放」的目标 → 直接按它装队列从头放：
+    ///      平台榜单（每日热歌榜）、我的收藏、最近播放、本地音乐、自己建的任意歌单；
+    ///   2. 没选目标且「启动自动播放」开着 → 接着上次那首和进度；
     ///   3. 都没有 → 什么都不做，只是把界面恢复出来。
     func launchAutoPlay() async {
-        let prefs = Library.shared.prefs
-        if let chart = LaunchChart.resolve(prefs.launchPlaylist) {
+        let lib = Library.shared
+        let prefs = lib.prefs
+        let target = LaunchChart.source(prefs.launchPlaylist)
+
+        switch target {
+        case .chart(let chart):
             let songs = await Charts.songs(chart, offset: 0, limit: 40)
             if !songs.isEmpty {
                 play(songs)
@@ -1127,7 +1132,31 @@ final class MusicEngine: NSObject, ObservableObject {
             }
             // 榜单没取到（源挂了/超时）：退回到「接着上次」，别让用户打开就是空白
             errorText = "启动歌单「\(chart.name)」没取到歌，已退回到上次播放"
+
+        case .favorites:
+            if !lib.favorites.isEmpty { play(lib.favorites); return }
+            errorText = "收藏还是空的，已退回到上次播放"
+
+        case .recent:
+            if !lib.recent.isEmpty { play(lib.recent); return }
+            errorText = "还没有播放记录，已退回到上次播放"
+
+        case .local:
+            if !lib.localSongs.isEmpty { play(lib.localSongs); return }
+            errorText = "本地还没导入歌，已退回到上次播放"
+
+        case .playlist(let p):
+            // 按 id 重新取一次，拿到的是落盘后的最新内容（可能在设置页停留期间被改过）
+            if let fresh = lib.playlists.first(where: { $0.id == p.id }), !fresh.songs.isEmpty {
+                play(fresh.songs)
+                return
+            }
+            errorText = "启动歌单「\(p.name)」还是空的，已退回到上次播放"
+
+        case .resume:
+            break
         }
+
         guard prefs.autoplayOnLaunch else { return }
         resumeFromRestore()
     }

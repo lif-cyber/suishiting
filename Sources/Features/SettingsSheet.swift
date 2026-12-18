@@ -17,6 +17,7 @@ struct SettingsSheet: View {
     }
 
     @State private var tab: Tab = .play
+    @State private var showingLaunchPicker = false
     @State private var probe: [String: SourceProbe.Result] = [:]
     @State private var probing: Set<String> = []
 
@@ -129,6 +130,9 @@ struct SettingsSheet: View {
         .sheet(isPresented: $showingDiag) {
             DiagnosticsView()
         }
+        .sheet(isPresented: $showingLaunchPicker) {
+            LaunchPickerSheet().presentationDetents([.medium, .large])
+        }
     }
 
     // MARK: 播放
@@ -176,40 +180,32 @@ struct SettingsSheet: View {
             }
 
             card {
-                toggle("启动自动播放", "打开就接着上次那首继续", $library.prefs.autoplayOnLaunch)
+                toggle("启动自动播放", "打开 App 就开始放下面那个目标；关掉只恢复界面、不出声", $library.prefs.autoplayOnLaunch)
                 Divider().background(Theme.sep)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("启动时播放")
-                        .font(.system(size: Theme.size(15)))
-                        .foregroundStyle(Theme.label)
-                    Text("选一个榜单，每次打开 App 就从它第一首开始放；选「继续上次播放」就接上一首和进度。")
-                        .font(.system(size: Theme.size(11)))
-                        .foregroundStyle(Theme.label2)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 6) {
-                        ForEach(LaunchChart.options) { opt in
-                            Button {
-                                library.prefs.launchPlaylist = opt.id
-                                library.flush()
-                            } label: {
-                                Text(opt.title)
-                                    .font(.system(size: Theme.size(12), weight: library.prefs.launchPlaylist == opt.id ? .semibold : .regular))
-                                    .foregroundStyle(library.prefs.launchPlaylist == opt.id ? .white : Theme.label)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 8)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                            .fill(library.prefs.launchPlaylist == opt.id
-                                                  ? AnyShapeStyle(Theme.tint)
-                                                  : AnyShapeStyle(Theme.fill))
-                                    )
-                            }
-                            .buttonStyle(.plain)
+                Button {
+                    Haptics.tap()
+                    showingLaunchPicker = true
+                } label: {
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("启动时播放")
+                                .font(.system(size: Theme.size(15)))
+                                .foregroundStyle(Theme.label)
+                            Text("现在是：\(LaunchChart.title(library.prefs.launchPlaylist))")
+                                .font(.system(size: Theme.size(11)))
+                                .foregroundStyle(Theme.label2)
                         }
+                        Spacer(minLength: 6)
+                        Text("更改")
+                            .font(.system(size: Theme.size(13)))
+                            .foregroundStyle(Theme.tint)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: Theme.size(12), weight: .semibold))
+                            .foregroundStyle(Theme.label3)
                     }
-                    .padding(.top, 2)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
                 .padding(.vertical, 11)
                 Divider().background(Theme.sep)
                 toggle("使用动态背景", "跟着当前封面缓慢流动的模糊底图", $library.prefs.dynamicBackground)
@@ -841,6 +837,88 @@ private struct ChipPublic: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
                 .background(Capsule().fill(on ? AnyShapeStyle(Theme.tint) : AnyShapeStyle(Theme.bg)))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+
+// MARK: - 启动时播放的选择器
+
+/// 用系统 List + 勾选，把「打开 App 先放什么」摊开给用户挑：
+/// 接着上次 / 我的收藏 / 最近播放 / 我的歌单（逐个）/ 本地音乐 / 平台热歌榜。
+struct LaunchPickerSheet: View {
+    @ObservedObject private var library = Library.shared
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    row(id: "", title: "继续上次播放", detail: "接上一首的位置和进度")
+                } footer: {
+                    Text("选中后，每次打开 App 就从这里从头开始放。曲库是空的会自动退回到上次播放。")
+                }
+
+                Section("我的") {
+                    row(id: "fav", title: "我的收藏", detail: "\(library.favorites.count) 首")
+                    row(id: "recent", title: "最近播放", detail: "\(library.recent.count) 首")
+                    row(id: "local", title: "本地音乐", detail: "\(library.localSongs.count) 首")
+                }
+
+                Section("我的歌单") {
+                    if library.playlists.isEmpty {
+                        Text("还没有歌单").foregroundStyle(Theme.label3)
+                    }
+                    ForEach(library.playlists) { p in
+                        row(id: "playlist:\(p.id)", title: p.name, detail: "\(p.songs.count) 首")
+                    }
+                }
+
+                Section("热门榜单") {
+                    ForEach(LaunchChart.charts) { c in
+                        row(id: c.id, title: c.title, detail: "每天更新")
+                    }
+                }
+            }
+            .navigationTitle("启动时播放")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("完成") { dismiss() }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func row(id: String, title: String, detail: String) -> some View {
+        Button {
+            Haptics.selection()
+            library.prefs.launchPlaylist = id
+            // 选了具体目标就顺手把自动播放打开，否则选了不放等于没选
+            library.prefs.autoplayOnLaunch = true
+            library.flush()
+            dismiss()
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: Theme.size(15)))
+                        .foregroundStyle(Theme.label)
+                        .lineLimit(1)
+                    Text(detail)
+                        .font(.system(size: Theme.size(11)))
+                        .foregroundStyle(Theme.label3)
+                }
+                Spacer(minLength: 8)
+                if library.prefs.launchPlaylist == id {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: Theme.size(14), weight: .semibold))
+                        .foregroundStyle(Theme.tint)
+                }
+            }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }

@@ -949,8 +949,13 @@ struct LaunchOption: Identifiable {
 }
 
 enum LaunchChart {
-    static let options: [LaunchOption] = [
-        LaunchOption(id: "", title: "继续上次播放"),
+    /// 现在「启动时播放」不只榜单了：自己的收藏、最近播放、本地音乐、任意歌单都能选。
+    /// 存进 prefs.launchPlaylist 的串形如：
+    ///   "" / "resume"     接着上次
+    ///   "fav" / "recent" / "local"
+    ///   "playlist:<id>"   自己建的歌单
+    ///   "chart:qq:26"     平台榜单
+    static let charts: [LaunchOption] = [
         LaunchOption(id: "chart:qq:26", title: "QQ·热歌榜"),
         LaunchOption(id: "chart:qq:60", title: "抖音热歌榜"),
         LaunchOption(id: "chart:ne:3778678", title: "网易·热歌榜"),
@@ -958,14 +963,67 @@ enum LaunchChart {
         LaunchOption(id: "chart:kg:82831", title: "酷狗·热歌榜")
     ]
 
+    /// 老版本只有榜单 + 空串，这里保持兼容
+    static let options: [LaunchOption] = [LaunchOption(id: "", title: "继续上次播放")] + charts
+
     static func title(_ raw: String) -> String {
-        options.first { $0.id == raw }?.title ?? "继续上次播放"
+        source(raw).title
+    }
+
+    static func source(_ raw: String) -> LaunchSource {
+        switch raw {
+        case "", "resume":
+            return .resume
+        case "fav":
+            return .favorites
+        case "recent":
+            return .recent
+        case "local":
+            return .local
+        default:
+            break
+        }
+        if raw.hasPrefix("playlist:") {
+            let id = String(raw.dropFirst("playlist:".count))
+            if let p = Library.shared.playlists.first(where: { $0.id == id }) {
+                return .playlist(p)
+            }
+            // 歌单被删了：别让启动播放卡死在空目标上，退回接着上次
+            return .resume
+        }
+        if let chart = chartInfo(raw) { return .chart(chart) }
+        return .resume
     }
 
     static func resolve(_ raw: String) -> ChartInfo? {
+        chartInfo(raw)
+    }
+
+    private static func chartInfo(_ raw: String) -> ChartInfo? {
         guard raw.hasPrefix("chart:") else { return nil }
         let id = String(raw.dropFirst("chart:".count))
         guard let plat = id.split(separator: ":").first.map(String.init) else { return nil }
         return Charts.list(plat).first { $0.id == id }
+    }
+}
+
+/// 启动时从哪儿开始放
+enum LaunchSource {
+    case resume
+    case favorites
+    case recent
+    case local
+    case playlist(Playlist)
+    case chart(ChartInfo)
+
+    var title: String {
+        switch self {
+        case .resume: return "继续上次播放"
+        case .favorites: return "我的收藏"
+        case .recent: return "最近播放"
+        case .local: return "本地音乐"
+        case .playlist(let p): return p.name
+        case .chart(let c): return c.name
+        }
     }
 }
