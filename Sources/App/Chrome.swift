@@ -101,7 +101,7 @@ struct MiniPill: View {
                 Image(systemName: engine.isPlaying ? "pause.fill" : "play.fill")
                     .font(.system(size: Theme.size(14), weight: .semibold))
                     .foregroundStyle(Theme.label)
-                    .frame(width: 28, height: 28)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -152,7 +152,7 @@ struct MiniBar: View {
     private let thumbSide: CGFloat = 36
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 6) {
             // 「点整条进播放页」必须用 Button，不能用 onTapGesture：
             // tabViewBottomAccessory 是系统托管的容器，普通手势识别器在里面
             // 收不到 touch（表现就是点了完全没反应）；Button 走的是 UIControl
@@ -201,57 +201,64 @@ struct MiniBar: View {
             .buttonStyle(.plain)
             .disabled(engine.current == nil)
 
-            // 播放列表
-            Button {
-                guard engine.current != nil else { return }
-                onOpenQueue()
-            } label: {
-                Image(systemName: "music.note.list")
-                    .font(.system(size: Theme.size(14)))
-                    .foregroundStyle(Theme.label)
-                    .frame(width: 28, height: 32)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(engine.current == nil)
-
-            Button {
-                guard engine.current != nil else { return }
-                engine.toggle()
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            } label: {
-                Group {
-                    if engine.isLoading {
-                        ProgressView().tint(Theme.label)
-                    } else {
-                        Image(systemName: engine.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: Theme.size(16)))
-                            .foregroundStyle(Theme.label)
-                    }
+            // 右侧三键：图标大小不变，命中区统一撑到 44pt，手指不用瞄准
+            HStack(spacing: 0) {
+                // 播放列表
+                Button {
+                    guard engine.current != nil else { return }
+                    onOpenQueue()
+                } label: {
+                    Image(systemName: "music.note.list")
+                        .font(.system(size: Theme.size(14)))
+                        .foregroundStyle(Theme.label)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
-                .frame(width: 32, height: 32)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(engine.current == nil)
+                .buttonStyle(.plain)
+                .disabled(engine.current == nil)
+                .accessibilityLabel("播放队列")
 
-            // 下一曲
-            Button {
-                guard engine.current != nil else { return }
-                engine.next()
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            } label: {
-                Image(systemName: "forward.fill")
-                    .font(.system(size: Theme.size(14)))
-                    .foregroundStyle(Theme.label)
-                    .frame(width: 28, height: 32)
+                Button {
+                    guard engine.current != nil else { return }
+                    engine.toggle()
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                } label: {
+                    Group {
+                        if engine.isLoading {
+                            ProgressView().tint(Theme.label)
+                        } else {
+                            Image(systemName: engine.isPlaying ? "pause.fill" : "play.fill")
+                                .font(.system(size: Theme.size(16)))
+                                .foregroundStyle(Theme.label)
+                        }
+                    }
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(engine.current == nil)
+                .accessibilityLabel(engine.isPlaying ? "暂停" : "播放")
+
+                // 下一曲
+                Button {
+                    guard engine.current != nil else { return }
+                    engine.next()
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                } label: {
+                    Image(systemName: "forward.fill")
+                        .font(.system(size: Theme.size(14)))
+                        .foregroundStyle(Theme.label)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(engine.current == nil)
+                .accessibilityLabel("下一首")
             }
-            .buttonStyle(.plain)
-            .disabled(engine.current == nil)
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 4)
+        .padding(.leading, 6)
+        .padding(.trailing, 2)
+        .padding(.vertical, 0)
         .glassSurface(RoundedRectangle(cornerRadius: 20, style: .continuous), enabled: glass)
         .overlay(alignment: .bottom) {
             progressLine

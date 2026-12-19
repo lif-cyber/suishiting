@@ -285,6 +285,7 @@ struct SongRow: View {
                         .font(.system(size: Theme.size(14), weight: .semibold))
                         .foregroundStyle(Theme.label3)
                         .frame(width: 28, height: 28)
+                        .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
                 // 菜单内部的项保持系统样式，别也套一层按压高亮
@@ -765,6 +766,8 @@ struct HomeView: View {
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
                                 .fill(Theme.bg2)
                         )
+                        .padding(.vertical, 3)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
@@ -785,6 +788,8 @@ struct HomeView: View {
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
                             .strokeBorder(Theme.sep, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
                     )
+                    .padding(.vertical, 3)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
@@ -1538,6 +1543,8 @@ struct RankView: View {
                                         RoundedRectangle(cornerRadius: 14, style: .continuous)
                                             .fill(plat == p.id ? Theme.tint.opacity(0.12) : Theme.bg2)
                                     )
+                                    .padding(.vertical, 3)
+                                    .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
                             }

@@ -120,17 +120,23 @@ struct PlayerView: View {
 
     private var topPill: some View {
         Button { close() } label: {
-            Color.clear
-                .frame(width: 60, height: 28)
-                .glassSurface(Capsule(style: .continuous))
-                .overlay(
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: Theme.size(13), weight: .semibold))
-                        .foregroundStyle(Theme.label2)
-                )
+            ZStack {
+                Color.clear
+                    .frame(width: 60, height: 28)
+                    .glassSurface(Capsule(style: .continuous))
+                    .overlay(
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: Theme.size(13), weight: .semibold))
+                            .foregroundStyle(Theme.label2)
+                    )
+            }
+            // 视觉不变，热区撑到 44pt，单手更容易按到
+            .frame(width: 64, height: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(SpringPressStyle(pressed: 0.92))
-        .padding(.top, 8)
+        .accessibilityLabel("收起播放页")
+        .padding(.top, 4)
     }
 
     // MARK: 主区
@@ -147,6 +153,13 @@ struct PlayerView: View {
                         .shadow(color: .black.opacity(0.18), radius: 24, y: 12)
                         .offset(x: swipeX)
                         .scaleEffect(1 - min(abs(swipeX) / 2600, 0.05))
+                        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        // 点封面回到歌词：和下面图标行的「A」是同一个开关，不用再低头找小图标
+                        .onTapGesture {
+                            Haptics.tap()
+                            withAnimation(.easeInOut(duration: 0.25)) { showingLyrics = true }
+                        }
+                        .accessibilityLabel("显示歌词")
                         .simultaneousGesture(trackSwipe)
                     Spacer(minLength: 0)
                 }
@@ -357,6 +370,8 @@ struct PlayerView: View {
                 Image(systemName: showingLyrics ? "text.alignleft" : "textformat.size")
                     .font(.system(size: Theme.size(15), weight: .medium))
                     .foregroundStyle(Theme.label2)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(showingLyrics ? "关闭歌词" : "显示歌词")
@@ -366,7 +381,9 @@ struct PlayerView: View {
             Button { cycleRate(); Haptics.selection() } label: {
                 Text(rateLabel)
                     .font(.system(size: Theme.size(14), weight: .semibold))
-                    .foregroundStyle(engine.rate == 1.0 ? Theme.label2 : Theme.blue)
+                    .foregroundStyle(engine.rate == 1.0 ? Theme.label2 : accent)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("播放速度 \(String(format: "%.2g", engine.rate)) 倍")
@@ -376,7 +393,9 @@ struct PlayerView: View {
             Button { Haptics.selection(); engine.mode = engine.mode == .shuffle ? .loop : .shuffle } label: {
                 Image(systemName: "shuffle")
                     .font(.system(size: Theme.size(15), weight: .medium))
-                    .foregroundStyle(engine.mode == .shuffle ? Theme.blue : Theme.label2)
+                    .foregroundStyle(engine.mode == .shuffle ? accent : Theme.label2)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(engine.mode == .shuffle ? "随机播放，点击关闭" : "顺序播放，点击开启随机")
@@ -396,7 +415,9 @@ struct PlayerView: View {
             } label: {
                 Image(systemName: engine.sleepDeadline == nil ? "moon" : "moon.fill")
                     .font(.system(size: Theme.size(15), weight: .medium))
-                    .foregroundStyle(engine.sleepDeadline == nil ? Theme.label2 : Theme.blue)
+                    .foregroundStyle(engine.sleepDeadline == nil ? Theme.label2 : accent)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .accessibilityLabel(engine.sleepDeadline == nil ? "睡眠定时" : "睡眠定时已开启")
 
@@ -414,13 +435,15 @@ struct PlayerView: View {
                 Image(systemName: "list.bullet")
                     .font(.system(size: Theme.size(15), weight: .medium))
                     .foregroundStyle(Theme.label2)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("播放队列")
         }
-        .padding(.horizontal, 26)
-        .padding(.top, 14)
-        .padding(.bottom, 10)
+        .padding(.horizontal, 10)
+        .padding(.top, 2)
+        .padding(.bottom, 0)
     }
 
     /// 离线缓存按钮：未缓存=下载；下载中=环形进度，点一下取消；已缓存=蓝色实心，点一下删除
@@ -446,14 +469,14 @@ struct PlayerView: View {
                     if offline.isCached(s) {
                         Image(systemName: "arrow.down.circle.fill")
                             .font(.system(size: Theme.size(15), weight: .medium))
-                            .foregroundStyle(Theme.blue)
+                            .foregroundStyle(accent)
                     } else if offline.isDownloading(s) {
                         ZStack {
                             Circle()
                                 .stroke(Theme.label3.opacity(0.35), lineWidth: 1.6)
                             Circle()
                                 .trim(from: 0, to: max(0.04, offline.fraction(s) ?? 0))
-                                .stroke(Theme.blue, style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+                                .stroke(accent, style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
                                 .rotationEffect(.degrees(-90))
                         }
                         .frame(width: 15, height: 15)
@@ -463,6 +486,8 @@ struct PlayerView: View {
                             .foregroundStyle(Theme.label2)
                     }
                 }
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(offline.isCached(s) ? "已离线缓存，点击删除" : "下载到本机离线听")
@@ -491,7 +516,7 @@ struct PlayerView: View {
                         }
                     }
                 )
-                .tint(Theme.blue)
+                .tint(accent)
 
                 Text(Self.mmss(engine.duration))
                     .font(.system(size: Theme.size(11)).monospacedDigit())
@@ -761,8 +786,10 @@ struct PlayerView: View {
                 .overlay(
                     Image(systemName: icon)
                         .font(.system(size: Theme.size(15), weight: .semibold))
-                        .foregroundStyle(on ? Theme.tint : Theme.label)
+                        .foregroundStyle(on ? accent : Theme.label)
                 )
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(SpringPressStyle(pressed: 0.88))
     }
