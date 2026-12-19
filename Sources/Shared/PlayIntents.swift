@@ -119,8 +119,9 @@ struct PreviousTrackIntent: AudioPlaybackIntent {
 struct SuishitingShortcuts: AppShortcutsProvider {
     static var shortcutTileColor: ShortcutTileColor = .red
 
+    // 显式 return 一个数组，不依赖 @AppShortcutsBuilder 的作用域推断
     static var appShortcuts: [AppShortcut] {
-        [
+        return [
         AppShortcut(
             intent: ShuffleAllIntent(),
             phrases: [
