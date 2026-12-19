@@ -8,6 +8,7 @@ import WidgetKit
 struct SuishitingWidgets: WidgetBundle {
     var body: some Widget {
         NowPlayingLiveActivity()
+        HomeQuickWidget()
     }
 }
 

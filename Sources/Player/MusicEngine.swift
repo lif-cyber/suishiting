@@ -1199,6 +1199,54 @@ final class MusicEngine: NSObject, ObservableObject {
         }
     }
 
+    // MARK: - Siri / 快捷指令 / 主屏小组件
+
+    /// 语音或小组件触发的动作。规则都收在这里，Intent 那边只负责转发。
+    func performShortcut(_ action: PlayShortcutAction) {
+        let lib = Library.shared
+        switch action {
+        case .favorites:
+            guard !lib.favorites.isEmpty else { errorText = "收藏里还没有歌"; return }
+            play(lib.favorites, startAt: 0)
+        case .recent:
+            guard !lib.recent.isEmpty else { errorText = "还没有最近播放记录"; return }
+            play(lib.recent, startAt: 0)
+        case .shuffleAll:
+            // 收藏 + 最近播放 + 所有歌单去重凑一池，切随机模式从随机位置起播
+            var seen = Set<String>()
+            var pool: [Song] = []
+            for list in [lib.favorites, lib.recent] + lib.playlists.map({ $0.songs }) {
+                for s in list where seen.insert(s.dedupeKey).inserted { pool.append(s) }
+            }
+            guard !pool.isEmpty else { errorText = "收藏、最近播放和歌单里还没有歌"; return }
+            mode = .shuffle
+            play(pool, startAt: Int.random(in: 0..<pool.count))
+        case .resume:
+            if current != nil {
+                // 冷启动只恢复了队列，播放器里还没装 item：按上次进度重新载入并起播
+                if player.currentItem == nil {
+                    let t = time
+                    loadCurrent(autoPlay: true)
+                    if t > 0 { seek(to: t) }
+                } else if !isPlaying {
+                    resume()
+                }
+            } else if !lib.recent.isEmpty {
+                play(lib.recent, startAt: 0)
+            } else if !lib.favorites.isEmpty {
+                play(lib.favorites, startAt: 0)
+            } else {
+                errorText = "还没有可以接着放的歌"
+            }
+        case .pause:
+            if isPlaying { pause() }
+        case .next:
+            if !queue.isEmpty { next() }
+        case .previous:
+            if !queue.isEmpty { previous() }
+        }
+    }
+
     /// 冷启动后点了播放：把恢复的队列从上次位置接上
     func resumeFromRestore() {
         guard current != nil, player.currentItem == nil else { return }
