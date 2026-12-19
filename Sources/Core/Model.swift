@@ -438,11 +438,28 @@ final class Library: ObservableObject {
         return added.count
     }
 
+    /// 批量取消收藏：一次写盘，返回真正移除的首数
+    @discardableResult
+    func removeFavorites(_ songs: [Song]) -> Int {
+        let gone = Set(songs.map { $0.dedupeKey })
+        let before = favorites.count
+        favorites.removeAll { gone.contains($0.dedupeKey) }
+        let removed = before - favorites.count
+        if removed > 0 { flush() }
+        return removed
+    }
+
     // MARK: 最近播放
     func pushRecent(_ song: Song) {
         recent.removeAll { $0.dedupeKey == song.dedupeKey }
         recent.insert(song, at: 0)
         if recent.count > 200 { recent.removeLast(recent.count - 200) }
+        Store.save(recent, recentFile)
+    }
+
+    func clearRecent() {
+        guard !recent.isEmpty else { return }
+        recent = []
         Store.save(recent, recentFile)
     }
 
@@ -490,5 +507,27 @@ final class Library: ObservableObject {
         guard let i = playlists.firstIndex(where: { $0.id == id }) else { return }
         playlists[i].songs.removeAll { $0.dedupeKey == song.dedupeKey }
         flush()
+    }
+
+    /// 批量移出歌单：一次写盘，返回真正移除的首数
+    @discardableResult
+    func remove(_ songs: [Song], fromPlaylist id: String) -> Int {
+        guard let i = playlists.firstIndex(where: { $0.id == id }) else { return 0 }
+        let gone = Set(songs.map { $0.dedupeKey })
+        let before = playlists[i].songs.count
+        playlists[i].songs.removeAll { gone.contains($0.dedupeKey) }
+        let removed = before - playlists[i].songs.count
+        if removed > 0 { flush() }
+        return removed
+    }
+
+    /// 歌单改名：空名直接忽略，返回是否改成功
+    @discardableResult
+    func renamePlaylist(_ id: String, to name: String) -> Bool {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty, let i = playlists.firstIndex(where: { $0.id == id }) else { return false }
+        playlists[i].name = n
+        flush()
+        return true
     }
 }

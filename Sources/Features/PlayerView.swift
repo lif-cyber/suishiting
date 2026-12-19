@@ -810,34 +810,45 @@ struct PlayerView: View {
 struct AddToPlaylistSheet: View {
     /// 一次可以带一批：搜索页勾了几十首也走得同一张表
     var songs: [Song]
+    /// 从某张歌单里把歌「移到别的歌单」时，不再把这张歌单列出来
+    var excluding: String? = nil
+    /// 加完之后的回调：自建歌单页用它在「移到歌单」成功后把歌从原歌单移出
+    var onAdded: (() -> Void)? = nil
     @ObservedObject private var library = Library.shared
     @ObservedObject private var volumes = VolumeWatcher.shared
     @Environment(\.dismiss) private var dismiss
     @State private var draft = ""
 
-    init(song: Song?) {
+    init(song: Song?, excluding: String? = nil, onAdded: (() -> Void)? = nil) {
         self.songs = song.map { [$0] } ?? []
+        self.excluding = excluding
+        self.onAdded = onAdded
     }
 
-    init(songs: [Song]) {
+    init(songs: [Song], excluding: String? = nil, onAdded: (() -> Void)? = nil) {
         self.songs = songs
+        self.excluding = excluding
+        self.onAdded = onAdded
     }
 
     /// 一首时照旧只写歌名，多首时标题里带上首数，避免以为只加了一首
     private var title: String {
-        songs.count > 1 ? "加入歌单（\(songs.count) 首）" : "加入歌单"
+        let base = excluding == nil ? "加入歌单" : "移到歌单"
+        return songs.count > 1 ? "\(base)（\(songs.count) 首）" : base
     }
 
     var body: some View {
         NavigationStack {
             List {
                 Section("已有歌单") {
-                    if library.playlists.isEmpty {
+                    let options = library.playlists.filter { $0.id != excluding }
+                    if options.isEmpty {
                         Text("还没有歌单").foregroundStyle(Theme.label3)
                     }
-                    ForEach(library.playlists) { p in
+                    ForEach(options) { p in
                         Button {
                             library.add(songs, toPlaylist: p.id)
+                            onAdded?()
                             Haptics.success()
                             dismiss()
                         } label: {
@@ -859,6 +870,7 @@ struct AddToPlaylistSheet: View {
                             let n = draft.trimmingCharacters(in: .whitespacesAndNewlines)
                             guard !n.isEmpty else { return }
                             library.createPlaylist(named: n, songs: songs)
+                            onAdded?()
                             Haptics.success()
                             draft = ""
                             dismiss()
@@ -909,7 +921,9 @@ struct QueueSheet: View {
                                 song: song,
                                 number: i + 1,
                                 isCurrent: i == currentIndex,
-                                isPlaying: playing
+                                isPlaying: playing,
+                                onMoveNext: { engine.moveToNext(at: i); Haptics.tap() },
+                                onRemove: { engine.remove(at: IndexSet(integer: i)); Haptics.success() }
                             )
                             .padding(.horizontal, 20)
                             .padding(.vertical, 10)
@@ -1002,6 +1016,10 @@ private struct QueueRow: View {
     let number: Int
     let isCurrent: Bool
     let isPlaying: Bool
+    /// 队列行尾「…」菜单：把这首挪到下一首播 / 直接移出队列。
+    /// 正在播的那首不给这两个操作（移掉它就得立刻换歌，容易手滑打断）。
+    var onMoveNext: (() -> Void)? = nil
+    var onRemove: (() -> Void)? = nil
 
     var body: some View {
         HStack(spacing: 10) {
@@ -1032,6 +1050,28 @@ private struct QueueRow: View {
             Text(PlayerView.mmss(song.duration))
                 .font(.system(size: Theme.size(11)).monospacedDigit())
                 .foregroundStyle(Theme.label3)
+
+            if !isCurrent, onRemove != nil {
+                Menu {
+                    if let onMoveNext {
+                        Button { onMoveNext() } label: {
+                            Label("下一首播放", systemImage: "text.insert")
+                        }
+                    }
+                    if let onRemove {
+                        Button(role: .destructive) { onRemove() } label: {
+                            Label("从队列移除", systemImage: "trash")
+                        }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: Theme.size(14), weight: .semibold))
+                        .foregroundStyle(Theme.label3)
+                        .frame(width: 26, height: 26)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
         }
         .foregroundStyle(Theme.label)
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -268,6 +268,14 @@ struct SongRow: View {
                     } label: {
                         Label("添加到队列末尾", systemImage: "text.append")
                     }
+                    if !song.artist.isEmpty, song.source != "local" {
+                        Button {
+                            AppRouter.shared.searchSeed = song.artist
+                            AppRouter.shared.tab = .search
+                        } label: {
+                            Label("找这位歌手的歌", systemImage: "magnifyingglass")
+                        }
+                    }
                     if song.source != "local" {
                         Divider()
                         offlineMenuButton
@@ -311,6 +319,14 @@ struct SongRow: View {
                 Haptics.tap()
             } label: {
                 Label("添加到队列末尾", systemImage: "text.append")
+            }
+            if !song.artist.isEmpty, song.source != "local" {
+                Button {
+                    AppRouter.shared.searchSeed = song.artist
+                    AppRouter.shared.tab = .search
+                } label: {
+                    Label("找这位歌手的歌", systemImage: "magnifyingglass")
+                }
             }
             if song.source != "local" {
                 Divider()
@@ -481,6 +497,108 @@ struct PlaylistCard: View {
                 .foregroundStyle(Theme.label3)
                 .lineLimit(1)
         }
+    }
+}
+
+// MARK: - 「存为歌单」按钮（榜单 / 推荐歌单 / 心情电台共用）
+
+/// 详情页通用的「存为歌单」菜单：全部收藏、存成以页面名命名的新歌单、或自己起名。
+/// 搜索页的整批结果能一键入单，榜单和推荐歌单之前没有入口，看到好歌单只能干看着。
+struct SaveAllButton: View {
+    let songs: [Song]
+    let defaultName: String
+    @ObservedObject private var library = Library.shared
+    @State private var asking = false
+
+    private var cleanName: String {
+        let n = defaultName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return n.isEmpty ? "新歌单" : n
+    }
+
+    var body: some View {
+        Menu {
+            Button {
+                _ = library.addFavorites(songs)
+                Haptics.success()
+            } label: {
+                Label("全部收藏（\(songs.count) 首）", systemImage: "heart")
+            }
+            Button {
+                _ = library.createPlaylist(named: cleanName, songs: songs)
+                Haptics.success()
+            } label: {
+                Label("存成新歌单「\(cleanName)」", systemImage: "plus.rectangle.on.folder")
+            }
+            Button {
+                asking = true
+            } label: {
+                Label("新歌单并起名…", systemImage: "square.and.pencil")
+            }
+        } label: {
+            Image(systemName: "plus.rectangle.on.folder")
+                .font(.system(size: Theme.size(14), weight: .semibold))
+                .foregroundStyle(Theme.label)
+                .frame(width: 44, height: 34)
+                .background(Capsule().fill(Theme.fill))
+        }
+        .buttonStyle(.plain)
+        .disabled(songs.isEmpty)
+        .opacity(songs.isEmpty ? 0.5 : 1)
+        .accessibilityLabel("存为歌单")
+        .sheet(isPresented: $asking) {
+            NewPlaylistNameSheet(defaultName: cleanName) { name in
+                _ = library.createPlaylist(named: name, songs: songs)
+                Haptics.success()
+            }
+            .presentationDetents([.medium])
+        }
+    }
+}
+
+/// 自己起名建歌单的小表单（用 sheet 而不是 alert：菜单关掉后弹 sheet 稳，键盘也有地方放）
+struct NewPlaylistNameSheet: View {
+    let defaultName: String
+    let onCreate: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @FocusState private var focused: Bool
+
+    private var clean: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("歌单名", text: $name)
+                        .focused($focused)
+                        .submitLabel(.done)
+                        .onSubmit { create() }
+                } footer: {
+                    Text("会把这一页的歌全部放进去，重复的自动跳过。")
+                }
+            }
+            .navigationTitle("新建歌单")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("创建") { create() }
+                        .disabled(clean.isEmpty)
+                }
+            }
+            .onAppear {
+                name = defaultName
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { focused = true }
+            }
+        }
+    }
+
+    private func create() {
+        guard !clean.isEmpty else { return }
+        onCreate(clean)
+        dismiss()
     }
 }
 
@@ -1082,6 +1200,8 @@ struct MoodDetailView: View {
                     .buttonStyle(.plain)
                     .disabled(songs.isEmpty)
 
+                    SaveAllButton(songs: songs, defaultName: "\(mood.name)电台")
+
                     Spacer(minLength: 0)
                 }
                 .padding(.top, 10)
@@ -1586,6 +1706,11 @@ struct ChartDetailView: View {
         }
         .navigationTitle(chart.name)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                SaveAllButton(songs: songs, defaultName: chart.name)
+            }
+        }
         .task {
             guard songs.isEmpty else { return }
             await loadFirst()
@@ -1739,6 +1864,8 @@ struct PlaylistDetailView: View {
                 .buttonStyle(.plain)
                 .disabled(songs.isEmpty)
 
+                SaveAllButton(songs: songs, defaultName: item.name)
+
                 Spacer(minLength: 0)
             }
         }
@@ -1838,7 +1965,7 @@ struct MineView: View {
                     VStack(spacing: 0) {
                         libRow(icon: "heart.fill", tintB: 0xFA2D38, tintE: 0xE01E5A,
                                title: "我的收藏", sub: "\(library.favorites.count) 首歌曲") {
-                            SongListView(title: "我的收藏", songs: library.favorites)
+                            SongListView(title: "我的收藏", kind: .favorites)
                         }
                         Divider().background(Theme.sep).padding(.leading, 64)
                         libRow(icon: "folder.fill", tintB: 0x6E7A8A, tintE: 0x3B4652,
@@ -1852,7 +1979,7 @@ struct MineView: View {
                         libRow(icon: "clock.fill", tintB: 0x2E8BE6, tintE: 0x1B5FBF,
                                title: "最近播放",
                                sub: library.recent.isEmpty ? "还没有播放记录" : "\(library.recent.count) 首") {
-                            SongListView(title: "最近播放", songs: library.recent)
+                            SongListView(title: "最近播放", kind: .recent)
                         }
                         Divider().background(Theme.sep).padding(.leading, 64)
                         libRow(icon: "arrow.down.circle.fill", tintB: 0x34C759, tintE: 0x1E9E4A,
@@ -1956,7 +2083,7 @@ struct MineView: View {
 
                         ForEach(library.playlists) { p in
                             NavigationLink {
-                                SongListView(title: p.name, songs: p.songs)
+                                MyPlaylistDetailView(playlistID: p.id)
                             } label: {
                                 VStack(alignment: .leading, spacing: 0) {
                                     PlaylistMosaic(songs: p.songs)
@@ -2063,16 +2190,42 @@ struct MineView: View {
     }
 }
 
-// MARK: - 歌曲列表（收藏 / 最近 / 歌单共用）
+// MARK: - 歌曲列表（收藏 / 最近共用）
+
+/// 列表的「身份」：决定能不能批量选、底部操作栏给什么动作。
+/// 收藏和最近都要读 Library 的实时数据（而不是进页面那一刻的快照），
+/// 否则批量取消收藏后列表不会跟着变。
+enum SongListKind {
+    case plain
+    case favorites
+    case recent
+}
 
 struct SongListView: View {
     let title: String
-    let songs: [Song]
+    var songs: [Song] = []
+    var kind: SongListKind = .plain
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var library = Library.shared
+
+    @State private var selecting = false
+    @State private var picked = Set<String>()
+    @State private var confirmClearRecent = false
+    @State private var confirmUnfavorite = false
+
+    private var list: [Song] {
+        switch kind {
+        case .favorites: return library.favorites
+        case .recent: return library.recent
+        case .plain: return songs
+        }
+    }
+
+    private var pickedSongs: [Song] { list.filter { picked.contains($0.dedupeKey) } }
 
     var body: some View {
         Group {
-            if songs.isEmpty {
+            if list.isEmpty {
                 EmptyState(icon: "music.note.list", title: "这里还是空的",
                            message: "去主页逛逛，收藏几首喜欢的",
                            actionTitle: "去主页逛逛",
@@ -2082,25 +2235,349 @@ struct SongListView: View {
                 }
                 .frame(maxHeight: .infinity)
             } else {
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(Array(songs.enumerated()), id: \.element.id) { pair in
-                            SongRow(song: pair.element, index: pair.offset) {
-                                MusicEngine.shared.play(songs, startAt: pair.offset)
-                            }
-                            if pair.offset < songs.count - 1 {
-                                Divider().background(Theme.sep).padding(.leading, 22)
+                VStack(spacing: 0) {
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(Array(list.enumerated()), id: \.element.id) { pair in
+                                let s = pair.element
+                                SongRow(song: s,
+                                        index: selecting ? nil : pair.offset,
+                                        selecting: selecting,
+                                        selected: picked.contains(s.dedupeKey)) {
+                                    if selecting {
+                                        Haptics.selection()
+                                        togglePick(s)
+                                    } else {
+                                        MusicEngine.shared.play(list, startAt: pair.offset)
+                                    }
+                                }
+                                if pair.offset < list.count - 1 {
+                                    Divider().background(Theme.sep).padding(.leading, selecting ? 56 : 22)
+                                }
                             }
                         }
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 12)
                     }
-                    .padding(.horizontal, 16)
+                    .scrollIndicators(.hidden)
+
+                    if selecting && kind == .favorites { batchBar }
                 }
-                .scrollIndicators(.hidden)
             }
         }
         .background(Theme.bg)
-        .navigationTitle(title)
+        .navigationTitle(selecting && !picked.isEmpty ? "已选 \(picked.count) 首" : title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                switch kind {
+                case .plain:
+                    EmptyView()
+                case .favorites:
+                    if !list.isEmpty {
+                        Button(selecting ? "完成" : "选择") {
+                            Haptics.tap()
+                            picking(favoritesMode: !selecting)
+                        }
+                        .font(.system(size: Theme.size(13), weight: .medium))
+                        .foregroundStyle(Theme.tint)
+                    }
+                case .recent:
+                    if !list.isEmpty {
+                        Button("清空") { confirmClearRecent = true }
+                            .font(.system(size: Theme.size(13), weight: .medium))
+                            .foregroundStyle(Theme.tint)
+                    }
+                }
+            }
+        }
+        .confirmationDialog("清空最近播放记录？", isPresented: $confirmClearRecent, titleVisibility: .visible) {
+            Button("清空", role: .destructive) {
+                library.clearRecent()
+                Haptics.success()
+            }
+            Button("取消", role: .cancel) {}
+        }
+        .confirmationDialog("取消收藏选中的 \(picked.count) 首？", isPresented: $confirmUnfavorite, titleVisibility: .visible) {
+            Button("取消收藏", role: .destructive) {
+                _ = library.removeFavorites(pickedSongs)
+                picked.removeAll()
+                selecting = false
+                Haptics.success()
+            }
+            Button("取消", role: .cancel) {}
+        }
+    }
+
+    private var batchBar: some View {
+        HStack(spacing: 10) {
+            Button(picked.count == list.count ? "取消全选" : "全选") {
+                Haptics.selection()
+                if picked.count == list.count {
+                    picked.removeAll()
+                } else {
+                    picked = Set(list.map { $0.dedupeKey })
+                }
+            }
+            .font(.system(size: Theme.size(14), weight: .medium))
+            .foregroundStyle(Theme.label)
+
+            Spacer(minLength: 0)
+
+            Text("已选 \(picked.count)")
+                .font(.system(size: Theme.size(12)))
+                .foregroundStyle(Theme.label3)
+
+            Button {
+                Haptics.tap()
+                confirmUnfavorite = true
+            } label: {
+                Text("取消收藏")
+                    .font(.system(size: Theme.size(14), weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 16)
+                    .frame(height: 36)
+                    .background(Capsule().fill(Theme.tint))
+            }
+            .buttonStyle(.plain)
+            .disabled(picked.isEmpty)
+            .opacity(picked.isEmpty ? 0.45 : 1)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 6)
+        .background(.ultraThinMaterial)
+        .overlay(alignment: .top) {
+            Divider()
+        }
+    }
+
+    private func picking(favoritesMode: Bool) {
+        selecting = favoritesMode
+        picked.removeAll()
+    }
+
+    private func togglePick(_ s: Song) {
+        if picked.contains(s.dedupeKey) { picked.remove(s.dedupeKey) } else { picked.insert(s.dedupeKey) }
+    }
+}
+
+// MARK: - 自建歌单详情
+
+/// 自己的歌单：右上角「…」改名 / 删除，列表可批量多选后移出歌单或移到别的歌单。
+/// 以前直接复用只读的 SongListView，Library 里的 remove(_:fromPlaylist:) 根本没接到界面。
+struct MyPlaylistDetailView: View {
+    let playlistID: String
+    @ObservedObject private var library = Library.shared
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var selecting = false
+    @State private var picked = Set<String>()
+    @State private var showingAdd = false
+    @State private var confirmRemove = false
+    @State private var confirmDelete = false
+    @State private var askingRename = false
+    @State private var draftName = ""
+
+    private var playlist: Playlist? { library.playlists.first(where: { $0.id == playlistID }) }
+    private var songs: [Song] { playlist?.songs ?? [] }
+    private var pickedSongs: [Song] { songs.filter { picked.contains($0.dedupeKey) } }
+
+    var body: some View {
+        Group {
+            if let p = playlist {
+                if p.songs.isEmpty {
+                    EmptyState(icon: "music.note.list", title: "这张歌单还是空的",
+                               message: "去搜索里选歌加入，或长按任意歌曲选「加入歌单」",
+                               actionTitle: "去搜索",
+                               actionIcon: "magnifyingglass") {
+                        AppRouter.shared.tab = .search
+                        dismiss()
+                    }
+                    .frame(maxHeight: .infinity)
+                } else {
+                    VStack(spacing: 0) {
+                        ScrollView {
+                            LazyVStack(spacing: 0) {
+                                HStack(spacing: 8) {
+                                    Text("共 \(p.songs.count) 首")
+                                        .font(.system(size: Theme.size(12)))
+                                        .foregroundStyle(Theme.label3)
+                                    Spacer(minLength: 4)
+                                    if !selecting {
+                                        Button("选择") {
+                                            Haptics.tap()
+                                            selecting = true
+                                        }
+                                        .font(.system(size: Theme.size(13), weight: .medium))
+                                        .foregroundStyle(Theme.tint)
+                                    }
+                                }
+                                .padding(.top, 10)
+                                .padding(.bottom, 4)
+
+                                ForEach(Array(p.songs.enumerated()), id: \.element.id) { pair in
+                                    let s = pair.element
+                                    SongRow(song: s,
+                                            index: selecting ? nil : pair.offset,
+                                            selecting: selecting,
+                                            selected: picked.contains(s.dedupeKey)) {
+                                        if selecting {
+                                            Haptics.selection()
+                                            togglePick(s)
+                                        } else {
+                                            MusicEngine.shared.play(p.songs, startAt: pair.offset)
+                                        }
+                                    }
+                                    if pair.offset < p.songs.count - 1 {
+                                        Divider().background(Theme.sep).padding(.leading, selecting ? 56 : 22)
+                                    }
+                                }
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.bottom, 12)
+                        }
+                        .scrollIndicators(.hidden)
+
+                        if selecting { batchBar }
+                    }
+                }
+            } else {
+                EmptyState(icon: "music.note.list", title: "这张歌单已经不在了",
+                           message: "可能刚才删掉了，返回「我的」看看别的")
+                    .frame(maxHeight: .infinity)
+            }
+        }
+        .background(Theme.bg)
+        .navigationTitle(selecting && !picked.isEmpty ? "已选 \(picked.count) 首" : (playlist?.name ?? "歌单"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                if selecting {
+                    Button("完成") {
+                        selecting = false
+                        picked.removeAll()
+                    }
+                    .font(.system(size: Theme.size(13), weight: .medium))
+                    .foregroundStyle(Theme.tint)
+                } else if playlist != nil {
+                    Menu {
+                        Button {
+                            draftName = playlist?.name ?? ""
+                            askingRename = true
+                        } label: {
+                            Label("重命名", systemImage: "pencil")
+                        }
+                        Button(role: .destructive) {
+                            confirmDelete = true
+                        } label: {
+                            Label("删除歌单", systemImage: "trash")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .font(.system(size: Theme.size(17)))
+                            .foregroundStyle(Theme.label2)
+                            .frame(width: 30, height: 30)
+                            .contentShape(Rectangle())
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $showingAdd) {
+            AddToPlaylistSheet(songs: pickedSongs, excluding: playlistID, onAdded: { removePicked() })
+                .presentationDetents([.medium, .large])
+        }
+        .alert("重命名歌单", isPresented: $askingRename) {
+            TextField("歌单名", text: $draftName)
+            Button("取消", role: .cancel) { draftName = "" }
+            Button("保存") {
+                _ = library.renamePlaylist(playlistID, to: draftName)
+                draftName = ""
+                Haptics.success()
+            }
+        }
+        .confirmationDialog("把选中的 \(picked.count) 首从这张歌单移出？", isPresented: $confirmRemove, titleVisibility: .visible) {
+            Button("移出歌单", role: .destructive) { removePicked() }
+            Button("取消", role: .cancel) {}
+        }
+        .confirmationDialog("删除歌单「\(playlist?.name ?? "")」？只删歌单，收藏和其它歌单不受影响。",
+                            isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("删除歌单", role: .destructive) {
+                library.deletePlaylist(playlistID)
+                Haptics.success()
+                dismiss()
+            }
+            Button("取消", role: .cancel) {}
+        }
+    }
+
+    private var batchBar: some View {
+        HStack(spacing: 10) {
+            Button(picked.count == songs.count ? "取消全选" : "全选") {
+                Haptics.selection()
+                if picked.count == songs.count {
+                    picked.removeAll()
+                } else {
+                    picked = Set(songs.map { $0.dedupeKey })
+                }
+            }
+            .font(.system(size: Theme.size(14), weight: .medium))
+            .foregroundStyle(Theme.label)
+
+            Spacer(minLength: 0)
+
+            Text("已选 \(picked.count)")
+                .font(.system(size: Theme.size(12)))
+                .foregroundStyle(Theme.label3)
+
+            Button {
+                Haptics.tap()
+                showingAdd = true
+            } label: {
+                Text("移到…")
+                    .font(.system(size: Theme.size(14), weight: .semibold))
+                    .foregroundStyle(Theme.label)
+                    .padding(.horizontal, 14)
+                    .frame(height: 36)
+                    .background(Capsule().fill(Theme.fill))
+            }
+            .buttonStyle(.plain)
+            .disabled(picked.isEmpty)
+            .opacity(picked.isEmpty ? 0.45 : 1)
+
+            Button {
+                Haptics.tap()
+                confirmRemove = true
+            } label: {
+                Text("移出歌单")
+                    .font(.system(size: Theme.size(14), weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .frame(height: 36)
+                    .background(Capsule().fill(Theme.tint))
+            }
+            .buttonStyle(.plain)
+            .disabled(picked.isEmpty)
+            .opacity(picked.isEmpty ? 0.45 : 1)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 6)
+        .background(.ultraThinMaterial)
+        .overlay(alignment: .top) {
+            Divider()
+        }
+    }
+
+    private func togglePick(_ s: Song) {
+        if picked.contains(s.dedupeKey) { picked.remove(s.dedupeKey) } else { picked.insert(s.dedupeKey) }
+    }
+
+    private func removePicked() {
+        let n = library.remove(pickedSongs, fromPlaylist: playlistID)
+        picked.removeAll()
+        selecting = false
+        if n > 0 { Haptics.success() }
     }
 }
 

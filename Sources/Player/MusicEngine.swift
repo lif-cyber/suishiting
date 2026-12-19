@@ -464,6 +464,24 @@ final class MusicEngine: NSObject, ObservableObject {
         persist()
     }
 
+    /// 把队列里第 i 首挪到「下一首播放」：只调整顺序、不复制，
+    /// 正在播的那首位置保持不变（它前面少了一首就往前补一格）。
+    func moveToNext(at i: Int) {
+        guard queue.indices.contains(i), i != index else { return }
+        let currentID = current?.id
+        var arr = queue
+        let s = arr.remove(at: i)
+        // 取出的那首在当前歌前面时，当前歌的下标会往前挪一格
+        let cur = i < index ? index - 1 : index
+        let dest = min(cur + 1, arr.count)
+        arr.insert(s, at: dest)
+        queue = arr
+        if let currentID, let ni = queue.firstIndex(where: { $0.id == currentID }) {
+            index = ni
+        }
+        persist()
+    }
+
     func append(_ songs: [Song]) {
         let known = Set(queue.map { $0.dedupeKey })
         let fresh = songs.filter { !known.contains($0.dedupeKey) }
