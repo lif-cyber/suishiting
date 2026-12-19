@@ -120,6 +120,7 @@ struct SuishitingShortcuts: AppShortcutsProvider {
     static var shortcutTileColor: ShortcutTileColor = .red
 
     static var appShortcuts: [AppShortcut] {
+        [
         AppShortcut(
             intent: ShuffleAllIntent(),
             phrases: [
@@ -185,5 +186,6 @@ struct SuishitingShortcuts: AppShortcutsProvider {
             shortTitle: "上一首",
             systemImageName: "backward.end.fill"
         )
+        ]
     }
 }
