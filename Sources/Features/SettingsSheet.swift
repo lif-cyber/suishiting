@@ -35,6 +35,8 @@ struct SettingsSheet: View {
     @State private var sourceLink = ""
     @State private var sourceBusy = false
     @State private var sourceMsg: String?
+    /// 音源页按平台分组的展开状态（默认收起）
+    @State private var srcGroupOpen: [String: Bool] = [:]
 
     /// 内置音源 + 远程配置里新增的音源
     private var sources: [(id: String, name: String, note: String)] {
@@ -53,6 +55,60 @@ struct SettingsSheet: View {
             base.append((s.id, s.name, s.note.isEmpty ? "自定义 · 粘贴链接添加" : s.note))
         }
         return base
+    }
+
+    /// 平台分组：内置源按自己的平台，远程/自定义源按 plats 或名称/ID 里的平台线索归类
+    private struct SrcGroup: Identifiable {
+        let id: String
+        let title: String
+        let items: [(id: String, name: String, note: String)]
+    }
+
+    private func platKey(id: String, name: String) -> String {
+        if let r = remote.sources.first(where: { $0.id == id }), let p = r.plats.first, !p.isEmpty { return p }
+        if let c = custom.source(id), let p = c.plats.first, !p.isEmpty { return p }
+        switch id {
+        case SourceID.qq: return SourceID.qq
+        case SourceID.netease: return SourceID.netease
+        case SourceID.kuwo: return SourceID.kuwo
+        case SourceID.kugou: return SourceID.kugou
+        case SourceID.migu: return SourceID.migu
+        default: break
+        }
+        let low = (id + " " + name).lowercased()
+        if low.contains("qq") || low.contains("腾讯") { return SourceID.qq }
+        if low.contains("kugou") || low.contains("kgkx") || low.contains("jbkg") || low.contains("酷狗") { return SourceID.kugou }
+        if low.contains("kuwo") || low.contains("jbkw") || low.contains("酷我") { return SourceID.kuwo }
+        if low.contains("netease") || low.contains("jbwy") || low.contains("网易") { return SourceID.netease }
+        if low.contains("migu") || low.contains("咪咕") { return SourceID.migu }
+        return "other"
+    }
+
+    private var sourceGroups: [SrcGroup] {
+        let order: [(String, String)] = [
+            (SourceID.qq, "QQ音乐"),
+            (SourceID.netease, "网易云音乐"),
+            (SourceID.kuwo, "酷我音乐"),
+            (SourceID.kugou, "酷狗音乐"),
+            (SourceID.migu, "咪咕音乐"),
+            ("other", "其他音源")
+        ]
+        var buckets: [String: [(id: String, name: String, note: String)]] = [:]
+        for s in sources {
+            let k = platKey(id: s.id, name: s.name)
+            buckets[k, default: []].append(s)
+        }
+        var out: [SrcGroup] = []
+        for (k, title) in order {
+            if let list = buckets[k], !list.isEmpty {
+                out.append(SrcGroup(id: k, title: title, items: list))
+            }
+        }
+        // 兜底：没映射到的平台键也别丢
+        for (k, list) in buckets where !order.contains(where: { $0.0 == k }) && !list.isEmpty {
+            out.append(SrcGroup(id: k, title: k, items: list))
+        }
+        return out
     }
 
     var body: some View {
@@ -460,43 +516,72 @@ struct SettingsSheet: View {
                 .padding(.vertical, 11)
             }
 
-            card {
-                ForEach(Array(sources.enumerated()), id: \.element.id) { pair in
-                    let id = pair.element.id
-                    HStack(spacing: 10) {
-                        Toggle(isOn: binding(for: id)) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(pair.element.name)
-                                    .font(.system(size: Theme.size(15)))
+            ForEach(sourceGroups) { g in
+                let open = srcGroupOpen[g.id] ?? false
+                card {
+                    VStack(spacing: 0) {
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.18)) { srcGroupOpen[g.id] = !open }
+                        } label: {
+                            HStack(spacing: 8) {
+                                Text(g.title)
+                                    .font(.system(size: Theme.size(15), weight: .semibold))
                                     .foregroundStyle(Theme.label)
-                                Text(pair.element.note)
+                                Text("\(g.items.filter { library.prefs.enabledSources.contains($0.id) }.count) / \(g.items.count) 已开启")
                                     .font(.system(size: Theme.size(11)))
                                     .foregroundStyle(Theme.label2)
-                                    .lineLimit(1)
+                                Spacer(minLength: 6)
+                                Image(systemName: "chevron.down")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(Theme.label3)
+                                    .rotationEffect(.degrees(open ? 180 : 0))
                             }
-                        }
-                        .tint(Theme.tint)
-
-                        // 探测结果：点一下才发请求，不在后台偷跑
-                        Button {
-                            probeOne(id)
-                        } label: {
-                            HStack(spacing: 4) {
-                                if probing.contains(id) {
-                                    ProgressView().scaleEffect(0.55).frame(width: 12)
-                                }
-                                Text(statusText(id))
-                                    .font(.system(size: Theme.size(11), weight: .medium))
-                                    .foregroundStyle(probeColor(id))
-                                    .lineLimit(1)
-                            }
-                            .frame(minWidth: 62, alignment: .trailing)
+                            .padding(.vertical, 12)
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                    }
-                    .padding(.vertical, 9)
 
-                    if pair.offset < sources.count - 1 { Divider().background(Theme.sep) }
+                        if open {
+                            Divider().background(Theme.sep)
+                            ForEach(Array(g.items.enumerated()), id: \.element.id) { pair in
+                                let id = pair.element.id
+                                HStack(spacing: 10) {
+                                    Toggle(isOn: binding(for: id)) {
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(pair.element.name)
+                                                .font(.system(size: Theme.size(15)))
+                                                .foregroundStyle(Theme.label)
+                                            Text(pair.element.note)
+                                                .font(.system(size: Theme.size(11)))
+                                                .foregroundStyle(Theme.label2)
+                                                .lineLimit(1)
+                                        }
+                                    }
+                                    .tint(Theme.tint)
+
+                                    // 探测结果：点一下才发请求，不在后台偷跑
+                                    Button {
+                                        probeOne(id)
+                                    } label: {
+                                        HStack(spacing: 4) {
+                                            if probing.contains(id) {
+                                                ProgressView().scaleEffect(0.55).frame(width: 12)
+                                            }
+                                            Text(statusText(id))
+                                                .font(.system(size: Theme.size(11), weight: .medium))
+                                                .foregroundStyle(probeColor(id))
+                                                .lineLimit(1)
+                                        }
+                                        .frame(minWidth: 62, alignment: .trailing)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                                .padding(.vertical, 9)
+
+                                if pair.offset < g.items.count - 1 { Divider().background(Theme.sep) }
+                            }
+                        }
+                    }
                 }
             }
 
