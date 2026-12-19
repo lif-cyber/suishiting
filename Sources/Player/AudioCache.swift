@@ -29,6 +29,8 @@ final class AudioCache: ObservableObject {
     @Published private(set) var progress: [String: Double] = [:]
     /// 这次运行里下载失败过的（不自动重试，手动点下载会清掉）
     @Published private(set) var failed: Set<String> = []
+    /// 正在后台缓存的歌（设置›离线音乐里显示进度用）
+    @Published private(set) var pendingList: [Song] = []
     @Published private(set) var totalBytes: Int64 = 0
     /// 当前网络是不是不计流量的 Wi‑Fi（手机热点/蜂窝算昂贵网络）
     @Published private(set) var isWiFi: Bool = true
@@ -101,8 +103,13 @@ final class AudioCache: ObservableObject {
 
     /// 自动缓存：只在 Wi‑Fi、开了「自动缓存」、没缓存过、没在下载时触发。
     /// remote 是调用方刚解析出来的直链，能省一次取址。
-    func cacheIfNeeded(_ song: Song, remote: String?) {
-        guard Library.shared.prefs.autoCache, isWiFi else { return }
+    /// isCurrent=true 表示这是正在听的那首：蜂窝/热点下只要开了「蜂窝也自动缓存」也存；
+    /// 预取的下一首（isCurrent=false）仍然只在 Wi‑Fi 下自动存，省流量。
+    func cacheIfNeeded(_ song: Song, remote: String?, isCurrent: Bool = false) {
+        let prefs = Library.shared.prefs
+        guard prefs.autoCache else { return }
+        let allow = isWiFi || (isCurrent && prefs.autoCacheCellular)
+        guard allow else { return }
         guard song.source != "local" else { return }
         let k = key(song)
         guard localURL(for: song) == nil, tasks[k] == nil, !failed.contains(k) else { return }
@@ -112,6 +119,7 @@ final class AudioCache: ObservableObject {
     private func begin(song: Song, remote: String?) {
         let k = key(song)
         progress[k] = 0
+        if !pendingList.contains(where: { key($0) == k }) { pendingList.append(song) }
         tasks[k] = Task { [weak self] in
             guard let self else { return }
             do {
@@ -139,6 +147,7 @@ final class AudioCache: ObservableObject {
             await MainActor.run { [weak self] in
                 self?.tasks[k] = nil
                 self?.progress[k] = nil
+                self?.pendingList.removeAll { self?.key($0) == k }
             }
         }
     }
@@ -235,6 +244,7 @@ final class AudioCache: ObservableObject {
         tasks[k]?.cancel()
         tasks[k] = nil
         progress[k] = nil
+        pendingList.removeAll { key($0) == k }
     }
 
     /// 取消下载 + 删除本地文件
@@ -255,6 +265,7 @@ final class AudioCache: ObservableObject {
         tasks.removeAll()
         progress.removeAll()
         failed.removeAll()
+        pendingList.removeAll()
         entries.removeAll()
         try? FileManager.default.removeItem(at: dir)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

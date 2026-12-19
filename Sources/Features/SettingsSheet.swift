@@ -272,7 +272,9 @@ struct SettingsSheet: View {
                 Divider().background(Theme.sep)
                 toggle("切歌淡入", "150 毫秒音量渐入，避免那一下爆音", $library.prefs.fadeIn)
                 Divider().background(Theme.sep)
-                toggle("Wi‑Fi 下自动缓存听过的歌", "把听过的歌存一份到本机，没网也能听；蜂窝网络和热点不会自动下；上限 1.5GB，超了自动清最旧的", $library.prefs.autoCache)
+                toggle("Wi‑Fi 下自动缓存听过的歌", "把听过的歌存一份到本机，没网也能听；上限 1.5GB，超了自动清最旧的", $library.prefs.autoCache)
+                Divider().background(Theme.sep)
+                toggle("蜂窝网络也自动缓存当前在听的歌", "用流量听也把正在听的那首存到本机（只存当前这首，不预存下一首）；下次进来直接本地播、秒开", $library.prefs.autoCacheCellular, disabled: !library.prefs.autoCache)
             }
 
             card {

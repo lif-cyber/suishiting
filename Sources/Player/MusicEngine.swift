@@ -661,7 +661,7 @@ final class MusicEngine: NSObject, ObservableObject {
                         if autoPlay { self.resume() } else { self.notifyNowPlaying() }
                         // 能正常起播了才缓存：Wi‑Fi 下自动存一份到本机（设置可关）
                         if let cur = self.current, cur.id == song.id {
-                            AudioCache.shared.cacheIfNeeded(cur, remote: remote)
+                            AudioCache.shared.cacheIfNeeded(cur, remote: remote, isCurrent: cur.id == song.id)
                         }
                     case .failed:
                         self.isLoading = false
