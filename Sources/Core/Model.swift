@@ -296,10 +296,18 @@ enum Store {
         return u
     }
 
+    /// 读盘：主文件不在或解不出来时，退回最近一次成功保存时留的 .bak 备份，
+    /// 避免某次写坏/被系统清掉就整份收藏、歌单归零。
     static func load<T: Decodable>(_ type: T.Type, _ name: String) -> T? {
         let url = dir.appendingPathComponent(name)
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder().decode(T.self, from: data)
+        if let data = try? Data(contentsOf: url), let v = try? JSONDecoder().decode(T.self, from: data) { return v }
+        let bak = dir.appendingPathComponent(name + ".bak")
+        if let data = try? Data(contentsOf: bak), let v = try? JSONDecoder().decode(T.self, from: data) {
+            Log.add("store \(name): 主文件缺失或损坏，已从 .bak 恢复")
+            try? data.write(to: url, options: .atomic)
+            return v
+        }
+        return nil
     }
 
     @discardableResult
@@ -307,8 +315,27 @@ enum Store {
         let url = dir.appendingPathComponent(name)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.withoutEscapingSlashes]
-        guard let data = try? encoder.encode(value) else { return false }
-        return (try? data.write(to: url, options: .atomic)) != nil
+        let data: Data
+        do {
+            data = try encoder.encode(value)
+        } catch {
+            Log.add("store save encode fail \(name): \(error)")
+            return false
+        }
+        do {
+            try data.write(to: url, options: .atomic)
+        } catch {
+            // atomic 失败时退回直接写，至少别静默丢数据
+            Log.add("store save atomic fail \(name): \(error)")
+            do { try data.write(to: url) } catch {
+                Log.add("store save fail \(name): \(error)")
+                return false
+            }
+        }
+        // 留一份备份，主文件丢了/坏了还能找回
+        let bak = dir.appendingPathComponent(name + ".bak")
+        try? data.write(to: bak, options: .atomic)
+        return true
     }
 }
 
@@ -353,6 +380,7 @@ final class Library: ObservableObject {
         Store.save(prefs, prefsFile)
         Store.save(searchWords, searchFile)
         Store.save(localSongs, localFile)
+        Store.save(recentSearchSongs, recentSearchFile)
     }
 
     // MARK: 搜索词加权

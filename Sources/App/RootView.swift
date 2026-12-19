@@ -53,11 +53,22 @@ final class AppRouter: ObservableObject {
 /// 入口分流：iOS 26 用系统的 TabView（原生最小化 + bottom accessory），
 /// 低版本用自绘的底部栏。两条路的观感差距就在于「收起」是系统算的还是我算的。
 struct RootView: View {
+    @Environment(\.scenePhase) private var scenePhase
+
     var body: some View {
-        if #available(iOS 26.0, *) {
-            ModernRoot()
-        } else {
-            LegacyRoot()
+        Group {
+            if #available(iOS 26.0, *) {
+                ModernRoot()
+            } else {
+                LegacyRoot()
+            }
+        }
+        // 切后台/被划掉前再兜底落一次盘：收藏、歌单、偏好、播放进度
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active {
+                Library.shared.flush()
+                MusicEngine.shared.saveStateNow()
+            }
         }
     }
 }

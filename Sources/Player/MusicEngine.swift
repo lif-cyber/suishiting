@@ -1119,6 +1119,9 @@ final class MusicEngine: NSObject, ObservableObject {
 
     // MARK: - 落盘
 
+    /// 切后台时由根视图兜底调用一次
+    func saveStateNow() { persist() }
+
     private func persist() {
         let snap = Snapshot(queue: queue, index: index, time: time, mode: mode, rate: rate, volume: volume)
         Store.save(snap, stateFile)
