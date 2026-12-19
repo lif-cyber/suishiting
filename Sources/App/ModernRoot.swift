@@ -44,6 +44,10 @@ struct ModernRoot: View {
         }
         .tabBarMinimizeBehavior(.onScrollDown)
         .onChange(of: router.tab) { _, _ in Haptics.selection() }
+        .onChange(of: router.playerRequestTick) { _, _ in
+            guard engine.current != nil else { return }
+            openPlayer()
+        }
         // 没有歌也照样留这一条（苹果就是常驻）：
         // 灰色音符 + 「未在播放」，按钮在位但不可点，不至于底部一片空。
         .tabViewBottomAccessory {

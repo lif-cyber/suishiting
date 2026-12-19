@@ -320,7 +320,7 @@ struct SearchPage: View {
                                 togglePick(s)
                             } else {
                                 library.recordSearchSong(s)
-                                MusicEngine.shared.play(results, startAt: pair.offset)
+                                MusicEngine.shared.playRow(results, startAt: pair.offset)
                             }
                         }
                         if pair.offset < results.count - 1 {
@@ -589,7 +589,7 @@ struct SearchPage: View {
         .contentShape(Rectangle())
         .onTapGesture {
             library.recordSearchSong(song)
-            MusicEngine.shared.play([song], startAt: 0)
+            MusicEngine.shared.playRow([song], startAt: 0)
         }
     }
 

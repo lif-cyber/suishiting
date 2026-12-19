@@ -429,6 +429,18 @@ final class MusicEngine: NSObject, ObservableObject {
         loadCurrent(autoPlay: true)
     }
 
+    /// 列表行点击的统一入口。点的正好是当前这首时**不重载重播**：
+    /// 正在放就打开播放页（看看词、拖进度），暂停中就接着放。
+    /// 其它情况才照常载入队列从这一首开始。
+    func playRow(_ songs: [Song], startAt i: Int) {
+        guard songs.indices.contains(i) else { return }
+        if let cur = current, cur.id == songs[i].id {
+            if isPlaying { AppRouter.shared.requestOpenPlayer() } else { toggle() }
+            return
+        }
+        play(songs, startAt: i)
+    }
+
     /// 单曲播放（清空队列）
     func play(_ song: Song) {
         play([song], startAt: 0)

@@ -44,6 +44,10 @@ final class AppRouter: ObservableObject {
     /// 系统搜索框（TabView 上的 .searchable）绑的文本。
     /// 搜索标签要真正并进底部那条，system 要求 role: .search + TabView 上的 searchable 配套。
     @Published var searchText: String = ""
+    /// 请求打开播放页。列表里点到的正好是正在播的那一行时用它——
+    /// 根视图监听后把播放页浮起来，不再走一次「重载重播」。
+    @Published var playerRequestTick: Int = 0
+    func requestOpenPlayer() { playerRequestTick &+= 1 }
 }
 
 /// 入口分流：iOS 26 用系统的 TabView（原生最小化 + bottom accessory），
@@ -122,6 +126,10 @@ struct LegacyRoot: View {
             )
             // 冷启动自动播放：选了「启动时播放」的榜单就放那个榜，否则按开关接上次
             MusicEngine.shared.launchAutoPlaySoon()
+        }
+        .onChange(of: router.playerRequestTick) { _, _ in
+            guard engine.current != nil else { return }
+            showPlayer = true
         }
         .onChange(of: engine.current == nil) { _, isEmpty in
             // 从「没歌」变成「有歌」时展开一次，别让用户一放歌就看到缩起来的条子

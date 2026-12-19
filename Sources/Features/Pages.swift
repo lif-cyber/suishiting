@@ -858,7 +858,7 @@ struct HomeView: View {
                     LazyHStack(alignment: .top, spacing: 12) {
                         ForEach(Array(recommend.enumerated()), id: \.element.id) { pair in
                             Button {
-                                MusicEngine.shared.play(recommend, startAt: pair.offset)
+                                MusicEngine.shared.playRow(recommend, startAt: pair.offset)
                             } label: {
                                 // 标题从封面挪到下方：104 的图里塞两行字会盖掉大半封面，
                                 // 也跟心情卡、歌单卡、榜单卡的“图在上、字在下”不一致。
@@ -1221,7 +1221,7 @@ struct MoodDetailView: View {
                     LazyVStack(spacing: 0) {
                         ForEach(Array(songs.enumerated()), id: \.element.id) { pair in
                             SongRow(song: pair.element, index: pair.offset) {
-                                engine.play(songs, startAt: pair.offset)
+                                engine.playRow(songs, startAt: pair.offset)
                             }
                             if pair.offset < songs.count - 1 {
                                 Divider().background(Theme.sep).padding(.leading, 22)
@@ -1676,7 +1676,7 @@ struct ChartDetailView: View {
                 } else {
                     ForEach(Array(songs.enumerated()), id: \.element.id) { pair in
                         SongRow(song: pair.element, index: pair.offset) {
-                            MusicEngine.shared.play(songs, startAt: pair.offset)
+                            MusicEngine.shared.playRow(songs, startAt: pair.offset)
                         }
                         if pair.offset < songs.count - 1 {
                             Divider().background(Theme.sep).padding(.leading, 22)
@@ -1781,7 +1781,7 @@ struct PlaylistDetailView: View {
                 } else {
                     ForEach(Array(songs.enumerated()), id: \.element.id) { pair in
                         SongRow(song: pair.element, index: pair.offset) {
-                            MusicEngine.shared.play(songs, startAt: pair.offset)
+                            MusicEngine.shared.playRow(songs, startAt: pair.offset)
                         }
                         if pair.offset < songs.count - 1 {
                             Divider().background(Theme.sep).padding(.leading, 22)
@@ -2255,7 +2255,7 @@ struct SongListView: View {
                                         Haptics.selection()
                                         togglePick(s)
                                     } else {
-                                        MusicEngine.shared.play(list, startAt: pair.offset)
+                                        MusicEngine.shared.playRow(list, startAt: pair.offset)
                                     }
                                 }
                                 if pair.offset < list.count - 1 {
@@ -2433,7 +2433,7 @@ struct MyPlaylistDetailView: View {
                                             Haptics.selection()
                                             togglePick(s)
                                         } else {
-                                            MusicEngine.shared.play(p.songs, startAt: pair.offset)
+                                            MusicEngine.shared.playRow(p.songs, startAt: pair.offset)
                                         }
                                     }
                                     if pair.offset < p.songs.count - 1 {
@@ -2632,7 +2632,7 @@ struct LocalMusicView: View {
                     LazyVStack(spacing: 0) {
                         ForEach(Array(library.localSongs.enumerated()), id: \.element.url) { pair in
                             SongRow(song: pair.element) {
-                                MusicEngine.shared.play(library.localSongs, startAt: pair.offset)
+                                MusicEngine.shared.playRow(library.localSongs, startAt: pair.offset)
                             }
                             if pair.offset < library.localSongs.count - 1 {
                                 Divider().background(Theme.sep).padding(.leading, 22)

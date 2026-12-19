@@ -30,7 +30,7 @@ struct OfflineListView: View {
                         LazyVStack(spacing: 0) {
                             ForEach(Array(list.enumerated()), id: \.element.song.dedupeKey) { pair in
                                 SongRow(song: pair.element.song) {
-                                    MusicEngine.shared.play(list.map { $0.song }, startAt: pair.offset)
+                                    MusicEngine.shared.playRow(list.map { $0.song }, startAt: pair.offset)
                                 }
                                 if pair.offset < list.count - 1 {
                                     Divider().background(Theme.sep).padding(.leading, 22)
