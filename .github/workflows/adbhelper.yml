@@ -42,6 +42,7 @@ jobs:
       - name: Package IPA
         run: |
           APP=$(find build -name "ADBHelper.app" -type d | head -1)
+          echo "--- tree ---"; find build -maxdepth 3 -name "*.app" -type d
           echo "APP=$APP"
           mkdir -p out/Payload
           cp -R "$APP" out/Payload/
