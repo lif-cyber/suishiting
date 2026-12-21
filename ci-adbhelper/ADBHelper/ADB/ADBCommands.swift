@@ -114,10 +114,10 @@ extension ADBEngine {
 
     func launch(package: String) async throws -> String {
         var component = ""
-        let resolved = try await shell("cmd package resolve-activity --brief -c android.intent.category.LAUNCHER " + package)
+        let resolved = try await shell("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER " + package)
         for raw in resolved.split(separator: "\n").reversed() {
             let line = raw.trimmingCharacters(in: .whitespaces)
-            if line.contains("/") && !line.contains("No activity") {
+            if line.contains("/") && !line.contains("No activity") && !line.contains("priority=") {
                 component = line
                 break
             }
@@ -158,34 +158,94 @@ extension ADBEngine {
     // MARK: - 安装 APK
 
     /// 流式安装：把 APK 字节直接写进 `cmd package install -S <字节数>` 的 stdin
+    /// 老系统没有 `cmd` 时，自动退回 `pm install -S`
     func install(apk url: URL, progress: @escaping (Double) -> Void) async throws -> String {
-        let data = try Data(contentsOf: url, options: .mappedIfSafe)
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+
+        let data: Data
+        do {
+            data = try Data(contentsOf: url, options: .mappedIfSafe)
+        } catch {
+            throw ADBError.device("APK 读取失败：\(error.localizedDescription)")
+        }
         guard data.count > 0 else {
             throw ADBError.device("APK 读取失败：文件为空")
         }
+        guard data.count > 4, data[0] == 0x50, data[1] == 0x4B else {
+            throw ADBError.device("这不是有效的 APK 文件（应为 zip 结构）")
+        }
 
         let size = data.count
-        let stream = try await open(service: "exec:cmd package install -r -t -S \(size)")
+        let services = [
+            "exec:cmd package install -r -t -S \(size)",
+            "exec:pm install -r -t -S \(size)"
+        ]
 
-        var offset = 0
-        let chunkSize = 512 * 1024
-        while offset < size {
-            let end = min(offset + chunkSize, size)
-            try await write(stream, data.subdata(in: offset..<end))
-            offset = end
-            progress(Double(offset) / Double(size))
+        var lastError: Error = ADBError.device("安装失败")
+        for service in services {
+            var stream: ADBStream
+            do {
+                stream = try await open(service: service)
+            } catch {
+                lastError = error
+                continue
+            }
+
+            do {
+                var offset = 0
+                let chunkSize = 256 * 1024
+                while offset < size {
+                    let end = min(offset + chunkSize, size)
+                    try await write(stream, data.subdata(in: offset..<end))
+                    offset = end
+                    progress(Double(offset) / Double(size))
+                }
+
+                var output = Data()
+                while let chunk = await read(stream) {
+                    output.append(chunk)
+                }
+                close(stream)
+
+                let text = String(decoding: output, as: UTF8.self)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+
+                if text.contains("Success") { return "安装成功" }
+                if text.contains("Unknown command") || text.contains("Can't find service") {
+                    lastError = ADBError.device(text)
+                    continue   // 换下一种安装方式
+                }
+                if text.contains("INSTALL_FAILED") || text.contains("Failure [") {
+                    throw ADBError.device(Self.humanReadableInstallError(text))
+                }
+                if text.isEmpty { return "安装流程结束（设备无回显，请在手机上确认已安装）" }
+                return text
+            } catch {
+                close(stream)
+                lastError = error
+            }
         }
+        throw lastError
+    }
 
-        var output = Data()
-        while let chunk = await read(stream) {
-            output.append(chunk)
+    /// 把 pm 的报错翻译成看得懂的话
+    static func humanReadableInstallError(_ raw: String) -> String {
+        let map: [(String, String)] = [
+            ("INSTALL_FAILED_ALREADY_EXISTS", "已存在同包名应用，且不允许覆盖安装"),
+            ("INSTALL_FAILED_VERSION_DOWNGRADE", "设备上已装更高版本，无法降级安装"),
+            ("INSTALL_FAILED_UPDATE_INCOMPATIBLE", "签名不一致：设备上的同包名应用不是同一签名，需先卸载"),
+            ("INSTALL_FAILED_INSUFFICIENT_STORAGE", "设备存储空间不足"),
+            ("INSTALL_FAILED_INVALID_APK", "APK 文件损坏或结构不合法"),
+            ("INSTALL_FAILED_OLDER_SDK", "APK 要求的最低系统版本高于本机"),
+            ("INSTALL_FAILED_TEST_ONLY", "该 APK 是 testOnly 包，已尝试加 -t，仍失败请重打包"),
+            ("INSTALL_FAILED_USER_RESTRICTED", "手机端禁止了通过 USB 安装，请到开发者选项里允许"),
+            ("INSTALL_FAILED_ABORTED", "手机端取消了安装")
+        ]
+        for (key, value) in map where raw.contains(key) {
+            return value
         }
-        close(stream)
-
-        let text = String(decoding: output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        if text.contains("Success") { return "安装成功" }
-        if text.isEmpty { return "安装流程结束（设备无回显）" }
-        throw ADBError.device(text)
+        return raw
     }
 
     /// 设备型号等信息，连接成功后显示在连接页

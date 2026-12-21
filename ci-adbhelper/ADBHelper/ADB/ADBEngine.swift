@@ -74,6 +74,9 @@ final class ADBEngine {
 
         while true {
             guard let message = try readMessage() else {
+                if sentPublicKey {
+                    throw ADBError.authFailed
+                }
                 throw ADBError.network("设备关闭了连接")
             }
 
@@ -101,7 +104,9 @@ final class ADBEngine {
                                                                      payload: publicKey)))
                         sentPublicKey = true
                     } else {
-                        throw ADBError.authFailed
+                        // 公钥已经交给设备，此刻设备会弹窗等用户在手机上点“允许”。
+                        // 有些机型会反复下发 token，这里保持等待，不立刻判失败。
+                        continue
                     }
                 }
 
@@ -177,36 +182,36 @@ final class ADBEngine {
     // MARK: - 报文分发（始终运行在 stateQueue 上）
 
     private func handle(_ message: ADBMessage) {
+        // 报文语义（与 AOSP adb 一致）：arg0 = 发送方的 local id，arg1 = 对端的 id。
+        // 所以设备 → 本机时，本机的 local id 在 arg1 上，用 arg1 找 stream；
+        // 设备自己的 id 在 arg0 上。
         switch message.command {
         case ADBWire.okay:
-            // 设备侧：arg0 = 我们分配的 localId，arg1 = 设备自己的 id
-            guard let stream = streams[message.arg0] else { break }
-            if stream.remoteId == 0 {
-                stream.remoteId = message.arg1
-                if let waiter = stream.openWaiter {
-                    stream.openWaiter = nil
-                    waiter.done(nil)
-                }
-            } else {
-                if let waiter = stream.writeWaiter {
-                    stream.writeWaiter = nil
-                    waiter.done(nil)
-                }
+            guard let stream = streams[message.arg1] else { break }
+            if message.arg0 != 0 {
+                stream.remoteId = message.arg0
+            }
+            if let waiter = stream.openWaiter {
+                stream.openWaiter = nil
+                waiter.done(nil)
+            } else if let waiter = stream.writeWaiter {
+                stream.writeWaiter = nil
+                waiter.done(nil)
             }
 
         case ADBWire.write:
-            guard let stream = streams[message.arg0] else {
-                // 未知 stream：告诉设备关门（arg0 = 设备侧 id，arg1 = 我们侧 id）
+            guard let stream = streams[message.arg1] else {
+                // 未知 stream：回 CLSE（arg0 = 本机 id，arg1 = 对端 id）
                 send(ADBMessage(command: ADBWire.close, arg0: message.arg1, arg1: message.arg0))
                 break
             }
-            if stream.remoteId == 0 {
-                stream.remoteId = message.arg1
+            if message.arg0 != 0 {
+                stream.remoteId = message.arg0
             }
             stream.buffer.append(message.payload)
 
             // 流控：收到数据必须回 OKAY
-            send(ADBMessage(command: ADBWire.okay, arg0: stream.remoteId, arg1: stream.localId))
+            send(ADBMessage(command: ADBWire.okay, arg0: stream.localId, arg1: stream.remoteId))
 
             if let reader = stream.readWaiter, !stream.buffer.isEmpty {
                 stream.readWaiter = nil
@@ -215,12 +220,20 @@ final class ADBEngine {
                 reader.resume(returning: chunk)
             }
 
-        case ADBWire.close:
-            guard let stream = streams[message.arg0] else { break }
+        case ADBWire.close, ADBWire.fail:
+            guard let stream = streams[message.arg1] else { break }
+            if message.command == ADBWire.fail {
+                // 把设备给的失败原因当输出交给调用方，避免只看到空结果
+                let reason = ADBWire.cString(message.payload)
+                let text = reason.isEmpty ? "设备拒绝了该请求" : "设备拒绝：" + reason
+                stream.buffer.append(Data((text + "\n").utf8))
+            }
             stream.peerClosed = true
             if !stream.localClosed {
                 stream.localClosed = true
-                send(ADBMessage(command: ADBWire.close, arg0: stream.remoteId, arg1: stream.localId))
+                send(ADBMessage(command: ADBWire.close,
+                                arg0: stream.localId,
+                                arg1: stream.remoteId))
             }
             if let reader = stream.readWaiter {
                 stream.readWaiter = nil
@@ -244,7 +257,7 @@ final class ADBEngine {
 
         case ADBWire.open:
             // 设备主动发起的流（如 reverse 转发），本工具不支持，直接关掉
-            send(ADBMessage(command: ADBWire.close, arg0: message.arg0, arg1: 0))
+            send(ADBMessage(command: ADBWire.close, arg0: 0, arg1: message.arg0))
 
         default:
             break
@@ -332,7 +345,8 @@ final class ADBEngine {
 
     func write(_ stream: ADBStream, _ data: Data) async throws {
         guard !data.isEmpty else { return }
-        let chunkSize = Int(maxPayload)
+        // 单包上限取双方协商值，再保守压到 64KB，避免个别 adbd 缓冲异常
+        let chunkSize = min(Int(maxPayload), 64 * 1024)
         var offset = 0
         while offset < data.count {
             let end = min(offset + chunkSize, data.count)
@@ -362,8 +376,8 @@ final class ADBEngine {
 
                 do {
                     try self.sendThrowing(ADBMessage(command: ADBWire.write,
-                                                     arg0: stream.remoteId,
-                                                     arg1: stream.localId,
+                                                     arg0: stream.localId,
+                                                     arg1: stream.remoteId,
                                                      payload: chunk))
                 } catch {
                     stream.writeWaiter = nil
@@ -391,8 +405,8 @@ final class ADBEngine {
                 reader.resume(returning: nil)
             }
             self.send(ADBMessage(command: ADBWire.close,
-                                 arg0: stream.remoteId,
-                                 arg1: stream.localId))
+                                 arg0: stream.localId,
+                                 arg1: stream.remoteId))
         }
     }
 }

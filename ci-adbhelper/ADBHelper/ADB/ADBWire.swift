@@ -29,6 +29,7 @@ enum ADBWire {
     static let close: UInt32 = 0x45534C43  // "CLSE"
     static let write: UInt32 = 0x45545257  // "WRTE"
     static let stls: UInt32  = 0x534C5453  // "STLS"
+    static let fail: UInt32  = 0x4C494146  // "FAIL"
 
     /// adb 版本号：0x01000001
     static let version: UInt32 = 0x01000001
