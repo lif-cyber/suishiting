@@ -35,7 +35,7 @@ jobs:
           xcodegen generate
           ls -la
           xcodebuild -project ADBHelper.xcodeproj -target ADBHelper \
-            -configuration Release -sdk iphoneos -derivedDataPath build \
+            -configuration Release -sdk iphoneos SYMROOT=build OBJROOT=build/obj \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             build 2>&1 | tee build.log | tail -120
 
