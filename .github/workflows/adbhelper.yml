@@ -3,45 +3,55 @@ on:
   workflow_dispatch:
   push:
     branches: [ adbhelper-ci ]
+
+concurrency:
+  group: adb-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26-intel
     timeout-minutes: 40
     defaults:
       run:
         working-directory: ci-adbhelper
     steps:
       - uses: actions/checkout@v4
-      - name: Show Xcode
-        run: xcodebuild -version
+
+      - name: Pick Xcode 26
+        run: |
+          ls /Applications | grep Xcode
+          for v in Xcode_26.6.app Xcode_26.5.app Xcode_26.4.app Xcode_26.3.app Xcode_26.2.app Xcode_26.1.app Xcode_26.0.app; do
+            if [ -d "/Applications/$v" ]; then sudo xcode-select -s "/Applications/$v"; break; fi
+          done
+          xcodebuild -version
+
       - name: Install XcodeGen
         run: brew install xcodegen
-      - name: Generate project
-        run: xcodegen generate
+
       - name: Build unsigned app
         run: |
           set -o pipefail
-          xcodebuild \
-            -project ADBHelper.xcodeproj \
-            -target ADBHelper \
-            -configuration Release \
-            -sdk iphoneos \
-            SYMROOT=build \
+          xcodegen generate
+          ls -la
+          xcodebuild -project ADBHelper.xcodeproj -target ADBHelper \
+            -configuration Release -sdk iphoneos -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            build 2>&1 | tee build.log | tail -150
+            build 2>&1 | tee build.log | tail -120
+
       - name: Package IPA
         run: |
-          APP=$(find build -maxdepth 3 -name "ADBHelper.app" -type d | head -1)
+          APP=$(find build -name "ADBHelper.app" -type d | head -1)
           echo "APP=$APP"
-          [ -n "$APP" ] || { echo "没找到 app 产物"; ls -R build | head -40; exit 1; }
           mkdir -p out/Payload
           cp -R "$APP" out/Payload/
-          cd out && zip -qry ADBHelper-unsigned.ipa Payload
-          ls -l ADBHelper-unsigned.ipa
+          cd out && zip -qry ADBHelper-unsigned.ipa Payload && ls -l
+
       - uses: actions/upload-artifact@v4
         with:
           name: ADBHelper-unsigned
           path: ci-adbhelper/out/ADBHelper-unsigned.ipa
+
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
