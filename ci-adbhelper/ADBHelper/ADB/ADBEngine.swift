@@ -1,0 +1,398 @@
+import Foundation
+
+/// 一条 ADB stream（shell / exec 之类的通道）
+final class ADBStream {
+    let localId: UInt32
+    var remoteId: UInt32 = 0
+    var buffer = Data()
+    var peerClosed = false
+    var localClosed = false
+
+    var openWaiter: (token: UInt64, done: (Error?) -> Void)?
+    var writeWaiter: (token: UInt64, done: (Error?) -> Void)?
+    var readWaiter: CheckedContinuation<Data?, Never>?
+    var tokenCounter: UInt64 = 0
+
+    init(localId: UInt32) {
+        self.localId = localId
+    }
+}
+
+/// ADB host 端连接：握手、认证、stream 收发
+final class ADBEngine {
+
+    private let sock = TCPClient()
+    private let stateQueue = DispatchQueue(label: "adb.state")
+    private let readQueue = DispatchQueue(label: "adb.read")
+    private let sendLock = NSLock()
+
+    private var streams: [UInt32: ADBStream] = [:]
+    private var nextLocalId: UInt32 = 1
+    private var remoteMaxPayload: UInt32 = 4096
+    private(set) var banner: String = ""
+    private var running = false
+
+    var maxPayload: UInt32 {
+        min(ADBWire.localMaxPayload, max(4096, remoteMaxPayload))
+    }
+
+    var isReady: Bool { running }
+
+    // MARK: - 连接
+
+    func connect(host: String, port: UInt16) async throws {
+        disconnect()
+
+        let text = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<String, Error>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    let banner = try self.handshake(host: host, port: port)
+                    continuation.resume(returning: banner)
+                } catch {
+                    self.sock.close()
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
+
+        banner = text
+        startReader()
+    }
+
+    private func handshake(host: String, port: UInt16) throws -> String {
+        try sock.connect(host: host, port: port, timeout: 10)
+        sock.setReadTimeout(180)
+
+        let features = Data("host::features=cmd,stat_v2\u{0}".utf8)
+        try sock.writeAll(ADBWire.encode(ADBMessage(command: ADBWire.cnxn,
+                                                     arg0: ADBWire.version,
+                                                     arg1: ADBWire.localMaxPayload,
+                                                     payload: features)))
+
+        var sentSignature = false
+        var sentPublicKey = false
+
+        while true {
+            guard let message = try readMessage() else {
+                throw ADBError.network("设备关闭了连接")
+            }
+
+            switch message.command {
+            case ADBWire.cnxn:
+                remoteMaxPayload = message.arg1 == 0 ? 4096 : message.arg1
+                sock.setReadTimeout(0)
+                return ADBWire.cString(message.payload)
+
+            case ADBWire.auth:
+                // arg0 == 1 表示设备发来待签名的 token
+                if message.arg0 == 1 {
+                    if !sentSignature {
+                        let signature = try ADBKey.shared.sign(token: message.payload)
+                        try sock.writeAll(ADBWire.encode(ADBMessage(command: ADBWire.auth,
+                                                                     arg0: 2,
+                                                                     arg1: 0,
+                                                                     payload: signature)))
+                        sentSignature = true
+                    } else if !sentPublicKey {
+                        let publicKey = try ADBKey.shared.publicKeyPayload()
+                        try sock.writeAll(ADBWire.encode(ADBMessage(command: ADBWire.auth,
+                                                                     arg0: 3,
+                                                                     arg1: 0,
+                                                                     payload: publicKey)))
+                        sentPublicKey = true
+                    } else {
+                        throw ADBError.authFailed
+                    }
+                }
+
+            case ADBWire.stls:
+                throw ADBError.handshake("设备要求 TLS 配对（Android 11+ 无线调试）。请先用电脑执行一次 adb tcpip 5555，再连 5555 端口。")
+
+            default:
+                continue
+            }
+        }
+    }
+
+    private func readMessage() throws -> ADBMessage? {
+        guard let header = try sock.readExact(24), header.count == 24 else { return nil }
+        let command = ADBWire.readU32(header, 0)
+        let arg0 = ADBWire.readU32(header, 4)
+        let arg1 = ADBWire.readU32(header, 8)
+        let length = Int(ADBWire.readU32(header, 12))
+
+        var payload = Data()
+        if length > 0 {
+            guard let body = try sock.readExact(length), body.count == length else { return nil }
+            payload = body
+        }
+        return ADBMessage(command: command, arg0: arg0, arg1: arg1, payload: payload)
+    }
+
+    private func startReader() {
+        running = true
+        readQueue.async { [weak self] in
+            guard let self else { return }
+            while self.running {
+                let message: ADBMessage?
+                do {
+                    message = try self.readMessage()
+                } catch {
+                    break
+                }
+                guard let m = message else { break }
+                self.stateQueue.async { self.handle(m) }
+            }
+            self.stateQueue.async { self.shutdownStreams() }
+            self.running = false
+        }
+    }
+
+    func disconnect() {
+        running = false
+        sock.close()
+        stateQueue.async {
+            self.shutdownStreams()
+        }
+    }
+
+    private func shutdownStreams() {
+        for (_, stream) in streams {
+            if let waiter = stream.openWaiter {
+                stream.openWaiter = nil
+                waiter.done(ADBError.closed)
+            }
+            if let waiter = stream.writeWaiter {
+                stream.writeWaiter = nil
+                waiter.done(ADBError.closed)
+            }
+            if let reader = stream.readWaiter {
+                stream.readWaiter = nil
+                reader.resume(returning: nil)
+            }
+        }
+        streams.removeAll()
+    }
+
+    // MARK: - 报文分发（始终运行在 stateQueue 上）
+
+    private func handle(_ message: ADBMessage) {
+        switch message.command {
+        case ADBWire.okay:
+            // 设备侧：arg0 = 我们分配的 localId，arg1 = 设备自己的 id
+            guard let stream = streams[message.arg0] else { break }
+            if stream.remoteId == 0 {
+                stream.remoteId = message.arg1
+                if let waiter = stream.openWaiter {
+                    stream.openWaiter = nil
+                    waiter.done(nil)
+                }
+            } else {
+                if let waiter = stream.writeWaiter {
+                    stream.writeWaiter = nil
+                    waiter.done(nil)
+                }
+            }
+
+        case ADBWire.write:
+            guard let stream = streams[message.arg0] else {
+                // 未知 stream：告诉设备关门（arg0 = 设备侧 id，arg1 = 我们侧 id）
+                send(ADBMessage(command: ADBWire.close, arg0: message.arg1, arg1: message.arg0))
+                break
+            }
+            if stream.remoteId == 0 {
+                stream.remoteId = message.arg1
+            }
+            stream.buffer.append(message.payload)
+
+            // 流控：收到数据必须回 OKAY
+            send(ADBMessage(command: ADBWire.okay, arg0: stream.remoteId, arg1: stream.localId))
+
+            if let reader = stream.readWaiter, !stream.buffer.isEmpty {
+                stream.readWaiter = nil
+                let chunk = stream.buffer
+                stream.buffer.removeAll(keepingCapacity: true)
+                reader.resume(returning: chunk)
+            }
+
+        case ADBWire.close:
+            guard let stream = streams[message.arg0] else { break }
+            stream.peerClosed = true
+            if !stream.localClosed {
+                stream.localClosed = true
+                send(ADBMessage(command: ADBWire.close, arg0: stream.remoteId, arg1: stream.localId))
+            }
+            if let reader = stream.readWaiter {
+                stream.readWaiter = nil
+                if stream.buffer.isEmpty {
+                    reader.resume(returning: nil)
+                } else {
+                    let chunk = stream.buffer
+                    stream.buffer.removeAll(keepingCapacity: true)
+                    reader.resume(returning: chunk)
+                }
+            }
+            if let waiter = stream.writeWaiter {
+                stream.writeWaiter = nil
+                waiter.done(ADBError.closed)
+            }
+            if let waiter = stream.openWaiter {
+                stream.openWaiter = nil
+                waiter.done(ADBError.closed)
+            }
+            streams.removeValue(forKey: stream.localId)
+
+        case ADBWire.open:
+            // 设备主动发起的流（如 reverse 转发），本工具不支持，直接关掉
+            send(ADBMessage(command: ADBWire.close, arg0: message.arg0, arg1: 0))
+
+        default:
+            break
+        }
+    }
+
+    private func send(_ message: ADBMessage) {
+        sendLock.lock()
+        defer { sendLock.unlock() }
+        try? sock.writeAll(ADBWire.encode(message))
+    }
+
+    private func sendThrowing(_ message: ADBMessage) throws {
+        sendLock.lock()
+        defer { sendLock.unlock() }
+        try sock.writeAll(ADBWire.encode(message))
+    }
+
+    // MARK: - stream API
+
+    func open(service: String) async throws -> ADBStream {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<ADBStream, Error>) in
+            stateQueue.async {
+                guard self.running else {
+                    continuation.resume(throwing: ADBError.closed)
+                    return
+                }
+
+                let id = self.nextLocalId
+                self.nextLocalId = self.nextLocalId &+ 1
+                let stream = ADBStream(localId: id)
+                self.streams[id] = stream
+
+                stream.tokenCounter += 1
+                let token = stream.tokenCounter
+
+                stream.openWaiter = (token, { error in
+                    if let error {
+                        continuation.resume(throwing: error)
+                    } else {
+                        continuation.resume(returning: stream)
+                    }
+                })
+
+                do {
+                    try self.sendThrowing(ADBMessage(command: ADBWire.open,
+                                                     arg0: id,
+                                                     arg1: 0,
+                                                     payload: Data((service + "\u{0}").utf8)))
+                } catch {
+                    stream.openWaiter = nil
+                    self.streams.removeValue(forKey: id)
+                    continuation.resume(throwing: error)
+                    return
+                }
+
+                self.stateQueue.asyncAfter(deadline: .now() + 25) {
+                    if let waiter = stream.openWaiter, waiter.token == token {
+                        stream.openWaiter = nil
+                        self.streams.removeValue(forKey: stream.localId)
+                        waiter.done(ADBError.timeout)
+                    }
+                }
+            }
+        }
+    }
+
+    func read(_ stream: ADBStream) async -> Data? {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Data?, Never>) in
+            stateQueue.async {
+                if !stream.buffer.isEmpty {
+                    let chunk = stream.buffer
+                    stream.buffer.removeAll(keepingCapacity: true)
+                    continuation.resume(returning: chunk)
+                    return
+                }
+                if stream.peerClosed || stream.localClosed {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                stream.readWaiter = continuation
+            }
+        }
+    }
+
+    func write(_ stream: ADBStream, _ data: Data) async throws {
+        guard !data.isEmpty else { return }
+        let chunkSize = Int(maxPayload)
+        var offset = 0
+        while offset < data.count {
+            let end = min(offset + chunkSize, data.count)
+            try await sendChunk(stream, data.subdata(in: offset..<end))
+            offset = end
+        }
+    }
+
+    private func sendChunk(_ stream: ADBStream, _ chunk: Data) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            stateQueue.async {
+                if stream.peerClosed || stream.localClosed {
+                    continuation.resume(throwing: ADBError.closed)
+                    return
+                }
+
+                stream.tokenCounter += 1
+                let token = stream.tokenCounter
+
+                stream.writeWaiter = (token, { error in
+                    if let error {
+                        continuation.resume(throwing: error)
+                    } else {
+                        continuation.resume()
+                    }
+                })
+
+                do {
+                    try self.sendThrowing(ADBMessage(command: ADBWire.write,
+                                                     arg0: stream.remoteId,
+                                                     arg1: stream.localId,
+                                                     payload: chunk))
+                } catch {
+                    stream.writeWaiter = nil
+                    continuation.resume(throwing: error)
+                    return
+                }
+
+                self.stateQueue.asyncAfter(deadline: .now() + 45) {
+                    if let waiter = stream.writeWaiter, waiter.token == token {
+                        stream.writeWaiter = nil
+                        waiter.done(ADBError.timeout)
+                    }
+                }
+            }
+        }
+    }
+
+    func close(_ stream: ADBStream) {
+        stateQueue.async {
+            guard !stream.localClosed else { return }
+            stream.localClosed = true
+            self.streams.removeValue(forKey: stream.localId)
+            if let reader = stream.readWaiter {
+                stream.readWaiter = nil
+                reader.resume(returning: nil)
+            }
+            self.send(ADBMessage(command: ADBWire.close,
+                                 arg0: stream.remoteId,
+                                 arg1: stream.localId))
+        }
+    }
+}

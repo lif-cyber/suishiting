@@ -1,0 +1,47 @@
+name: build-adbhelper
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: ci-adbhelper
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show Xcode
+        run: xcodebuild -version
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        run: xcodegen generate
+      - name: Build unsigned app
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project ADBHelper.xcodeproj \
+            -target ADBHelper \
+            -configuration Release \
+            -sdk iphoneos \
+            SYMROOT=build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build.log | tail -150
+      - name: Package IPA
+        run: |
+          APP=$(find build -maxdepth 3 -name "ADBHelper.app" -type d | head -1)
+          echo "APP=$APP"
+          [ -n "$APP" ] || { echo "没找到 app 产物"; ls -R build | head -40; exit 1; }
+          mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          cd out && zip -qry ADBHelper-unsigned.ipa Payload
+          ls -l ADBHelper-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ADBHelper-unsigned
+          path: ci-adbhelper/out/ADBHelper-unsigned.ipa
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: adbhelper-build-log
+          path: ci-adbhelper/build.log
