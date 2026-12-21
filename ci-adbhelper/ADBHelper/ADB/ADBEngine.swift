@@ -7,6 +7,7 @@ final class ADBStream {
     var buffer = Data()
     var peerClosed = false
     var localClosed = false
+    var timedOut = false
 
     var openWaiter: (token: UInt64, done: (Error?) -> Void)?
     var writeWaiter: (token: UInt64, done: (Error?) -> Void)?
@@ -392,6 +393,15 @@ final class ADBEngine {
                     }
                 }
             }
+        }
+    }
+
+    /// 到点强制关流：用于 terminal 里跑 logcat 这种不会自己结束的命令
+    func closeAfter(_ stream: ADBStream, seconds: Double) {
+        stateQueue.asyncAfter(deadline: .now() + seconds) {
+            guard self.streams[stream.localId] != nil else { return }
+            stream.timedOut = true
+            self.close(stream)
         }
     }
 

@@ -5,20 +5,27 @@ extension ADBEngine {
     // MARK: - 基础能力
 
     /// 执行 shell 命令，返回 stdout + stderr（v1 通道，合并输出）
-    func shell(_ command: String) async throws -> String {
+    /// 默认 20 秒打顶：像 logcat 这种不自己结束的命令不会把界面挂死
+    func shell(_ command: String, timeout: Double = 20) async throws -> String {
         let stream = try await open(service: "shell:" + command)
+        closeAfter(stream, seconds: timeout)
         var output = Data()
         while let chunk = await read(stream) {
             output.append(chunk)
             if output.count > 8 * 1024 * 1024 { break }
         }
         close(stream)
-        return String(decoding: output, as: UTF8.self)
+        var text = String(decoding: output, as: UTF8.self)
+        if stream.timedOut {
+            text += "\n[已运行 \(Int(timeout)) 秒，超时强制中断]"
+        }
+        return text
     }
 
     /// 执行命令并把流当作双向管道用（安装 APK 靠这个）
-    func exec(_ command: String) async throws -> String {
+    func exec(_ command: String, timeout: Double = 60) async throws -> String {
         let stream = try await open(service: "exec:" + command)
+        closeAfter(stream, seconds: timeout)
         var output = Data()
         while let chunk = await read(stream) {
             output.append(chunk)
@@ -187,6 +194,7 @@ extension ADBEngine {
             var stream: ADBStream
             do {
                 stream = try await open(service: service)
+                closeAfter(stream, seconds: 600)
             } catch {
                 lastError = error
                 continue
