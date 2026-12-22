@@ -10,7 +10,11 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-26-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26-intel, macos-15-intel, macos-15, macos-14]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     defaults:
       run:
@@ -51,12 +55,12 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: APKBox-unsigned
+          name: ipa-${{ matrix.os }}
           path: ci-apkbox/out/APKBox-unsigned.ipa
 
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: apkbox-build-log
+          name: build-log-${{ matrix.os }}
           path: ci-apkbox/build.log
           if-no-files-found: ignore
