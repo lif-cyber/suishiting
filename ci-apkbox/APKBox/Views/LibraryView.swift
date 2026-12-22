@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 /// APK 图标（带玻璃底与回退字母）
@@ -71,7 +72,7 @@ struct LibraryView: View {
             .navigationTitle("APK 盒子")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
                         showingImporter = true
                     } label: {

@@ -43,7 +43,7 @@ struct ZipArchive {
 
     // MARK: - 目录解析
 
-    private func parseDirectory() throws {
+    private mutating func parseDirectory() throws {
         guard bytes.count > 22 else { throw ZipError.notAZip }
         // 从尾部向前找 EOCD 签名 0x06054b50
         let minPos = max(0, bytes.count - 66_000)
