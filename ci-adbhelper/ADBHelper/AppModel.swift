@@ -18,15 +18,25 @@ final class AppModel: ObservableObject {
     @Published var installingName: String = ""
     @Published var toast: String?
     @Published var terminalLines: [TerminalLine] = []
+    @Published var includeSystemApps = false
+    @Published var scanning = false
+    @Published var scanResults: [String] = []
+    @Published var scanMessage: String = ""
+    @Published var runningCommand = false
+    @Published var commandHistory: [String] = []
 
     let engine = ADBEngine()
 
     private var customNames: [String: String] = [:]
     private let customNamesKey = "customAppNames"
+    private let historyKey = "commandHistory"
 
     init() {
         if let stored = UserDefaults.standard.dictionary(forKey: customNamesKey) as? [String: String] {
             customNames = stored
+        }
+        if let storedHistory = UserDefaults.standard.stringArray(forKey: historyKey) {
+            commandHistory = storedHistory
         }
     }
 
@@ -112,6 +122,40 @@ final class AppModel: ObservableObject {
         }
     }
 
+    // MARK: - 局域网扫描
+
+    func scanLAN(port: UInt16 = 5555) {
+        guard !scanning else { return }
+        scanning = true
+        scanMessage = "正在扫描局域网…"
+        scanResults = []
+
+        Task {
+            guard let prefix = LANScanner.localPrefix() else {
+                DispatchQueue.main.async {
+                    self.scanning = false
+                    self.scanMessage = "没拿到本机 Wi-Fi 地址，请确认 iPhone 连的是 Wi-Fi"
+                }
+                return
+            }
+            let found = await LANScanner.scan(prefix: prefix, port: port)
+            DispatchQueue.main.async {
+                self.scanning = false
+                self.scanResults = found
+                if found.isEmpty {
+                    self.scanMessage = "\(prefix)x 网段没找到开着 \(port) 端口的主机"
+                } else {
+                    self.scanMessage = "找到 \(found.count) 台，点一下即可填入"
+                }
+            }
+        }
+    }
+
+    func setIncludeSystem(_ value: Bool) {
+        includeSystemApps = value
+        Task { await refreshApps(includeSystem: value) }
+    }
+
     // MARK: - 应用列表
 
     func refreshApps(includeSystem: Bool = false) async {
@@ -191,21 +235,39 @@ final class AppModel: ObservableObject {
 
     func run(_ command: String) {
         let cmd = command.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !cmd.isEmpty else { return }
+        guard !cmd.isEmpty, !runningCommand else { return }
+
+        runningCommand = true
+        recordHistory(cmd)
 
         Task {
             do {
                 let output = try await engine.shell(cmd)
                 DispatchQueue.main.async {
+                    self.runningCommand = false
                     self.terminalLines.append(TerminalLine(command: cmd, output: output, failed: false))
                 }
             } catch {
                 let message = error.localizedDescription
                 DispatchQueue.main.async {
+                    self.runningCommand = false
                     self.terminalLines.append(TerminalLine(command: cmd, output: message, failed: true))
                 }
             }
         }
+    }
+
+    private func recordHistory(_ command: String) {
+        var list = commandHistory.filter { $0 != command }
+        list.insert(command, at: 0)
+        if list.count > 15 { list = Array(list.prefix(15)) }
+        commandHistory = list
+        UserDefaults.standard.set(list, forKey: historyKey)
+    }
+
+    func clearHistory() {
+        commandHistory = []
+        UserDefaults.standard.removeObject(forKey: historyKey)
     }
 
     func clearTerminal() {

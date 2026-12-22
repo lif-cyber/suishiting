@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct ConnectView: View {
     @EnvironmentObject var model: AppModel
@@ -19,6 +20,46 @@ struct ConnectView: View {
                         .keyboardType(.numberPad)
                 } header: {
                     Text("设备地址")
+                } footer: {
+                    if let saved = UserDefaults.standard.string(forKey: "lastHost"), !saved.isEmpty {
+                        Text("上次连过 \(saved)，已自动填好")
+                    }
+                }
+
+                Section {
+                    Button(action: startScan) {
+                        HStack {
+                            Label("扫描局域网找设备", systemImage: "dot.radiowaves.left.and.right")
+                            Spacer()
+                            if model.scanning { ProgressView() }
+                        }
+                    }
+                    .disabled(model.scanning || model.connState == .connecting)
+
+                    if !model.scanMessage.isEmpty {
+                        Text(model.scanMessage)
+                            .font(.footnote)
+                            .foregroundColor(.secondary)
+                    }
+
+                    ForEach(model.scanResults, id: \.self) { ip in
+                        Button {
+                            host = ip
+                            model.toast = "已填入 \(ip)，点下面「连接」"
+                        } label: {
+                            HStack {
+                                Image(systemName: "iphone")
+                                    .foregroundColor(.blue)
+                                Text(ip).monospacedDigit()
+                                Spacer()
+                                Text("填入").font(.caption).foregroundColor(.blue)
+                            }
+                        }
+                    }
+                } header: {
+                    Text("自动发现")
+                } footer: {
+                    Text("前提：手机已用电脑执行过 adb tcpip 5555，且和 iPhone 在同一个 Wi-Fi 下。")
                 }
 
                 Section {
@@ -50,7 +91,7 @@ struct ConnectView: View {
                     Text("1. 手机和 iPhone 连同一个 Wi-Fi")
                     Text("2. 手机打开「开发者选项 → USB 调试」")
                     Text("3. 用数据线连电脑，执行 adb tcpip 5555，然后拔线")
-                    Text("4. 回本页填手机 IP → 连接 → 手机上点「允许」")
+                    Text("4. 回本页点「扫描局域网」或手填 IP → 连接 → 手机上点「允许」")
                 } header: {
                     Text("首次使用（必须先做第 3 步）")
                 } footer: {
@@ -65,15 +106,28 @@ struct ConnectView: View {
     private var statusRow: some View {
         switch model.connState {
         case .idle:
-            Text("未连接").foregroundColor(.secondary)
+            HStack(spacing: 8) {
+                Circle().fill(Color.gray).frame(width: 8, height: 8)
+                Text("未连接").foregroundColor(.secondary)
+            }
 
         case .connecting:
-            Text("正在握手，等待手机弹出「允许调试」…").foregroundColor(.orange)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    ProgressView().scaleEffect(0.8)
+                    Text("正在握手…").foregroundColor(.orange)
+                }
+                Text("手机可能弹出了「允许 USB 调试」，记得勾选「一律允许」")
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+            }
 
         case .connected:
-            VStack(alignment: .leading, spacing: 4) {
-                Label("已连接", systemImage: "checkmark.circle.fill")
-                    .foregroundColor(.green)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Circle().fill(Color.green).frame(width: 8, height: 8)
+                    Text("已连接").font(.headline)
+                }
                 if !model.deviceSummary.isEmpty {
                     Text(model.deviceSummary)
                         .font(.footnote)
@@ -82,16 +136,34 @@ struct ConnectView: View {
             }
 
         case .failed(let message):
-            Text(message)
-                .font(.footnote)
-                .foregroundColor(.red)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Circle().fill(Color.red).frame(width: 8, height: 8)
+                    Text("连接失败").font(.headline)
+                }
+                Text(message)
+                    .font(.footnote)
+                    .foregroundColor(.red)
+            }
         }
     }
 
+    private func startScan() {
+        hideKeyboard()
+        model.scanLAN(port: UInt16(portText) ?? 5555)
+    }
+
     private func startConnect() {
-        let port = UInt16(portText) ?? 5555
-        let cleanHost = host.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !cleanHost.isEmpty else { return }
-        model.connect(host: cleanHost, port: port)
+        guard let port = UInt16(portText), port > 0 else {
+            model.toast = "端口要填数字，例如 5555"
+            return
+        }
+        hideKeyboard()
+        model.connect(host: host.trimmingCharacters(in: .whitespaces), port: port)
+    }
+
+    private func hideKeyboard() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder),
+                                        to: nil, from: nil, for: nil)
     }
 }

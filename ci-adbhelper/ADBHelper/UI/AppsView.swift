@@ -7,12 +7,22 @@ struct AppsView: View {
     @State private var search = ""
     @State private var showImporter = false
     @State private var selected: AppEntry?
+    @State private var sortByName = true
 
     private var filtered: [AppEntry] {
-        if search.isEmpty { return model.apps }
-        let key = search.lowercased()
-        return model.apps.filter {
-            $0.name.lowercased().contains(key) || $0.packageName.lowercased().contains(key)
+        var list = model.apps
+        if !search.isEmpty {
+            let key = search.lowercased()
+            list = list.filter {
+                $0.name.lowercased().contains(key) || $0.packageName.lowercased().contains(key)
+            }
+        }
+        return list.sorted { a, b in
+            if sortByName {
+                let result = a.name.localizedStandardCompare(b.name)
+                return result == .orderedSame ? a.packageName < b.packageName : result == .orderedAscending
+            }
+            return a.packageName < b.packageName
         }
     }
 
@@ -51,6 +61,8 @@ struct AppsView: View {
                             }
                             .buttonStyle(.plain)
                         }
+                    } header: {
+                        Text(countText)
                     }
                 }
             }
@@ -64,12 +76,28 @@ struct AppsView: View {
             .navigationTitle("应用")
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button {
-                        showImporter = true
+                    Menu {
+                        Toggle("显示系统应用", isOn: Binding(
+                            get: { model.includeSystemApps },
+                            set: { model.setIncludeSystem($0) }
+                        ))
+                        Toggle("按名称排序", isOn: $sortByName)
+                        Button {
+                            Task { await model.refreshApps(includeSystem: model.includeSystemApps) }
+                        } label: {
+                            Label("刷新列表", systemImage: "arrow.clockwise")
+                        }
+                        .disabled(!model.isConnected)
+                        Divider()
+                        Button {
+                            showImporter = true
+                        } label: {
+                            Label("安装 APK…", systemImage: "square.and.arrow.down")
+                        }
+                        .disabled(!model.isConnected)
                     } label: {
-                        Image(systemName: "square.and.arrow.down")
+                        Image(systemName: "ellipsis.circle")
                     }
-                    .disabled(!model.isConnected)
                 }
             }
             .overlay { installOverlay }
@@ -91,6 +119,16 @@ struct AppsView: View {
     }
 
     // MARK: - 行
+
+    private var countText: String {
+        let total = model.apps.count
+        let shown = filtered.count
+        let kind = model.includeSystemApps ? "含系统应用" : "仅第三方"
+        if search.isEmpty {
+            return "共 \(total) 个（\(kind)）"
+        }
+        return "匹配 \(shown) / 共 \(total) 个（\(kind)）"
+    }
 
     private func row(_ entry: AppEntry) -> some View {
         HStack(spacing: 12) {
