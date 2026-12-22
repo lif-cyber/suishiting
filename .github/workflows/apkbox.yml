@@ -1,0 +1,62 @@
+name: build-apkbox
+on:
+  workflow_dispatch:
+  push:
+    branches: [ apkbox-ci ]
+
+concurrency:
+  group: apkbox-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: ci-apkbox
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pick Xcode 26
+        run: |
+          ls /Applications | grep Xcode || true
+          for v in Xcode_26.6.app Xcode_26.5.app Xcode_26.4.app Xcode_26.3.app Xcode_26.2.app Xcode_26.1.app Xcode_26.0.app; do
+            if [ -d "/Applications/$v" ]; then sudo xcode-select -s "/Applications/$v"; break; fi
+          done
+          xcodebuild -version
+          swift --version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Build unsigned app
+        run: |
+          set -o pipefail
+          xcodegen generate
+          ls -la
+          xcodebuild -project APKBox.xcodeproj -target APKBox \
+            -configuration Release -sdk iphoneos SYMROOT=build OBJROOT=build/obj \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build.log | tail -200
+
+      - name: Package IPA
+        run: |
+          APP=$(find build -name "APKBox.app" -type d | head -1)
+          echo "APP=$APP"
+          ls -d "$APP" || { echo "构建产物不存在"; find build -maxdepth 4 -name "*.app" -type d; exit 1; }
+          mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          cd out && zip -qry APKBox-unsigned.ipa Payload && ls -lh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: APKBox-unsigned
+          path: ci-apkbox/out/APKBox-unsigned.ipa
+
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apkbox-build-log
+          path: ci-apkbox/build.log
+          if-no-files-found: ignore
