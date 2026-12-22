@@ -267,4 +267,108 @@ extension ADBEngine {
         }
         return "\(clean(brand)) \(clean(model)) · Android \(clean(version)) (API \(clean(sdk)))"
     }
+
+    /// 连接页用的一整套设备信息
+    func deviceDetail() async throws -> DeviceDetailInfo {
+        var info = DeviceDetailInfo()
+        let clean: (String) -> String = { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+        info.brand = clean(try await shell("getprop ro.product.brand"))
+        info.model = clean(try await shell("getprop ro.product.model"))
+        info.android = clean(try await shell("getprop ro.build.version.release"))
+        info.sdk = clean(try await shell("getprop ro.build.version.sdk"))
+        info.cpuAbi = clean(try await shell("getprop ro.product.cpu.abi"))
+
+        let sizeText = try await shell("wm size")
+        for line in sizeText.split(separator: "\n") {
+            let text = line.trimmingCharacters(in: .whitespaces)
+            if text.contains("Physical size:") {
+                info.resolution = text.replacingOccurrences(of: "Physical size:", with: "").trimmingCharacters(in: .whitespaces)
+                break
+            }
+        }
+        if info.resolution == "-" {
+            let override = sizeText.split(separator: "\n").last.map(String.init) ?? ""
+            if override.contains("x") { info.resolution = override }
+        }
+
+        let disk = try await shell("df -h /data")
+        let lines = disk.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+        if let last = lines.last, last.contains("%") {
+            let cols = last.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
+            if cols.count >= 4 {
+                info.storage = "\(cols[2]) 已用 / \(cols[1]) 共"
+            }
+        }
+        if info.storage == "-" {
+            let fallback = try await shell("df -h /data | tail -1")
+            info.storage = fallback.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
+        return info
+    }
+
+    // MARK: - 详情页增强操作
+
+    /// APK 文件大小，例如 "23.4 MB"
+    func apkSize(path: String) async throws -> String {
+        guard !path.isEmpty, path != "-" else { return "-" }
+        let text = try await shell("ls -l " + path)
+        guard let line = text.split(separator: "\n").first else { return "-" }
+        let cols = line.split(separator: " ", omittingEmptySubsequences: true)
+        if cols.count >= 5, let bytes = Double(cols[4]) {
+            let mb = bytes / 1024 / 1024
+            if mb >= 1 { return String(format: "%.1f MB", mb) }
+            return String(format: "%.0f KB", bytes / 1024)
+        }
+        return "-"
+    }
+
+    /// 清除应用数据（相当于删除 /data/data 里的内容，但保留应用）
+    func clearData(_ package: String) async throws -> String {
+        let output = try await shell("pm clear " + package)
+        let text = output.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.contains("Success") || text.contains("success") { return "已清除应用数据" }
+        if text.isEmpty { return "已发送清除请求" }
+        throw ADBError.device(text)
+    }
+
+    /// 禁用 / 启用应用（冻结），不需要 root
+    func setEnabled(_ package: String, enabled: Bool) async throws -> String {
+        let action = enabled ? "enable" : "disable-user"
+        let output = try await shell("pm \(action) --user 0 " + package)
+        let text = output.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.contains("new state") {
+            return enabled ? "已启用" : "已禁用（冻结）"
+        }
+        if text.contains("Exception") || text.contains("Error") || text.contains("Failure") {
+            throw ADBError.device(text)
+        }
+        return enabled ? "已启用" : "已禁用（冻结）"
+    }
+
+    /// 把设备上的 APK 拉下来（用 exec 通道，避免 shell 的换行转换把二进制弄坏）
+    func pullAPK(package: String, path: String, destination: URL) async throws -> URL {
+        guard !path.isEmpty, path != "-" else {
+            throw ADBError.device("拿不到 APK 路径")
+        }
+        let stream = try await open(service: "exec:cat " + path)
+        closeAfter(stream, seconds: 180)
+
+        var data = Data()
+        while let chunk = await read(stream) {
+            data.append(chunk)
+            if data.count > 512 * 1024 * 1024 { break }
+        }
+        close(stream)
+
+        guard data.count > 4, data[0] == 0x50, data[1] == 0x4B else {
+            throw ADBError.device("拉取到的内容不是 APK（可能没有读取权限）")
+        }
+
+        let url = destination.appendingPathComponent("\(package).apk")
+        try? FileManager.default.removeItem(at: url)
+        try data.write(to: url, options: .atomic)
+        return url
+    }
 }

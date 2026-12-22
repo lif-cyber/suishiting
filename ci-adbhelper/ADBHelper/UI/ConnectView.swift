@@ -81,10 +81,61 @@ struct ConnectView: View {
                     }
                 }
 
+                if !model.connectionHistory.isEmpty && !model.isConnected {
+                    Section {
+                        ForEach(model.connectionHistory) { record in
+                            Button {
+                                host = record.host
+                                portText = String(record.port)
+                                model.connect(host: record.host, port: record.port)
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "clock.arrow.circlepath")
+                                        .foregroundColor(.blue)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(record.summary)
+                                            .font(.subheadline)
+                                            .lineLimit(1)
+                                        Text(record.address)
+                                            .font(.caption2)
+                                            .foregroundColor(.secondary)
+                                            .monospacedDigit()
+                                    }
+                                    Spacer()
+                                    Text("直连").font(.caption).foregroundColor(.blue)
+                                }
+                            }
+                            .swipeActions {
+                                Button(role: .destructive) {
+                                    model.removeConnection(record)
+                                } label: {
+                                    Label("删除", systemImage: "trash")
+                                }
+                            }
+                        }
+                    } header: {
+                        Text("最近连接")
+                    } footer: {
+                        Text("点一下直接重连；左滑可以删掉这条记录。")
+                    }
+                }
+
                 Section {
                     statusRow
                 } header: {
                     Text("状态")
+                }
+
+                if let detail = model.deviceDetail, model.isConnected {
+                    Section {
+                        infoLine("品牌 / 型号", detail.summary)
+                        infoLine("Android", "\(detail.android)（API \(detail.sdk)）")
+                        infoLine("分辨率", detail.resolution)
+                        infoLine("存储", detail.storage)
+                        infoLine("CPU 架构", detail.cpuAbi)
+                    } header: {
+                        Text("设备信息")
+                    }
                 }
 
                 Section {
@@ -148,8 +199,19 @@ struct ConnectView: View {
         }
     }
 
-    private func startScan() {
-        hideKeyboard()
+    private func infoLine(_ title: String, _ value: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Text(title)
+                .foregroundColor(.secondary)
+                .frame(width: 96, alignment: .leading)
+            Text(value.isEmpty ? "-" : value)
+                .font(.footnote)
+                .textSelection(.enabled)
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func startScan() {        hideKeyboard()
         model.scanLAN(port: UInt16(portText) ?? 5555)
     }
 

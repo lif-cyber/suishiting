@@ -31,3 +31,30 @@ struct TerminalLine: Identifiable {
     let output: String
     let failed: Bool
 }
+
+/// 设备概览，连接成功后展示在连接页
+struct DeviceDetailInfo {
+    var brand: String = "-"
+    var model: String = "-"
+    var android: String = "-"
+    var sdk: String = "-"
+    var resolution: String = "-"
+    var storage: String = "-"
+    var cpuAbi: String = "-"
+
+    var summary: String {
+        let name = [brand, model].filter { $0 != "-" && !$0.isEmpty }.joined(separator: " ")
+        return name.isEmpty ? "安卓设备" : name
+    }
+}
+
+/// 连接历史（本机保存，用于一键重连）
+struct ConnectionRecord: Codable, Identifiable, Hashable {
+    var host: String
+    var port: UInt16
+    var summary: String
+    var lastTime: Date
+
+    var id: String { "\(host):\(port)" }
+    var address: String { "\(host):\(port)" }
+}

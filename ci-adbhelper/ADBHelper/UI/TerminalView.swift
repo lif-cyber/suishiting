@@ -75,6 +75,39 @@ struct TerminalView: View {
 
                 Divider()
 
+                if !model.favoriteCommands.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "star.fill")
+                                .font(.caption2)
+                                .foregroundColor(.yellow)
+                            ForEach(model.favoriteCommands, id: \.self) { command in
+                                Button {
+                                    input = command
+                                    focused = true
+                                } label: {
+                                    Text(command)
+                                        .font(.system(size: 11, design: .monospaced))
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 5)
+                                        .background(Color.yellow.opacity(0.16))
+                                        .cornerRadius(6)
+                                }
+                                .buttonStyle(.plain)
+                                .contextMenu {
+                                    Button(role: .destructive) {
+                                        model.toggleFavorite(command)
+                                    } label: {
+                                        Label("取消收藏", systemImage: "star.slash")
+                                    }
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                    }
+                }
+
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(quickCommands) { item in
@@ -141,6 +174,16 @@ struct TerminalView: View {
                         .textInputAutocapitalization(.never)
                         .focused($focused)
                         .onSubmit { send() }
+
+                    Button {
+                        model.toggleFavorite(input)
+                        model.toast = model.isFavorite(input) ? "已收藏这条命令" : "已取消收藏"
+                    } label: {
+                        Image(systemName: model.isFavorite(input) ? "star.fill" : "star")
+                            .foregroundColor(.yellow)
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(input.trimmingCharacters(in: .whitespaces).isEmpty)
 
                     Button {
                         send()

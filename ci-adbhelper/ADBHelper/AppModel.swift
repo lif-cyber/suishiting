@@ -24,12 +24,17 @@ final class AppModel: ObservableObject {
     @Published var scanMessage: String = ""
     @Published var runningCommand = false
     @Published var commandHistory: [String] = []
+    @Published var deviceDetail: DeviceDetailInfo?
+    @Published var connectionHistory: [ConnectionRecord] = []
+    @Published var favoriteCommands: [String] = []
 
     let engine = ADBEngine()
 
     private var customNames: [String: String] = [:]
     private let customNamesKey = "customAppNames"
     private let historyKey = "commandHistory"
+    private let connHistoryKey = "connectionHistory"
+    private let favoriteKey = "favoriteCommands"
 
     init() {
         if let stored = UserDefaults.standard.dictionary(forKey: customNamesKey) as? [String: String] {
@@ -37,6 +42,13 @@ final class AppModel: ObservableObject {
         }
         if let storedHistory = UserDefaults.standard.stringArray(forKey: historyKey) {
             commandHistory = storedHistory
+        }
+        if let storedFavorites = UserDefaults.standard.stringArray(forKey: favoriteKey) {
+            favoriteCommands = storedFavorites
+        }
+        if let data = UserDefaults.standard.data(forKey: connHistoryKey),
+           let decoded = try? JSONDecoder().decode([ConnectionRecord].self, from: data) {
+            connectionHistory = decoded
         }
     }
 
@@ -98,10 +110,13 @@ final class AppModel: ObservableObject {
             do {
                 try await engine.connect(host: host, port: port)
                 let summary = (try? await engine.deviceSummary()) ?? ""
+                let detail = try? await engine.deviceDetail()
                 DispatchQueue.main.async {
                     self.connState = .connected
                     self.deviceSummary = summary
+                    self.deviceDetail = detail
                 }
+                rememberConnection(host: host, port: port, summary: detail?.summary ?? summary)
                 await refreshApps()
             } catch {
                 let message = error.localizedDescription
@@ -112,11 +127,50 @@ final class AppModel: ObservableObject {
         }
     }
 
+    private func rememberConnection(host: String, port: UInt16, summary: String) {
+        var list = connectionHistory.filter { !($0.host == host && $0.port == port) }
+        list.insert(ConnectionRecord(host: host,
+                                     port: port,
+                                     summary: summary.isEmpty ? "未识别设备" : summary,
+                                     lastTime: Date()),
+                    at: 0)
+        if list.count > 6 { list = Array(list.prefix(6)) }
+        connectionHistory = list
+        if let data = try? JSONEncoder().encode(list) {
+            UserDefaults.standard.set(data, forKey: connHistoryKey)
+        }
+    }
+
+    func removeConnection(_ record: ConnectionRecord) {
+        connectionHistory.removeAll { $0.id == record.id }
+        if let data = try? JSONEncoder().encode(connectionHistory) {
+            UserDefaults.standard.set(data, forKey: connHistoryKey)
+        }
+    }
+
+    // MARK: - 命令收藏
+
+    func isFavorite(_ command: String) -> Bool {
+        favoriteCommands.contains(command)
+    }
+
+    func toggleFavorite(_ command: String) {
+        let cmd = command.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cmd.isEmpty else { return }
+        if let index = favoriteCommands.firstIndex(of: cmd) {
+            favoriteCommands.remove(at: index)
+        } else {
+            favoriteCommands.insert(cmd, at: 0)
+        }
+        UserDefaults.standard.set(favoriteCommands, forKey: favoriteKey)
+    }
+
     func disconnect() {
         engine.disconnect()
         DispatchQueue.main.async {
             self.connState = .idle
             self.deviceSummary = ""
+            self.deviceDetail = nil
             self.apps = []
             self.installProgress = nil
         }
@@ -199,6 +253,24 @@ final class AppModel: ObservableObject {
 
     func uninstall(_ package: String) async throws -> String {
         try await engine.uninstall(package)
+    }
+
+    func clearData(_ package: String) async throws -> String {
+        try await engine.clearData(package)
+    }
+
+    func setEnabled(_ package: String, enabled: Bool) async throws -> String {
+        try await engine.setEnabled(package, enabled: enabled)
+    }
+
+    func apkSize(_ path: String) async throws -> String {
+        try await engine.apkSize(path: path)
+    }
+
+    func exportAPK(package: String, path: String) async throws -> URL {
+        try await engine.pullAPK(package: package,
+                                 path: path,
+                                 destination: FileManager.default.temporaryDirectory)
     }
 
     // MARK: - 安装

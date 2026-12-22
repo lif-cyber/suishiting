@@ -12,6 +12,8 @@ struct AppDetailView: View {
     @State private var message: String?
     @State private var renameText = ""
     @State private var showRename = false
+    @State private var apkSize = "-"
+    @State private var exportedAPK: URL?
 
     var body: some View {
         NavigationStack {
@@ -46,6 +48,7 @@ struct AppDetailView: View {
                         infoRow("版本号", info.versionCode)
                         infoRow("targetSdk", info.targetSdk)
                         infoRow("minSdk", info.minSdk)
+                        infoRow("APK 大小", apkSize)
                         infoRow("首次安装", info.firstInstall)
                         infoRow("最后更新", info.lastUpdate)
                         infoRow("APK 路径", info.apkPath)
@@ -70,6 +73,36 @@ struct AppDetailView: View {
                         Label("强制停止", systemImage: "stop.circle")
                     }
 
+                    Button {
+                        run { try await model.clearData(entry.packageName) }
+                    } label: {
+                        Label("清除应用数据", systemImage: "eraser")
+                    }
+
+                    Button {
+                        run { try await model.setEnabled(entry.packageName, enabled: false) }
+                    } label: {
+                        Label("禁用（冻结）应用", systemImage: "snowflake")
+                    }
+
+                    Button {
+                        run { try await model.setEnabled(entry.packageName, enabled: true) }
+                    } label: {
+                        Label("启用应用", systemImage: "sun.max")
+                    }
+
+                    Button {
+                        exportAPK()
+                    } label: {
+                        Label("提取 APK 到本机", systemImage: "square.and.arrow.up")
+                    }
+
+                    if let exportedAPK {
+                        ShareLink(item: exportedAPK) {
+                            Label("分享已提取的 APK", systemImage: "paperplane")
+                        }
+                    }
+
                     Button(role: .destructive) {
                         run { try await model.uninstall(entry.packageName) }
                     } label: {
@@ -84,6 +117,8 @@ struct AppDetailView: View {
                     }
                 } header: {
                     Text("操作")
+                } footer: {
+                    Text("清除数据、禁用/启用都走系统的 pm 命令，不需要 root；禁用后应用图标会从桌面消失，重新启用即可恢复。")
                 }
 
                 if let message {
@@ -142,8 +177,10 @@ struct AppDetailView: View {
     private func load() async {
         do {
             let detail = try await model.loadDetail(entry.packageName)
+            let size = (try? await model.apkSize(detail.apkPath)) ?? "-"
             DispatchQueue.main.async {
                 self.info = detail
+                self.apkSize = size
                 self.loading = false
             }
         } catch {
@@ -151,6 +188,30 @@ struct AppDetailView: View {
             DispatchQueue.main.async {
                 self.loading = false
                 self.message = text
+            }
+        }
+    }
+
+    private func exportAPK() {
+        guard let info, !info.apkPath.isEmpty, info.apkPath != "-" else {
+            message = "还没读到 APK 路径，稍后再试"
+            return
+        }
+        busy = true
+        Task {
+            do {
+                let url = try await model.exportAPK(package: entry.packageName, path: info.apkPath)
+                DispatchQueue.main.async {
+                    self.busy = false
+                    self.exportedAPK = url
+                    self.message = "已提取：\(url.lastPathComponent)，点「分享已提取的 APK」可存到「文件」或发给别人"
+                }
+            } catch {
+                let text = error.localizedDescription
+                DispatchQueue.main.async {
+                    self.busy = false
+                    self.message = text
+                }
             }
         }
     }

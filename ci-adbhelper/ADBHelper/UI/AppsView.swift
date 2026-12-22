@@ -52,17 +52,24 @@ struct AppsView: View {
                             .foregroundColor(.secondary)
                     }
                 } else {
-                    Section {
-                        ForEach(filtered) { entry in
-                            Button {
-                                selected = entry
-                            } label: {
-                                row(entry)
+                    ForEach(grouped, id: \.letter) { group in
+                        Section {
+                            ForEach(group.items) { entry in
+                                Button {
+                                    selected = entry
+                                } label: {
+                                    row(entry)
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
+                        } header: {
+                            HStack {
+                                Text(group.letter)
+                                Spacer()
+                                Text("\(group.items.count)")
+                                    .foregroundColor(.secondary)
+                            }
                         }
-                    } header: {
-                        Text(countText)
                     }
                 }
             }
@@ -115,6 +122,18 @@ struct AppsView: View {
                     await model.refreshApps()
                 }
             }
+        }
+    }
+
+    private var grouped: [(letter: String, items: [AppEntry])] {
+        var buckets: [String: [AppEntry]] = [:]
+        for entry in filtered {
+            let first = entry.name.first.map { String($0).uppercased() } ?? "#"
+            let key = first.range(of: "^[A-Z]$", options: .regularExpression) != nil ? first : "#"
+            buckets[key, default: []].append(entry)
+        }
+        return buckets.keys.sorted().map { key in
+            (letter: key, items: buckets[key] ?? [])
         }
     }
 
