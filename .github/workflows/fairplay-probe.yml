@@ -2,6 +2,9 @@ name: fairplay-probe
 
 on:
   workflow_dispatch:
+  push:
+    branches: [ fairplay-ci ]
+    paths: [ '.github/workflows/fairplay-probe.yml', 'fairplay/**' ]
 
 jobs:
   probe:
