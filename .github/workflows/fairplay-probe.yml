@@ -1,0 +1,48 @@
+name: fairplay-probe
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - name: System info
+        run: |
+          set -x
+          sw_vers
+          uname -a
+          sysctl -n hw.model hw.ncpu hw.memsize kern.hv_vmm_present 2>/dev/null || true
+          echo "--- Go ---"
+          which go || true; go version || true
+          echo "--- brew ---"
+          which brew || true
+          echo "--- FairPlay state ---"
+          ls -ld "/private/var/db/fpsd" "/private/var/db/fpsd/SC Info" "/Users/Shared/SC Info" 2>&1 || true
+          sudo ls -la "/private/var/db/fpsd/SC Info" 2>&1 | head -20 || true
+          sudo ls -la "/Users/Shared/SC Info" 2>&1 | head -20 || true
+          sudo launchctl list 2>/dev/null | grep -i -E 'fairplay|fpsd' || true
+          echo "--- App Store ---"
+          ls -d "/System/Applications/App Store.app" 2>&1 || true
+          which mas || true
+          df -h / | tail -1
+
+      - name: Fetch IPA-Decrypt source
+        run: |
+          set -e
+          curl -fsSL -o ipa-decrypt.tar.gz https://codeload.github.com/Re13orn/IPA-Decrypt/tar.gz/refs/heads/main
+          ls -la ipa-decrypt.tar.gz
+          mkdir -p src && tar xzf ipa-decrypt.tar.gz -C src --strip-components=1
+          ls src/apps/macos/ThirdPartySource/UnfairPlay
+          ls src/apps/macos/ThirdPartySource/UnfairPlay/cmd/unfairplay
+
+      - name: Build UnfairPlay
+        run: |
+          set -x
+          cd src/apps/macos/ThirdPartySource/UnfairPlay
+          go env GOVERSION GOTOOLCHAIN
+          go build -o "$GITHUB_WORKSPACE/unfairplay" ./cmd/unfairplay 2>&1 | tail -30
+          ls -la "$GITHUB_WORKSPACE/unfairplay" || true
+          "$GITHUB_WORKSPACE/unfairplay" --help 2>&1 | head -60 || true
+          "$GITHUB_WORKSPACE/unfairplay" doctor --help 2>&1 | head -30 || true
