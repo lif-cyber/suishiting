@@ -190,7 +190,7 @@ enum QQClient {
     /// 2026-12 实测：官方 vkey 接口一律回空 purl（无论是否带 filename），
     /// 聚合站 vkeys 的 tencent 通道回 503。所以这条路目前基本取不到，
     /// 保留实现是为了它哪天恢复，真正保底靠 SourceRegistry 的酷我兜底。
-    static func resolve(mid: String) async throws -> String {
+    private static func officialResolve(mid: String) async throws -> String {
         let payload: [String: Any] = [
             "req_0": [
                 "module": "vkey.GetVkeyServer",
@@ -215,6 +215,35 @@ enum QQClient {
               let purl = J.dict(info)?["purl"] as? String, !purl.isEmpty
         else { throw HTTPError.empty }
         return "https://ws.stream.qqmusic.qq.com/\(purl)"
+    }
+
+    /// 2026-12-28 音质整改（D3 分档）：官方 vkey 拿不到时走 vkeys 落月通道。
+    /// QQ quality=8 = MP3 320k（约 10.8MB，免登录实用上限）；quality=14 = FLAC 24bit/192k（约 187MB）。
+    /// 无损档只在 Wi‑Fi 下尝试，且必须过体积门槛（>50MB 或读不到 Content-Length 一律退回 quality=8），
+    /// 免得一首歌 187MB 把起播和流量都拖垮。quality=13 实测不返回 url，跳过。
+    static func resolve(mid: String, quality: String? = nil) async throws -> String {
+        if let u = try? await officialResolve(mid: mid) { return u }
+        let wifi = await MainActor.run { AudioCache.shared.isWiFi }
+        if quality == "lossless", wifi {
+            if let hi = try? await vkeysLink(mid: mid, q: 14),
+               let bytes = await AudioProbe.headBytes(hi.url),
+               bytes > 0, bytes <= 50 * 1024 * 1024 {
+                return hi.url
+            }
+        }
+        let lo = try await vkeysLink(mid: mid, q: 8)
+        return lo.url
+    }
+
+    /// vkeys `song/link`：返回直链 + 接口自报码率（"320kbps" / "5549kbps"）
+    private static func vkeysLink(mid: String, q: Int) async throws -> (url: String, kbps: String) {
+        let u = "https://api.vkeys.cn/music/tencent/song/link?mid=\(HTTP.escape(mid))&quality=\(q)"
+        let root = try await HTTP.json(u)
+        guard J.int(J.dict(root)?["code"]) == 0,
+              let d = J.dict(J.dict(root)?["data"]) else { throw HTTPError.empty }
+        let url = J.string(d["url"])
+        guard url.hasPrefix("http") else { throw HTTPError.empty }
+        return (url.replacingOccurrences(of: "http://", with: "https://"), J.string(d["kbps"]))
     }
 }
 
@@ -257,21 +286,33 @@ enum NeteaseClient {
         }
     }
 
-    /// 官方外链会 302 到 CDN。这里必须用 HEAD 探路：
-    /// 用 GET 会把整首歌下载一遍再交给播放器，等于每播一首浪费一次流量
-    static func resolve(id: String) async throws -> String {
+    /// 2026-12-28 音质整改（D3 分档）：
+    /// - 无损档走 bileizhen 302 → m701 CDN 的 FLAC（48k/16bit，约 20MB，免登录性价比最高）；
+    /// - 其余档 / 无损失败时回到官方外链（128k MP3，整首最稳）。
+    /// level=320 实测 404（requires higher VIP privileges），不用；jymaster/sky/dolby 只在电脑端实测过，
+    /// iOS 端不默认上（119MB/6 声道，AVPlayer 解 6 声道要下混，收益不抵流量）。
+    static func resolve(id: String, quality: String? = nil) async throws -> String {
+        if quality == "lossless" {
+            let u = "https://api.bileizhen.top/api/netease?id=\(HTTP.escape(id))&level=lossless"
+            if let final = try? await finalURL(of: u), !final.contains("404") { return final }
+        }
         let u = "https://music.163.com/song/media/outer/url?id=\(HTTP.escape(id)).mp3"
-        guard let url = URL(string: u) else { throw HTTPError.badURL }
+        guard let final = try? await finalURL(of: u) else { throw HTTPError.empty }
+        // 无版权时网易会跳到一个 404 页面而不是报错，这层挡掉
+        if final.contains("404") { throw HTTPError.empty }
+        return final
+    }
+
+    /// HEAD 跟随 302 取最终直链（不下载正文）；>=400 视为失败
+    private static func finalURL(of raw: String) async throws -> String {
+        guard let url = URL(string: raw) else { throw HTTPError.badURL }
         var req = URLRequest(url: url)
         req.httpMethod = "HEAD"
         req.timeoutInterval = 12
         req.setValue(HTTP.ua, forHTTPHeaderField: "User-Agent")
         let (_, resp) = try await URLSession.shared.data(for: req)
         guard let http = resp as? HTTPURLResponse, http.statusCode < 400 else { throw HTTPError.empty }
-        let final = http.url?.absoluteString ?? u
-        // 无版权时网易会跳到一个 404 页面而不是报错，这层挡掉
-        if final.contains("404") { throw HTTPError.empty }
-        return final
+        return http.url?.absoluteString ?? raw
     }
 }
 
@@ -450,6 +491,14 @@ enum SourceRegistry {
                 ms: Int(Date().timeIntervalSince(t0) * 1000),
                 detail: label
             )
+            // D3：取链后把实际规格（格式 / 码率 / 体积）写进诊断日志，排查时不用重测。
+            // 放后台任务，不拖慢起播。
+            Task.detached(priority: .utility) {
+                if let spec = await AudioProbe.specLine(url) {
+                    Diag.shared.record(source: song.source, op: "spec", ok: true, ms: 0, detail: label + " · " + spec)
+                    Log.add("spec: \(song.source) \(label) → \(spec)")
+                }
+            }
             return url
         } catch {
             Diag.shared.record(
@@ -498,8 +547,8 @@ enum SourceRegistry {
 
         do {
             switch song.source {
-            case SourceID.qq: return try await QQClient.resolve(mid: song.id)
-            case SourceID.netease: return try await NeteaseClient.resolve(id: song.id)
+            case SourceID.qq: return try await QQClient.resolve(mid: song.id, quality: quality)
+            case SourceID.netease: return try await NeteaseClient.resolve(id: song.id, quality: quality)
             case SourceID.migu: return try await MiguClient.resolve(song, br: quality == "128" ? 128 : 320)
             default: throw HTTPError.empty
             }

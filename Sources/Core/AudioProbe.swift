@@ -78,4 +78,52 @@ enum AudioProbe {
         // 低于 35 秒或不到标称的一半，基本就是提示音 / 试听片段。
         return real < max(35, expected * 0.45)
     }
+
+    // MARK: - 实际规格探测（2026-12-28 音质整改 D3：取链后把真实规格写进诊断日志）
+
+    /// HEAD 读 Content-Length（URLSession 自动跟随 302），拿不到返回 nil；给无损档做体积门槛与码率换算
+    static func headBytes(_ raw: String, timeout: Double = 6) async -> Int64? {
+        guard let url = URLSafe.url(raw) else { return nil }
+        var req = URLRequest(url: url)
+        req.httpMethod = "HEAD"
+        req.timeoutInterval = timeout
+        req.setValue(ua, forHTTPHeaderField: "User-Agent")
+        if let host = url.host {
+            if host.contains("kuwo.cn") { req.setValue("https://www.kuwo.cn/", forHTTPHeaderField: "Referer") }
+            else if host.contains("kugou.com") { req.setValue("https://www.kugou.com/", forHTTPHeaderField: "Referer") }
+            else if host.contains("126.net") || host.contains("127.net") { req.setValue("https://music.163.com/", forHTTPHeaderField: "Referer") }
+            else if host.contains("qq.com") || host.contains("gtimg") { req.setValue("https://y.qq.com/", forHTTPHeaderField: "Referer") }
+            else if host.contains("migu.cn") { req.setValue("https://music.migu.cn/", forHTTPHeaderField: "Referer") }
+        }
+        guard let (_, resp) = try? await URLSession.shared.data(for: req),
+              let http = resp as? HTTPURLResponse else { return nil }
+        guard let v = http.value(forHTTPHeaderField: "Content-Length"), let n = Int64(v), n > 0 else { return nil }
+        return n
+    }
+
+    /// 真实规格文案（格式 · 码率 · 体积）。时长拿不到就只写格式和体积，不瞎编码率
+    static func specLine(_ raw: String) async -> String? {
+        let bytes = await headBytes(raw)
+        let dur = await realDuration(raw)
+        let fmt = formatName(raw)
+        var parts: [String] = []
+        if !fmt.isEmpty { parts.append(fmt) }
+        if let b = bytes, let d = dur, d > 1 {
+            parts.append("\(Int((Double(b) * 8.0 / d / 1000.0).rounded()))kbps")
+            parts.append(String(format: "%.1fMB", Double(b) / 1048576.0))
+        } else if let b = bytes {
+            parts.append(String(format: "%.1fMB", Double(b) / 1048576.0))
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " ")
+    }
+
+    /// 容器格式：看直链路径后缀（CDN 常见 .flac / .mp3 / .m4a）
+    static func formatName(_ raw: String) -> String {
+        let s = (raw.split(separator: "?").first.map(String.init) ?? raw).lowercased()
+        if s.hasSuffix(".flac") { return "FLAC" }
+        if s.hasSuffix(".m4a") || s.hasSuffix(".mp4") || s.hasSuffix(".aac") { return "M4A" }
+        if s.hasSuffix(".mp3") { return "MP3" }
+        if s.hasSuffix(".ogg") { return "OGG" }
+        return ""
+    }
 }

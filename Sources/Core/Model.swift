@@ -216,6 +216,8 @@ struct Prefs: Codable, Equatable {
     var prefetchNext: Bool = true
     /// 切歌时音量渐入，避免爆音
     var fadeIn: Bool = true
+    /// 可选音质增强（DSP 链，默认关）
+    var enhance: Bool = false
     /// Wi‑Fi 下把听过的歌自动存到本机，离线也能听
     var autoCache: Bool = true
     /// 蜂窝网络（流量/热点）下也自动缓存「当前正在听的那首」
@@ -236,7 +238,7 @@ struct Prefs: Codable, Equatable {
     enum CodingKeys: String, CodingKey {
         case appearance, theme, lyricColor, glass, enabledSources, playMode, rate, volume
         case liveActivity, lockLyrics, islandBars, dynamicAccent, lyricsOnTap
-        case autoplayOnLaunch, launchPlaylist, quality, dynamicBackground, lyricInBar, prefetchNext, fadeIn, autoCache, autoCacheCellular, showTranslation
+        case autoplayOnLaunch, launchPlaylist, quality, dynamicBackground, lyricInBar, prefetchNext, fadeIn, autoCache, autoCacheCellular, showTranslation, enhance
         case lyricScale, lyricOffset
     }
 
@@ -280,6 +282,7 @@ struct Prefs: Codable, Equatable {
         lyricInBar = bool(.lyricInBar, true)
         prefetchNext = bool(.prefetchNext, true)
         fadeIn = bool(.fadeIn, true)
+        enhance = bool(.enhance, false)
         autoCache = bool(.autoCache, true)
         autoCacheCellular = bool(.autoCacheCellular, true)
         showTranslation = bool(.showTranslation, true)
