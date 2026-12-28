@@ -1,0 +1,11 @@
+name: t
+on: push
+jobs:
+  a:
+    runs-on: macos-15
+    steps:
+      - run: sw_vers && xcodebuild -version
+  b:
+    runs-on: macos-13
+    steps:
+      - run: sw_vers
