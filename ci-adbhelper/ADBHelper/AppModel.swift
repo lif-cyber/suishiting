@@ -98,9 +98,14 @@ final class AppModel: ObservableObject {
 
     // MARK: - 连接
 
+    private var connectSession = 0
+
     func connect(host: String, port: UInt16) {
         UserDefaults.standard.set(host, forKey: "lastHost")
         UserDefaults.standard.set(String(port), forKey: "lastPort")
+
+        connectSession += 1
+        let session = connectSession
 
         DispatchQueue.main.async {
             self.connState = .connecting
@@ -110,7 +115,7 @@ final class AppModel: ObservableObject {
 
         engine.authProgress = { [weak self] text in
             DispatchQueue.main.async {
-                guard let self, self.connState == .connecting else { return }
+                guard let self, self.connState == .connecting, self.connectSession == session else { return }
                 self.connectingHint = text
             }
         }
@@ -121,6 +126,7 @@ final class AppModel: ObservableObject {
                 let summary = (try? await engine.deviceSummary()) ?? ""
                 let detail = try? await engine.deviceDetail()
                 DispatchQueue.main.async {
+                    guard self.connectSession == session else { return }
                     self.connState = .connected
                     self.connectingHint = ""
                     self.deviceSummary = summary
@@ -131,10 +137,22 @@ final class AppModel: ObservableObject {
             } catch {
                 let message = error.localizedDescription
                 DispatchQueue.main.async {
+                    // 用户自己点了取消，就别再报一个吓人的失败
+                    guard self.connectSession == session else { return }
                     self.connState = .failed(message)
                     self.connectingHint = ""
                 }
             }
+        }
+    }
+
+    /// 连接卡住时用户可以主动中断（老的版本只能杀掉 App）
+    func cancelConnect() {
+        connectSession += 1
+        engine.cancelHandshake()
+        DispatchQueue.main.async {
+            self.connState = .idle
+            self.connectingHint = ""
         }
     }
 

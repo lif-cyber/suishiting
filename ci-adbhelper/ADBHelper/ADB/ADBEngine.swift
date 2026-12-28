@@ -65,8 +65,8 @@ final class ADBEngine {
 
     private func handshake(host: String, port: UInt16) throws -> String {
         try sock.connect(host: host, port: port, timeout: 10)
-        // 授权弹窗要等用户手动点，这里给 150 秒；点完允许一般几百毫秒内就回 CNXN
-        sock.setReadTimeout(150)
+        // 授权弹窗要等用户手动点，这里给 90 秒；点完允许一般几百毫秒内就回 CNXN
+        sock.setReadTimeout(90)
 
         let features = Data("host::features=cmd,stat_v2\u{0}".utf8)
         try sock.writeAll(ADBWire.encode(ADBMessage(command: ADBWire.cnxn,
@@ -177,6 +177,11 @@ final class ADBEngine {
         stateQueue.async {
             self.shutdownStreams()
         }
+    }
+
+    /// 取消正在进行的握手（界面上的“取消”按钮）：直接掐断 socket，让阻塞中的读立刻返回
+    func cancelHandshake() {
+        sock.close()
     }
 
     private func shutdownStreams() {

@@ -85,6 +85,12 @@ struct ConnectView: View {
                         .padding(.vertical, 2)
                     }
 
+                    if model.connState == .connecting {
+                        Button("取消连接", role: .destructive) {
+                            model.cancelConnect()
+                        }
+                    }
+
                     if model.isConnected {
                         Button("断开连接", role: .destructive) {
                             model.disconnect()
