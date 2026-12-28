@@ -74,6 +74,17 @@ struct ConnectView: View {
                     }
                     .disabled(host.isEmpty || model.connState == .connecting || model.isConnected)
 
+                    if model.connState == .connecting && !model.connectingHint.isEmpty {
+                        HStack(alignment: .top, spacing: 8) {
+                            ProgressView().scaleEffect(0.7)
+                            Text(model.connectingHint)
+                                .font(.footnote)
+                                .foregroundColor(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(.vertical, 2)
+                    }
+
                     if model.isConnected {
                         Button("断开连接", role: .destructive) {
                             model.disconnect()

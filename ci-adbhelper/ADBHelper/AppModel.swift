@@ -11,6 +11,7 @@ final class AppModel: ObservableObject {
     }
 
     @Published var connState: ConnState = .idle
+    @Published var connectingHint: String = ""
     @Published var deviceSummary: String = ""
     @Published var apps: [AppEntry] = []
     @Published var loadingApps = false
@@ -103,7 +104,15 @@ final class AppModel: ObservableObject {
 
         DispatchQueue.main.async {
             self.connState = .connecting
+            self.connectingHint = "正在连接 \(host):\(port)…"
             self.deviceSummary = ""
+        }
+
+        engine.authProgress = { [weak self] text in
+            DispatchQueue.main.async {
+                guard let self, self.connState == .connecting else { return }
+                self.connectingHint = text
+            }
         }
 
         Task {
@@ -113,6 +122,7 @@ final class AppModel: ObservableObject {
                 let detail = try? await engine.deviceDetail()
                 DispatchQueue.main.async {
                     self.connState = .connected
+                    self.connectingHint = ""
                     self.deviceSummary = summary
                     self.deviceDetail = detail
                 }
@@ -122,6 +132,7 @@ final class AppModel: ObservableObject {
                 let message = error.localizedDescription
                 DispatchQueue.main.async {
                     self.connState = .failed(message)
+                    self.connectingHint = ""
                 }
             }
         }
