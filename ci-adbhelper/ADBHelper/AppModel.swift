@@ -188,7 +188,7 @@ final class AppModel: ObservableObject {
             guard let prefix = LANScanner.localPrefix() else {
                 DispatchQueue.main.async {
                     self.scanning = false
-                    self.scanMessage = "没拿到本机 Wi-Fi 地址，请确认 iPhone 连的是 Wi-Fi"
+                    self.scanMessage = "没找到可用的局域网地址：请确认 iPhone 已连 Wi-Fi，或热点已开启并有设备接入"
                 }
                 return
             }
@@ -196,10 +196,13 @@ final class AppModel: ObservableObject {
             DispatchQueue.main.async {
                 self.scanning = false
                 self.scanResults = found
+                let isHotspot = prefix == "172.20.10."
                 if found.isEmpty {
-                    self.scanMessage = "\(prefix)x 网段没找到开着 \(port) 端口的主机"
+                    self.scanMessage = isHotspot
+                        ? "\(prefix)x（iPhone 热点网段）没找到开着 \(port) 端口的主机：确认安卓已连上热点，且之前用电脑执行过 adb tcpip \(port)"
+                        : "\(prefix)x 网段没找到开着 \(port) 端口的主机"
                 } else {
-                    self.scanMessage = "找到 \(found.count) 台，点一下即可填入"
+                    self.scanMessage = (isHotspot ? "\(prefix)x（热点）找到 \(found.count) 台" : "\(prefix)x 找到 \(found.count) 台") + "，点一下填入"
                 }
             }
         }

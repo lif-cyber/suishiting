@@ -6,22 +6,22 @@ import Darwin
 /// 省得用户自己去手机设置里翻 IP。
 enum LANScanner {
 
-    /// 取本机 Wi-Fi 的网段前缀，例如 "192.168.1."
+    /// 取本机可用的 IPv4 网段前缀，例如 "192.168.1." 或热点的 "172.20.10."
+    /// 优先 Wi-Fi（en*），其次个人热点（bridge*），最后任意私有网段
     static func localPrefix() -> String? {
         var addrs: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&addrs) == 0, let head = addrs else { return nil }
         defer { freeifaddrs(head) }
 
-        var result: String?
+        var wifi: String?
+        var bridge: String?
+        var fallback: String?
+
         var ptr: UnsafeMutablePointer<ifaddrs>? = head
         while let current = ptr {
             defer { ptr = current.pointee.ifa_next }
             guard let sa = current.pointee.ifa_addr else { continue }
             guard sa.pointee.sa_family == UInt8(AF_INET) else { continue }
-
-            let name = String(cString: current.pointee.ifa_name)
-            // en0 = Wi-Fi，个别机型是 en1；其它前缀跳过
-            guard name.hasPrefix("en") else { continue }
             guard let sa4 = UnsafeMutablePointer<sockaddr_in>(OpaquePointer(sa)) else { continue }
 
             var address = sa4.pointee.sin_addr
@@ -31,17 +31,42 @@ enum LANScanner {
             let text = String(cString: buffer)
             let parts = text.split(separator: ".")
             guard parts.count == 4, text != "127.0.0.1" else { continue }
-            result = "\(parts[0]).\(parts[1]).\(parts[2])."
-            if name == "en0" { break }   // en0 优先
+            guard let first = Int(parts[0]), let second = Int(parts[1]) else { continue }
+
+            // 只接受私有网段（家里路由器 / 热点 / 企业内网）
+            let isPrivate = first == 10
+                || (first == 172 && second >= 16 && second <= 31)
+                || (first == 192 && second == 168)
+            guard isPrivate else { continue }
+
+            let prefix = "\(parts[0]).\(parts[1]).\(parts[2])."
+            let name = String(cString: current.pointee.ifa_name)
+
+            if name.hasPrefix("en") {
+                if wifi == nil { wifi = prefix }
+            } else if name.hasPrefix("bridge") {
+                // iPhone 个人热点的网卡就是 bridge100
+                if bridge == nil { bridge = prefix }
+            } else if fallback == nil {
+                fallback = prefix
+            }
         }
-        return result
+
+        return wifi ?? bridge ?? fallback
+    }
+
+    /// 扫描范围：热点 /28 只有 2~14，没必要打 254 个地址
+    static func scanRange(prefix: String) -> ClosedRange<Int> {
+        if prefix == "172.20.10." { return 2...14 }
+        return 1...254
     }
 
     /// 并发探测整个网段，返回端口开着的主机地址
     static func scan(prefix: String, port: UInt16, timeout: Double = 0.7) async -> [String] {
         var found: [String] = []
+        let range = scanRange(prefix: prefix)
         await withTaskGroup(of: String?.self) { group in
-            for index in 1...254 {
+            for index in range {
                 let host = prefix + String(index)
                 group.addTask {
                     let alive = await probe(host: host, port: port, timeout: timeout)
