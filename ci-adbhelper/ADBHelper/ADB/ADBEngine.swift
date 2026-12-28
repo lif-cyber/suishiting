@@ -92,7 +92,7 @@ final class ADBEngine {
                 throw ADBError.handshake("等待授权超时。请确认弹窗里点的是「允许 / 一律允许」，操作时不要把 App 切到后台。")
             }
 
-            let message: ADBMessage?
+            var message: ADBMessage?
             do {
                 message = try readMessage()
             } catch ADBError.timeout {
