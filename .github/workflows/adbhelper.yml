@@ -10,7 +10,11 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-26-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26-intel, macos-13]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     defaults:
       run:
@@ -18,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Pick Xcode 26
+      - name: Pick Xcode
         run: |
           ls /Applications | grep Xcode
           for v in Xcode_26.6.app Xcode_26.5.app Xcode_26.4.app Xcode_26.3.app Xcode_26.2.app Xcode_26.1.app Xcode_26.0.app; do
@@ -50,11 +54,11 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ADBHelper-unsigned
+          name: ADBHelper-unsigned-${{ matrix.runner }}
           path: ci-adbhelper/out/ADBHelper-unsigned.ipa
 
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: adbhelper-build-log
+          name: adbhelper-log-${{ matrix.runner }}
           path: ci-adbhelper/build.log
