@@ -49,15 +49,23 @@ struct ConnectView: View {
                             .foregroundColor(.secondary)
                     }
 
-                    ForEach(model.scanResults, id: \.self) { ip in
+                    ForEach(model.scanResults) { hit in
                         Button {
-                            host = ip
-                            model.toast = "已填入 \(ip)，点下面「连接」"
+                            host = hit.ip
+                            portText = String(UInt16(portText) ?? 5555)
+                            model.toast = hit.isADB
+                                ? "已填入 \(hit.ip)，点下面「连接」"
+                                : "\(hit.ip) 不是 ADB 设备，仍然填进去了，但多半连不上"
                         } label: {
-                            HStack {
-                                Image(systemName: "iphone")
-                                    .foregroundColor(.blue)
-                                Text(ip).monospacedDigit()
+                            HStack(spacing: 10) {
+                                Image(systemName: hit.isADB ? "iphone" : "wifi.router")
+                                    .foregroundColor(hit.isADB ? .blue : .secondary)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(hit.ip).monospacedDigit()
+                                    Text(hit.label)
+                                        .font(.caption2)
+                                        .foregroundColor(hit.isADB ? .green : .secondary)
+                                }
                                 Spacer()
                                 Text("填入").font(.caption).foregroundColor(.blue)
                             }
@@ -102,6 +110,52 @@ struct ConnectView: View {
                         Button("断开连接", role: .destructive) {
                             model.disconnect()
                         }
+                    }
+                }
+
+                Section {
+                    Button {
+                        model.resetKey()
+                        model.toast = "已清除本机密钥，重连时会重新弹授权"
+                    } label: {
+                        Label("清除本机密钥（重新授权）", systemImage: "key.slash")
+                    }
+                    Text("设备一直要求授权、点了允许也没用的时候，先清一次再连。")
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                } header: {
+                    Text("授权排障")
+                }
+
+                if !model.traceLines.isEmpty {
+                    Section {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 2) {
+                                ForEach(Array(model.traceLines.enumerated()), id: \.offset) { _, line in
+                                    Text(line)
+                                        .font(.system(.caption2, design: .monospaced))
+                                        .foregroundColor(.secondary)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                            }
+                        }
+                        .frame(maxHeight: 220)
+
+                        Button {
+                            UIPasteboard.general.string = model.traceLines.joined(separator: "\n")
+                            model.toast = "诊断日志已复制"
+                        } label: {
+                            Label("复制诊断日志", systemImage: "doc.on.doc")
+                        }
+                        Button(role: .destructive) {
+                            model.clearTrace()
+                        } label: {
+                            Label("清空日志", systemImage: "trash")
+                        }
+                    } header: {
+                        Text("诊断日志")
+                    } footer: {
+                        Text("连不上时把这里复制给我，就能看出设备到底回了什么。")
                     }
                 }
 
@@ -184,8 +238,10 @@ struct ConnectView: View {
                 let prefix = LANScanner.localPrefix() ?? ""
                 let hostPrefix = LANScanner.prefix(of: host)
                 if host.isEmpty || (hostPrefix != nil && hostPrefix != prefix) {
-                    host = first
-                    model.toast = "已把扫描到的 \(first) 填好，点「连接」"
+                    host = first.ip
+                    model.toast = first.isADB
+                        ? "已把扫描到的 \(first.ip) 填好，点「连接」"
+                        : "扫到的 \(first.ip) 不是 ADB 设备，已经填好了但别抱太大希望"
                 }
             }
         }

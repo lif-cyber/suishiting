@@ -63,16 +63,22 @@ final class ADBEngine {
     /// 握手阶段的进度回调（在后台线程调用），用来把“正在等手机授权”这类状态传给界面
     var authProgress: ((String) -> Void)?
 
+    /// 诊断日志（在后台线程调用）：每条报文一行，出问题时直接看/复制
+    var trace: ((String) -> Void)?
+
     private func handshake(host: String, port: UInt16) throws -> String {
+        trace?("[conn] 连接 \(host):\(port)")
         try sock.connect(host: host, port: port, timeout: 10)
         // 握手阶段用短读超时轮询：设备不发新 token 时也能主动补动作，而不是死等
         sock.setReadTimeout(3)
 
         let features = Data("host::features=cmd,stat_v2\u{0}".utf8)
-        try sock.writeAll(ADBWire.encode(ADBMessage(command: ADBWire.cnxn,
-                                                     arg0: ADBWire.version,
-                                                     arg1: ADBWire.localMaxPayload,
-                                                     payload: features)))
+        let cnxnMessage = ADBMessage(command: ADBWire.cnxn,
+                                     arg0: ADBWire.version,
+                                     arg1: ADBWire.localMaxPayload,
+                                     payload: features)
+        try sock.writeAll(ADBWire.encode(cnxnMessage))
+        trace?(ADBTrace.describe(cnxnMessage, arrow: "→"))
 
         // AOSP 的授权顺序：
         //   第 1 个 token  -> 用本机私钥签名（AUTH 2）
@@ -95,9 +101,12 @@ final class ADBEngine {
             var message: ADBMessage?
             do {
                 message = try readMessage()
+                if let message {
+                    trace?(ADBTrace.describe(message, arrow: "←"))
+                }
             } catch ADBError.timeout {
                 // 超时不等于失败：公钥已交出去但设备不发新 token 时，主动再签一次
-                if publicKeySent, let token = lastToken, nudges < 30 {
+                if publicKeySent, let token = lastToken, nudges < 6 {
                     nudges += 1
                     if let signature = try? ADBKey.shared.sign(token: token) {
                         try? sock.writeAll(ADBWire.encode(ADBMessage(command: ADBWire.auth,
@@ -138,24 +147,23 @@ final class ADBEngine {
             case ADBWire.auth:
                 // 车机有些 adbd 用非标准 arg0 发 token：凡是 AUTH、带负载、且不是公钥应答，都当 token 处理
                 guard message.arg0 != 2 && message.arg0 != 3 else { continue }
+                let previousToken = lastToken
                 if message.payload.count >= 20 { lastToken = message.payload }
                 tokenCount += 1
 
                 if tokenCount == 1 {
                     authProgress?("正在用本机密钥签名…")
                     let signature = try ADBKey.shared.sign(token: message.payload)
-                    try sock.writeAll(ADBWire.encode(ADBMessage(command: ADBWire.auth,
-                                                                 arg0: 2,
-                                                                 arg1: 0,
-                                                                 payload: signature)))
+                    let sigMessage = ADBMessage(command: ADBWire.auth, arg0: 2, arg1: 0, payload: signature)
+                    try sock.writeAll(ADBWire.encode(sigMessage))
+                    trace?(ADBTrace.describe(sigMessage, arrow: "→"))
                 } else if tokenCount == 2 && !publicKeySent {
                     // 设备第一次见这把钥匙：把公钥交上去，手机上会弹出授权框
                     authProgress?("等待手机授权：请在手机上点「允许」")
                     let publicKey = try ADBKey.shared.publicKeyPayload()
-                    try sock.writeAll(ADBWire.encode(ADBMessage(command: ADBWire.auth,
-                                                                 arg0: 3,
-                                                                 arg1: 0,
-                                                                 payload: publicKey)))
+                    let pubMessage = ADBMessage(command: ADBWire.auth, arg0: 3, arg1: 0, payload: publicKey)
+                    try sock.writeAll(ADBWire.encode(pubMessage))
+                    trace?(ADBTrace.describe(pubMessage, arrow: "→"))
                     publicKeySent = true
                 } else {
                     // 用户点了允许，或者上一次签名没被接受：用最新 token 再签一次
@@ -166,7 +174,13 @@ final class ADBEngine {
                                                                  arg1: 0,
                                                                  payload: signature)))
                     if tokenCount > 12 {
-                        throw ADBError.handshake("手机反复要求授权但没有放行。请到手机「开发者选项」里删除本机的授权记录，再点一次「允许」。")
+                        // token 一直在变 = 设备根本不接受这把钥匙（公钥/签名不被认可）；
+                        // token 一直不变 = 弹窗没人点，或点了但设备没记下来
+                        let rotating = (previousToken != nil && previousToken != message.payload)
+                        let hint = rotating
+                            ? "设备一直换新 token 重新要求授权，说明它不认这把钥匙（公钥不被接受）。到「状态」页点「清除本机密钥」，再点一次连接，手机上会重新弹框。"
+                            : "手机反复要求授权但没有放行。请到手机「开发者选项」里删除本机的授权记录，再点一次「允许」。"
+                        throw ADBError.handshake(hint)
                     }
                 }
 
@@ -174,7 +188,7 @@ final class ADBEngine {
                 throw ADBError.handshake("设备要求 TLS 配对（Android 11+ 无线调试）。请先用电脑执行一次 adb tcpip 5555，再连 5555 端口。")
 
             default:
-                continue
+                throw ADBError.handshake("这台设备在 \(port == 5555 ? "5555" : String(port)) 端口上回的不是 ADB 报文（收到 \(ADBTrace.name(message.command))），多半是路由器/网关/别的服务，不是安卓设备。")
             }
         }
     }

@@ -21,13 +21,14 @@ final class AppModel: ObservableObject {
     @Published var terminalLines: [TerminalLine] = []
     @Published var includeSystemApps = false
     @Published var scanning = false
-    @Published var scanResults: [String] = []
+    @Published var scanResults: [LANScanner.Hit] = []
     @Published var scanMessage: String = ""
     @Published var runningCommand = false
     @Published var commandHistory: [String] = []
     @Published var deviceDetail: DeviceDetailInfo?
     @Published var connectionHistory: [ConnectionRecord] = []
     @Published var favoriteCommands: [String] = []
+    @Published var traceLines: [String] = []
 
     let engine = ADBEngine()
 
@@ -38,6 +39,9 @@ final class AppModel: ObservableObject {
     private let favoriteKey = "favoriteCommands"
 
     init() {
+        engine.trace = { [weak self] line in
+            DispatchQueue.main.async { self?.appendTrace(line) }
+        }
         if let stored = UserDefaults.standard.dictionary(forKey: customNamesKey) as? [String: String] {
             customNames = stored
         }
@@ -238,7 +242,7 @@ final class AppModel: ObservableObject {
             return
         }
 
-        scanMessage = "正在扫描 \(LANScanner.describe(prefix: prefix)) 网段的 \(port) 端口…"
+        scanMessage = "正在扫描 \(LANScanner.describe(prefix: prefix)) 网段的 \(port) 端口…（会逐个敲门，确认是不是真的 ADB）"
 
         Task {
             let found = await LANScanner.scan(prefix: prefix, port: port)
@@ -246,15 +250,36 @@ final class AppModel: ObservableObject {
                 self.scanning = false
                 self.scanResults = found
                 let isHotspot = prefix == "172.20.10."
+                let adbCount = found.filter { $0.isADB }.count
                 if found.isEmpty {
                     self.scanMessage = isHotspot
                         ? "\(prefix)x（iPhone 热点网段）没找到开着 \(port) 端口的主机：确认安卓已连上热点，且之前用电脑执行过 adb tcpip \(port)"
                         : "\(prefix)x 网段没找到开着 \(port) 端口的主机"
+                } else if adbCount == 0 {
+                    self.scanMessage = "\(prefix)x 有 \(found.count) 台开着 \(port)，但都不是 ADB 服务（多半是路由器/网关）。真正的设备不在这个网段，或者 5555 还没打开"
                 } else {
-                    self.scanMessage = (isHotspot ? "\(prefix)x（热点）找到 \(found.count) 台" : "\(prefix)x 找到 \(found.count) 台") + "，点一下填入"
+                    self.scanMessage = "\(prefix)x 找到 \(adbCount) 台 ADB 设备，点一下填入"
                 }
             }
         }
+    }
+
+    func appendTrace(_ line: String) {
+        traceLines.append(line)
+        if traceLines.count > 400 {
+            traceLines.removeFirst(traceLines.count - 400)
+        }
+    }
+
+    func clearTrace() {
+        traceLines.removeAll()
+    }
+
+    /// Keychain 里的密钥如果是老版本留下来的、或与本机缓存不一致，
+    /// 设备会一直"要求授权"却永远不认，这里重新生成一把。
+    func resetKey() {
+        ADBKey.shared.reset()
+        appendTrace("[key] 已清除本机密钥，下次连接会重新弹授权框")
     }
 
     /// 输入框里的地址跟当前网段对不上时给出提示（不阻止连接，只提醒）

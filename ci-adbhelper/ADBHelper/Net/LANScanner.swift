@@ -2,9 +2,17 @@ import Foundation
 import Network
 import Darwin
 
-/// 在同一个 /24 局域网里找开着 adb 端口（默认 5555）的设备，
-/// 省得用户自己去手机设置里翻 IP。
+/// 在同一个 /24 局域网里找 ADB 设备（默认 5555），
+/// 并且真的去敲一下门、看对面回的是不是 ADB 报文——
+/// 只判断“端口开没开”会把路由器、热点网关当成设备，连上去必然握手死循环。
 enum LANScanner {
+
+    struct Hit: Identifiable, Hashable {
+        let ip: String
+        let label: String
+        let isADB: Bool
+        var id: String { ip }
+    }
 
     /// 取本机可用的 IPv4 网段前缀，例如 "192.168.1." 或热点的 "172.20.10."
     /// 优先 Wi-Fi（en*），其次个人热点（bridge*），最后任意私有网段
@@ -81,37 +89,23 @@ enum LANScanner {
         return 1...254
     }
 
-    /// 并发探测整个网段，返回端口开着的主机地址
-    static func scan(prefix: String, port: UInt16, timeout: Double = 0.7) async -> [String] {
-        var found: [String] = []
-        let range = scanRange(prefix: prefix)
-        await withTaskGroup(of: String?.self) { group in
-            for index in range {
-                let host = prefix + String(index)
-                group.addTask {
-                    let alive = await probe(host: host, port: port, timeout: timeout)
-                    return alive ? host : nil
-                }
-            }
-            for await item in group {
-                if let item { found.append(item) }
-            }
-        }
-        return found.sorted { lhs, rhs in
-            func last(_ s: String) -> Int { Int(s.split(separator: ".").last ?? "0") ?? 0 }
-            return last(lhs) < last(rhs)
-        }
-    }
+    /// 探测一台主机：TCP 建连 → 发一个 CNXN 敲门 → 看它的第一个报文
+    static func identify(host: String, port: UInt16, timeout: Double = 1.8) async -> Hit? {
+        guard let nwPort = NWEndpoint.Port(rawValue: port) else { return nil }
+        let features = Data("host::features=cmd,stat_v2\u{0}".utf8)
+        let knock = ADBWire.encode(ADBMessage(command: ADBWire.cnxn,
+                                              arg0: ADBWire.version,
+                                              arg1: ADBWire.localMaxPayload,
+                                              payload: features))
 
-    /// 单点探测：能建立 TCP 连接就算活着
-    private static func probe(host: String, port: UInt16, timeout: Double) async -> Bool {
-        guard let nwPort = NWEndpoint.Port(rawValue: port) else { return false }
-        return await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+        return await withCheckedContinuation { (continuation: CheckedContinuation<Hit?, Never>) in
             let connection = NWConnection(host: NWEndpoint.Host(host), port: nwPort, using: .tcp)
             let lock = NSLock()
             var finished = false
+            var connected = false
+            var knocked = false
 
-            func finish(_ value: Bool) {
+            func finish(_ value: Hit?) {
                 lock.lock()
                 if finished {
                     lock.unlock()
@@ -123,12 +117,39 @@ enum LANScanner {
                 continuation.resume(returning: value)
             }
 
+            func knockOnce() {
+                lock.lock()
+                let already = knocked
+                knocked = true
+                lock.unlock()
+                guard !already else { return }
+                connection.send(content: knock, completion: .contentProcessed { _ in })
+                connection.receive(minimumIncompleteLength: 1, maximumLength: 1024) { data, _, _, error in
+                    if let data, data.count >= 24 {
+                        let verdict = ADBTrace.classify(first: data)
+                        finish(Hit(ip: host, label: verdict.label, isADB: verdict.isADB))
+                    } else if error != nil {
+                        lock.lock()
+                        let wasConnected = connected
+                        lock.unlock()
+                        if wasConnected {
+                            finish(Hit(ip: host, label: "端口开着，但没回 ADB 报文", isADB: false))
+                        } else {
+                            finish(nil)
+                        }
+                    }
+                }
+            }
+
             connection.stateUpdateHandler = { state in
                 switch state {
                 case .ready:
-                    finish(true)
+                    lock.lock()
+                    connected = true
+                    lock.unlock()
+                    knockOnce()
                 case .failed, .cancelled:
-                    finish(false)
+                    finish(nil)
                 default:
                     break
                 }
@@ -136,8 +157,37 @@ enum LANScanner {
 
             connection.start(queue: DispatchQueue.global(qos: .utility))
             DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeout) {
-                finish(false)
+                lock.lock()
+                let wasConnected = connected
+                lock.unlock()
+                if wasConnected {
+                    finish(Hit(ip: host, label: "端口开着，但没回 ADB 报文（多半不是 ADB，或设备正忙）", isADB: false))
+                } else {
+                    finish(nil)
+                }
             }
+        }
+    }
+
+    /// 并发探测整个网段，返回所有“端口开着”的主机
+    static func scan(prefix: String, port: UInt16, timeout: Double = 1.8) async -> [Hit] {
+        var found: [Hit] = []
+        let range = scanRange(prefix: prefix)
+        await withTaskGroup(of: Hit?.self) { group in
+            for index in range {
+                let host = prefix + String(index)
+                group.addTask {
+                    await identify(host: host, port: port, timeout: timeout)
+                }
+            }
+            for await item in group {
+                if let item { found.append(item) }
+            }
+        }
+        return found.sorted { lhs, rhs in
+            if lhs.isADB != rhs.isADB { return lhs.isADB }
+            func last(_ s: String) -> Int { Int(s.split(separator: ".").last ?? "0") ?? 0 }
+            return last(lhs.ip) < last(rhs.ip)
         }
     }
 }

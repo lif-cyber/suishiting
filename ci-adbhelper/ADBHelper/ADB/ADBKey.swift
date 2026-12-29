@@ -99,6 +99,20 @@ final class ADBKey {
         return payload
     }
 
+    /// 丢掉本机密钥（Keychain + 内存缓存），下次连接重新生成、重新弹授权
+    func reset() {
+        lock.lock()
+        cachedPrivateKey = nil
+        cachedPayload = nil
+        lock.unlock()
+        let query: [CFString: Any] = [
+            kSecClass: kSecClassGenericPassword,
+            kSecAttrService: keychainService,
+            kSecAttrAccount: keychainAccount
+        ]
+        SecItemDelete(query as CFDictionary)
+    }
+
     // MARK: - Keychain
 
     private func loadFromKeychain() -> Data? {
