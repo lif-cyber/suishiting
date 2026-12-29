@@ -1,0 +1,62 @@
+name: build-adbhelper-main
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths-ignore: [ 'Suishiting/**', '**.md' ]
+
+concurrency:
+  group: adbhelper-main
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26-intel
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: ci-adbhelper
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: adbhelper-ci
+
+      - name: Pick Xcode 26
+        run: |
+          ls /Applications | grep Xcode
+          for v in Xcode_26.6.app Xcode_26.5.app Xcode_26.4.app Xcode_26.3.app Xcode_26.2.app Xcode_26.1.app Xcode_26.0.app; do
+            if [ -d "/Applications/$v" ]; then sudo xcode-select -s "/Applications/$v"; break; fi
+          done
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Build unsigned app
+        run: |
+          set -o pipefail
+          xcodegen generate
+          xcodebuild -project ADBHelper.xcodeproj -target ADBHelper \
+            -configuration Release -sdk iphoneos SYMROOT=build OBJROOT=build/obj \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build.log | tail -150
+
+      - name: Package IPA
+        run: |
+          APP=$(find build -name "ADBHelper.app" -type d | head -1)
+          echo "APP=$APP"
+          VER=$(grep -m1 'MARKETING_VERSION' project.yml | cut -d'"' -f2)
+          echo "VER=$VER" >> $GITHUB_ENV
+          mkdir -p out/Payload && cp -R "$APP" out/Payload/
+          cd out && zip -qry "ADBHelper-${VER}-unsigned.ipa" Payload && ls -l
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ADBHelper-main-unsigned
+          path: ci-adbhelper/out/ADBHelper-*-unsigned.ipa
+
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: adbhelper-main-log
+          path: ci-adbhelper/build.log
