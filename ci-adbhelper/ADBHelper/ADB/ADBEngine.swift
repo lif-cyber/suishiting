@@ -291,6 +291,9 @@ final class ADBEngine {
         let signature = try ADBKey.shared.sign(token: token) { [weak self] line in
             self?.trace?("\(ADBTrace.stamp()) \(line)")
         }
+        ADBKey.shared.verifyBlobMatchesSignature(token: token, signature: signature) { [weak self] line in
+            self?.trace?("\(ADBTrace.stamp()) \(line)")
+        }
         let message = ADBMessage(command: ADBWire.auth, arg0: 2, arg1: 0, payload: signature)
         try sock.writeAll(ADBWire.encode(message))
         trace?(ADBTrace.describe(message, arrow: "→"))

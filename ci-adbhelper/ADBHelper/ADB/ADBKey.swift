@@ -92,6 +92,94 @@ final class ADBKey {
         return sig
     }
 
+    /// 把要发出去的 524 字节结构**原样**还原成一张 RSA 公钥，再用它验证我们的签名。
+    /// 这一条能证明"车上存下来的那把钥匙"和"我们签名用的私钥"是同一对：
+    /// 如果它通过、车机还是不认，那就是车机根本没把授权写进 adb_keys，跟我们无关。
+    func verifyBlobMatchesSignature(token: Data, signature: Data, trace: ((String) -> Void)?) {
+        guard let payload = try? publicKeyPayload() else {
+            trace?("[key] 公钥与签名一致性检查：拿不到公钥负载")
+            return
+        }
+        guard let nul = payload.firstIndex(of: 0x00) else {
+            trace?("[key] 公钥与签名一致性检查：负载格式异常")
+            return
+        }
+        let base64Part = String(data: payload[payload.startIndex..<nul], encoding: .utf8) ?? ""
+        guard let blob = Data(base64Encoded: base64Part), blob.count == 524 else {
+            trace?("[key] 公钥与签名一致性检查：base64 解码失败")
+            return
+        }
+
+        let nWords = Self.readLE32(blob, at: 8 + 0)  // 占位，下面整体解析
+        _ = nWords
+        var modulusBE = [UInt8]()
+        for i in stride(from: 63, through: 0, by: -1) {
+            let word = Self.readLE32(blob, at: 8 + i * 4)
+            modulusBE.append(UInt8((word >> 24) & 0xFF))
+            modulusBE.append(UInt8((word >> 16) & 0xFF))
+            modulusBE.append(UInt8((word >> 8) & 0xFF))
+            modulusBE.append(UInt8(word & 0xFF))
+        }
+        let exponent = Self.readLE32(blob, at: 8 + 512)
+
+        guard let der = Self.pkcs1PublicKeyDER(modulusBE: modulusBE, exponent: exponent) else {
+            trace?("[key] 公钥与签名一致性检查：重建 DER 失败")
+            return
+        }
+        guard let rebuilt = SecKeyCreateWithData(der as CFData,
+                                                 [kSecAttrKeyType: kSecAttrKeyTypeRSA,
+                                                  kSecAttrKeyClass: kSecAttrKeyClassPublic,
+                                                  kSecAttrKeySizeInBits: 2048] as CFDictionary,
+                                                 nil) else {
+            trace?("[key] 公钥与签名一致性检查：重建公钥失败")
+            return
+        }
+
+        let digestInfo: [UInt8] = [0x30, 0x21, 0x30, 0x09, 0x06, 0x05,
+                                   0x2B, 0x0E, 0x03, 0x02, 0x1A, 0x05, 0x00, 0x04, 0x14]
+        var input = Data(digestInfo)
+        input.append(token)
+        let ok = SecKeyVerifySignature(rebuilt, .rsaSignatureDigestPKCS1v15Raw,
+                                       input as CFData, signature as CFData, nil)
+        trace?("[key] 公钥与签名一致性检查：\(ok ? "通过（车上那把钥匙就是我们这把）" : "失败（发出去的公钥和签名不是同一对）")")
+    }
+
+    static func readLE32(_ data: Data, at offset: Int) -> UInt32 {
+        let b = [UInt8](data)
+        guard offset + 4 <= b.count else { return 0 }
+        return UInt32(b[offset]) | (UInt32(b[offset + 1]) << 8)
+            | (UInt32(b[offset + 2]) << 16) | (UInt32(b[offset + 3]) << 24)
+    }
+
+    /// PKCS#1 RSAPublicKey = SEQUENCE { INTEGER n, INTEGER e }
+    static func pkcs1PublicKeyDER(modulusBE: [UInt8], exponent: UInt32) -> Data? {
+        func derLength(_ n: Int) -> [UInt8] {
+            if n < 0x80 { return [UInt8(n)] }
+            if n <= 0xFF { return [0x81, UInt8(n)] }
+            return [0x82, UInt8((n >> 8) & 0xFF), UInt8(n & 0xFF)]
+        }
+        var m = modulusBE
+        while m.count > 1 && m.first == 0x00 { m.removeFirst() }
+        if !m.isEmpty && (m[0] & 0x80) != 0 { m.insert(0x00, at: 0) }
+        var eBytes = [UInt8]()
+        var e = exponent
+        while e > 0 { eBytes.insert(UInt8(e & 0xFF), at: 0); e >>= 8 }
+        if eBytes.isEmpty { eBytes = [0x01] }
+        if (eBytes[0] & 0x80) != 0 { eBytes.insert(0x00, at: 0) }
+
+        var body = Data([0x02])
+        body.append(contentsOf: derLength(m.count))
+        body.append(contentsOf: m)
+        body.append(0x02)
+        body.append(contentsOf: derLength(eBytes.count))
+        body.append(contentsOf: eBytes)
+
+        var out = Data([0x30])
+        out.append(contentsOf: derLength(body.count))
+        out.append(body)
+        return out
+    }
+
     static func hex<S: Sequence>(_ bytes: S) -> String where S.Element == UInt8 {
         bytes.map { String(format: "%02x", $0) }.joined()
     }
