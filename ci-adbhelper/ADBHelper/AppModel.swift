@@ -135,7 +135,16 @@ final class AppModel: ObservableObject {
                 rememberConnection(host: host, port: port, summary: detail?.summary ?? summary)
                 await refreshApps()
             } catch {
-                let message = error.localizedDescription
+                let raw = error.localizedDescription
+                // Android 11+ 的「无线调试」端口（随机五位数）+ TLS 配对，连上去会被 RST，
+                // 报出来是「读取失败（errno 54）」，很容易被误当成网络问题。
+                let looksLikeWirelessDebugPort = port != 5555 && (raw.contains("errno 54")
+                                                                  || raw.contains("读取失败")
+                                                                  || raw.contains("设备关闭了连接")
+                                                                  || raw.contains("握手失败"))
+                let message = looksLikeWirelessDebugPort
+                    ? "\(host):\(port) 是 Android 11+ 的「无线调试」端口：要 6 位配对码 + TLS 加密，不是老式 5555 明文 ADB。两种解法：①平板上用数据线连电脑，跑一次 adb tcpip 5555，然后这里端口填 5555；②先用电脑 adb pair 配对后再用电脑操作。"
+                    : raw
                 DispatchQueue.main.async {
                     // 用户自己点了取消，就别再报一个吓人的失败
                     guard self.connectSession == session else { return }

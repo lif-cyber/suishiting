@@ -59,7 +59,7 @@ struct ConnectView: View {
                 } header: {
                     Text("自动发现")
                 } footer: {
-                    Text("前提：手机已用电脑执行过 adb tcpip 5555，且和 iPhone 在同一个 Wi-Fi 下。")
+                    Text("扫描只找 5555 端口（老式 adb tcpip）。前提：设备已用电脑执行过 adb tcpip 5555，且和 iPhone 在同一个 Wi-Fi / 热点下。")
                 }
 
                 Section {
