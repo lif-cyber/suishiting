@@ -56,17 +56,35 @@ final class ADBKey {
         return key
     }
 
-    /// 用 adb 认可的方式签名：SHA1 摘要 + PKCS#1 v1.5（等价于 OpenSSL 的 RSA_sign(NID_sha1)）
+    /// adbd 校验签名的方式：把 256 字节解密块的最后 20 字节**直接和 token 逐字节比较**，
+    /// 不是比较 SHA1(token)。所以块结构必须是
+    ///   00 01 FF..FF 00 | 30 21 30 09 06 05 2B 0E 03 02 1A 05 00 04 14 | token(20B)
+    /// 再用**无填充 RSA**（raw）加密。用 SHA1withRSA 那套会得到 SHA1(token)，adbd 一律判失败——
+    /// 表现就是"允许点了、弹窗又弹、永远连不上"。
     func sign(token: Data) throws -> Data {
         let key = try privateKey()
+        guard token.count == 20 else { throw ADBError.authFailed }
+        let block = Self.signatureBlock(token: token)
         var error: Unmanaged<CFError>?
         guard let cfSignature = SecKeyCreateSignature(key,
-                                                      .rsaSignatureMessagePKCS1v15SHA1,
-                                                      token as CFData,
-                                                      &error) else {
+                                                     .rsaSignatureRaw,
+                                                     block as CFData,
+                                                     &error) else {
             throw ADBError.authFailed
         }
         return cfSignature as Data
+    }
+
+    /// 00 01 | FF * 218 | 00 | SHA1 DigestInfo(15) | token(20) = 256 字节
+    static func signatureBlock(token: Data) -> Data {
+        var block = Data([0x00, 0x01])
+        block.append(contentsOf: [UInt8](repeating: 0xFF, count: 218))
+        block.append(0x00)
+        block.append(contentsOf: [0x30, 0x21, 0x30, 0x09, 0x06, 0x05,
+                                  0x2B, 0x0E, 0x03, 0x02, 0x1A, 0x05, 0x00,
+                                  0x04, 0x14])
+        block.append(token)
+        return block
     }
 
     /// AUTH(3) 需要的负载：base64(524 字节结构) + "\0"
@@ -90,7 +108,7 @@ final class ADBKey {
 
         let (modulus, exponent) = try Self.parsePKCS1PublicKey(der)
         let blob = Self.makeAdbPublicKeyBlob(modulus: modulus, exponent: exponent)
-        let encoded = blob.base64EncodedString() + "\u{0}"
+        let encoded = blob.base64EncodedString() + " unknown@unknown" + "\u{0}"
         let payload = Data(encoded.utf8)
 
         lock.lock()

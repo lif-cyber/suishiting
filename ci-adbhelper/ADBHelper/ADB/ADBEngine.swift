@@ -161,7 +161,7 @@ final class ADBEngine {
             let sent = publicKeySent
             stateLock.unlock()
             if self.cancelRequested { return }
-            if sent && waited >= 120 {
+            if sent && waited >= 30 {
                 // 很多车机点了"允许"只把 key 写进授权库，不会接着把这条连接走完。
                 // 所以给他 120 秒慢慢点，然后断开交给上层重连。
                 self.silentBail = true
