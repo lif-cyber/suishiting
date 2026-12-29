@@ -173,36 +173,22 @@ final class ADBEngine {
 
                 if tokenCount == 1 {
                     authProgress?("正在用本机密钥签名…")
-                    let sigMessage = ADBMessage(command: ADBWire.auth,
-                                                arg0: 2, arg1: 0,
-                                                payload: try ADBKey.shared.sign(token: message.payload))
-                    try sock.writeAll(ADBWire.encode(sigMessage))
-                    trace?(ADBTrace.describe(sigMessage, arrow: "→"))
+                    try sendSignature(for: message.payload)
                     authProgress?("等待手机弹出「允许 USB 调试」…")
                 } else if tokenCount == 2 && !publicKeySent {
                     // 设备第一次见这把钥匙 → 交公钥，手机弹授权框
                     authProgress?("等待手机授权：请在手机上点「允许」/「一律允许」")
-                    let pubMessage = ADBMessage(command: ADBWire.auth,
-                                                arg0: 3, arg1: 0,
-                                                payload: try ADBKey.shared.publicKeyPayload())
-                    try sock.writeAll(ADBWire.encode(pubMessage))
-                    trace?(ADBTrace.describe(pubMessage, arrow: "→"))
+                    try sendPublicKey()
                     publicKeySent = true
                 } else {
                     // 用户点了允许，或上一次签名没被接受：对最新 token 再签一次
                     authProgress?("已收到设备回应，正在完成握手…")
-                    let sigMessage = ADBMessage(command: ADBWire.auth,
-                                                arg0: 2, arg1: 0,
-                                                payload: try ADBKey.shared.sign(token: message.payload))
-                    try sock.writeAll(ADBWire.encode(sigMessage))
-                    trace?(ADBTrace.describe(sigMessage, arrow: "→"))
-
+                    try sendSignature(for: message.payload)
                     if tokenCount > 10 {
                         let rotating = (previousToken != nil && previousToken != message.payload)
-                        let hint = rotating
+                        throw ADBError.handshake(rotating
                             ? "设备一直换新 token 重新要求授权，说明它不认这把钥匙。到「状态」页点「清除本机密钥（重新授权）」，再连一次，手机上会重新弹框。"
-                            : "手机反复要求授权但没有放行。请到手机「开发者选项」里删除本机的授权记录，再点一次「允许」。"
-                        throw ADBError.handshake(hint)
+                            : "手机反复要求授权但没有放行。请到手机「开发者选项」里删除本机的授权记录，再点一次「允许」。")
                     }
                 }
 
@@ -214,6 +200,20 @@ final class ADBEngine {
                 throw ADBError.handshake("这台设备在 \(port) 端口上回的不是 ADB 报文（收到 \(ADBTrace.name(message.command))），多半是路由器/网关/别的服务，不是安卓设备。")
             }
         }
+    }
+
+    private func sendSignature(for token: Data) throws {
+        let signature = try ADBKey.shared.sign(token: token)
+        let message = ADBMessage(command: ADBWire.auth, arg0: 2, arg1: 0, payload: signature)
+        try sock.writeAll(ADBWire.encode(message))
+        trace?(ADBTrace.describe(message, arrow: "→"))
+    }
+
+    private func sendPublicKey() throws {
+        let publicKey = try ADBKey.shared.publicKeyPayload()
+        let message = ADBMessage(command: ADBWire.auth, arg0: 3, arg1: 0, payload: publicKey)
+        try sock.writeAll(ADBWire.encode(message))
+        trace?(ADBTrace.describe(message, arrow: "→"))
     }
 
     /// 长时间沉默时给界面一条"还在等"的提示，别让用户以为卡死
