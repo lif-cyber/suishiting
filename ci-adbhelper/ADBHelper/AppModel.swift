@@ -116,11 +116,11 @@ final class AppModel: ObservableObject {
         connectSession += 1
         let session = connectSession
 
-        engine.pubkeyFirst = compatPubkeyFirst
+        engine.pubkeyFirst = self.compatPubkeyFirst
 
         DispatchQueue.main.async {
             self.connState = .connecting
-            self.connectingHint = compatPubkeyFirst
+            self.connectingHint = self.compatPubkeyFirst
                 ? "兼容模式：正在连接 \(host):\(port)…"
                 : "正在连接 \(host):\(port)…"
             self.deviceSummary = ""
