@@ -19,8 +19,15 @@ enum ADBTrace {
         }
     }
 
+    /// 日志带相对时间，看时间轴就知道卡在哪一步、等了多久
+    static let start = Date()
+
+    static func stamp() -> String {
+        String(format: "%6.1fs", Date().timeIntervalSince(start))
+    }
+
     static func describe(_ m: ADBMessage, arrow: String) -> String {
-        let head = "\(arrow) \(name(m.command)) arg0=\(m.arg0) arg1=\(m.arg1) len=\(m.payload.count)"
+        let head = "[\(stamp())] \(arrow) \(name(m.command)) arg0=\(m.arg0) arg1=\(m.arg1) len=\(m.payload.count)"
         guard !m.payload.isEmpty else { return head }
         return head + " | " + preview(m)
     }
@@ -32,6 +39,10 @@ enum ADBTrace {
             if m.arg0 == 3 {
                 let text = ADBWire.cString(p)
                 return "pubkey \(p.count)B head=\(text.prefix(18))…"
+            }
+            if m.arg0 == 1 {
+                let token = p.prefix(8).map { String(format: "%02x", $0) }.joined()
+                return "token \(p.count)B \(token)…"
             }
             let hex = p.prefix(8).map { String(format: "%02x", $0) }.joined()
             return "sig \(p.count)B \(hex)…"

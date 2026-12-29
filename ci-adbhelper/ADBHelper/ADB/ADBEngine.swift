@@ -75,7 +75,7 @@ final class ADBEngine {
         // → 设备看起来"反复弹授权、点了允许也没用"。这里改成阻塞读 + 看门狗兜底。
         sock.setReadTimeout(0)
 
-        let budget: TimeInterval = 240
+        let budget: TimeInterval = 300
         var done = false
         let stateLock = NSLock()
 
@@ -84,7 +84,7 @@ final class ADBEngine {
             let finished = done
             stateLock.unlock()
             if !finished {
-                self?.trace?("[conn] 看门狗：\(Int(budget))s 还没完成，主动断开")
+                self?.trace?("[\(ADBTrace.stamp())] [conn] 看门狗：\(Int(budget))s 还没完成，主动断开")
                 self?.sock.close()
             }
         }
@@ -99,12 +99,13 @@ final class ADBEngine {
 
         // 进度提示：设备长时间沉默时，定期把"还在等"这件事推给界面
         var waitingSince = Date()
+        var publicKeySent = false
         let hintTimer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
         hintTimer.schedule(deadline: .now() + 12, repeating: 12)
         hintTimer.setEventHandler {
             let waited = Int(Date().timeIntervalSince(waitingSince))
             if waited >= 12 {
-                self.authProgressIfNeeded(waited: waited)
+                self.authProgressIfNeeded(waited: waited, publicKeySent: publicKeySent)
             }
         }
         hintTimer.resume()
@@ -125,7 +126,6 @@ final class ADBEngine {
         //   设备放行      → 回 CNXN，握手结束
         var tokenCount = 0
         var lastToken: Data?
-        var publicKeySent = false
         var sawAdbMessage = false
 
         while true {
@@ -217,8 +217,12 @@ final class ADBEngine {
     }
 
     /// 长时间沉默时给界面一条"还在等"的提示，别让用户以为卡死
-    private func authProgressIfNeeded(waited: Int) {
-        authProgress?("还在等设备回应（已 \(waited) 秒）。如果手机上已弹出「允许 USB 调试」，请点「一律允许」；没弹的话，确认设备上真的执行过 adb tcpip 5555。")
+    private func authProgressIfNeeded(waited: Int, publicKeySent: Bool = false) {
+        let text = publicKeySent
+            ? "公钥已经交给设备了，正在等它放行（已 \(waited) 秒）。请现在就在设备屏幕上点「允许 / 一律允许」，点完几秒内会自动连上；如果弹窗已经自己消失了，说明超时没点，重连一次即可。"
+            : "还在等设备回应（已 \(waited) 秒）。确认设备上真的执行过 adb tcpip 5555，且没有被别的设备（比如甲壳虫）占用调试连接。"
+        trace?("[\(ADBTrace.stamp())] [wait] \(waited)s\(publicKeySent ? "（已交公钥）" : "")")
+        authProgress?(text)
     }
 
     private func readMessage() throws -> ADBMessage? {
