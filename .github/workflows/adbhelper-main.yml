@@ -30,7 +30,17 @@ jobs:
           xcodebuild -version
 
       - name: Install XcodeGen
-        run: brew install xcodegen
+        run: |
+          set -e
+          # 不用 brew（brew 首次跑 update 很慢，容易被取消）；直接下预编译包
+          V=$(curl -fsSL -o /dev/null -w '%{url_effective}' https://github.com/yonaskolb/XcodeGen/releases/latest | sed 's#.*/tag/##')
+          echo "xcodegen $V"
+          curl -fsSL "https://github.com/yonaskolb/XcodeGen/releases/download/${V}/xcodegen.zip" -o /tmp/xcodegen.zip
+          unzip -oq /tmp/xcodegen.zip -d /tmp/xg
+          BIN=$(find /tmp/xg -name xcodegen -type f -perm +111 | head -1)
+          sudo mkdir -p /usr/local/bin
+          sudo cp "$BIN" /usr/local/bin/xcodegen && sudo chmod +x /usr/local/bin/xcodegen
+          xcodegen --version
 
       - name: Build unsigned app
         run: |
