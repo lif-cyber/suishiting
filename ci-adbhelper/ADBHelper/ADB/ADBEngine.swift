@@ -66,22 +66,37 @@ final class ADBEngine {
 
                 for strategy in HandshakeStrategy.allCases {
                     if self.cancelled { break }
-                    self.trace?("[strategy] 第 \(strategy.rawValue + 1) 种：\(strategy.title)")
-                    self.authProgress?("连接方式 \(strategy.rawValue + 1)/3：\(strategy.title)…")
-                    do {
-                        let banner = try self.handshake(host: host, port: port, strategy: strategy)
-                        continuation.resume(returning: banner)
-                        return
-                    } catch {
-                        lastError = error
-                        self.trace?("[strategy] 第 \(strategy.rawValue + 1) 种失败：\(error.localizedDescription)")
-                        self.sock.close()
-                        // 网络层直接失败（连不上）就没必要换顺序再试
-                        if case ADBError.network = error { break }
+                    // 每种顺序最多两轮：第 1 轮回合可能只是"提交了授权没续话"，
+                    // 第 2 轮用同一把钥匙重连，设备认得就直接 CNXN。
+                    for round in 1...2 {
+                        if self.cancelled { break }
+                        self.trace?("[strategy] 第 \(strategy.rawValue + 1) 种·第 \(round) 轮：\(strategy.title)")
+                        self.authProgress?("连接方式 \(strategy.rawValue + 1)/3（第 \(round) 轮）：\(strategy.title)…")
+                        do {
+                            let banner = try self.handshake(host: host, port: port, strategy: strategy)
+                            continuation.resume(returning: banner)
+                            return
+                        } catch {
+                            lastError = error
+                            if case ADBError.authSilent = error {
+                                self.trace?("[strategy] 授权已提交但设备没续话，1 秒后用同一把钥匙重连…")
+                                self.sock.close()
+                                Thread.sleep(forTimeInterval: 1.0)
+                                continue
+                            }
+                            self.trace?("[strategy] 第 \(strategy.rawValue + 1) 种失败：\(error.localizedDescription)")
+                            self.sock.close()
+                            if case ADBError.network = error { break }
+                            break
+                        }
                     }
+                    if self.cancelled { break }
+                    if case ADBError.network = lastError { break }
+                    continue
                 }
 
                 continuation.resume(throwing: lastError)
+                return
             }
         }
 
@@ -100,6 +115,7 @@ final class ADBEngine {
     var pubkeyFirst = false
 
     private func handshake(host: String, port: UInt16, strategy: HandshakeStrategy) throws -> String {
+        silentBail = false
         trace?("[conn] 连接 \(host):\(port)")
         try sock.connect(host: host, port: port, timeout: 10)
 
@@ -133,18 +149,25 @@ final class ADBEngine {
         // 进度提示：设备长时间沉默时，定期把"还在等"这件事推给界面
         var waitingSince = Date()
         var publicKeySent = false
-        var publicKeyResent = false
         let hintTimer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
-        hintTimer.schedule(deadline: .now() + 12, repeating: 12)
-        hintTimer.setEventHandler {
+        hintTimer.schedule(deadline: .now() + 3, repeating: 3)
+        hintTimer.setEventHandler { [weak self] in
+            guard let self else { return }
             let waited = Int(Date().timeIntervalSince(waitingSince))
-            if waited >= 12 {
-                self.authProgressIfNeeded(waited: waited, publicKeySent: publicKeySent)
+            stateLock.lock()
+            let sent = publicKeySent
+            stateLock.unlock()
+            if self.cancelRequested { return }
+            if sent && waited >= 10 {
+                // 车机普遍的行为：点了"允许"只把 key 写进授权库，**不会接着把这条连接走完**。
+                // 所以静默 10 秒就主动断开，让上层用同一把钥匙重连一次——那次签名就能直接过。
+                self.silentBail = true
+                self.trace?("[\(ADBTrace.stamp())] [conn] 交公钥后 \(waited)s 静默：断开重连（同一把钥匙）")
+                self.sock.close()
+                return
             }
-            if publicKeySent, waited >= 12, !publicKeyResent {
-                publicKeyResent = true
-                self.trace?("[\(ADBTrace.stamp())] [retry] 交公钥后 \(waited)s 没动静，补发一次公钥")
-                try? self.sendPublicKey()
+            if waited >= 12 {
+                self.authProgressIfNeeded(waited: waited, publicKeySent: sent)
             }
         }
         hintTimer.resume()
@@ -173,9 +196,8 @@ final class ADBEngine {
                 message = try readMessage()
             } catch {
                 if let adbError = error as? ADBError {
-                    // 看门狗超时只会静默关 socket；这里统一给可操作的提示
-                    if publicKeySent {
-                        throw ADBError.handshake("等待授权超时或连接中断。请确认手机上弹的「允许 USB 调试」点的是「一律允许」，并且操作时不要把本 App 切到后台，然后重连一次。")
+                    if silentBail || publicKeySent {
+                        throw ADBError.authSilent
                     }
                     if case ADBError.timeout = adbError {
                         throw ADBError.handshake("设备 60 秒没有回应。请确认设备上已执行过 adb tcpip 5555，且没有被别的设备占用调试连接。")
@@ -185,8 +207,8 @@ final class ADBEngine {
             }
 
             guard let message else {
-                if publicKeySent {
-                    throw ADBError.handshake("手机拒绝了这次授权（连接被关闭）。请在弹窗里点「一律允许」；如果弹窗里没有这个选项，去手机「开发者选项 → 撤销 USB 调试授权」后再连。")
+                if silentBail || publicKeySent {
+                    throw ADBError.authSilent
                 }
                 throw ADBError.network("设备关闭了连接")
             }
@@ -326,6 +348,8 @@ final class ADBEngine {
 
     /// 取消正在进行的握手（界面上的“取消”按钮）：直接掐断 socket，让阻塞中的读立刻返回
     private var cancelled = false
+    var cancelRequested: Bool { cancelled }
+    private var silentBail = false
 
     func cancelHandshake() {
         cancelled = true

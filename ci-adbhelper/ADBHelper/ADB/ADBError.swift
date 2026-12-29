@@ -6,6 +6,8 @@ enum ADBError: LocalizedError {
     case timeout
     case closed
     case authFailed
+    /// 公钥已交给设备、但设备放行后不继续这个连接（多数车机的"允许"只写授权库、不续话）
+    case authSilent
     case protocolError(String)
     case device(String)
 
@@ -19,6 +21,8 @@ enum ADBError: LocalizedError {
             return "操作超时（设备无响应）"
         case .closed:
             return "连接已断开"
+        case .authSilent:
+            return "授权已提交，需要重连确认"
         case .authFailed:
             return "设备拒绝授权：请在手机上勾选『一律允许』并点允许，然后重连"
         case .protocolError(let s):
