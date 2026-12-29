@@ -1,8 +1,6 @@
 name: build-adbhelper
 on:
   workflow_dispatch:
-  push:
-    branches: [ adbhelper-ci ]
 
 concurrency:
   group: adb-${{ github.ref }}
