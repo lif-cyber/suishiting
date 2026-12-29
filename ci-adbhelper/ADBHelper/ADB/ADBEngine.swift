@@ -100,12 +100,18 @@ final class ADBEngine {
         // 进度提示：设备长时间沉默时，定期把"还在等"这件事推给界面
         var waitingSince = Date()
         var publicKeySent = false
+        var publicKeyResent = false
         let hintTimer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
         hintTimer.schedule(deadline: .now() + 12, repeating: 12)
         hintTimer.setEventHandler {
             let waited = Int(Date().timeIntervalSince(waitingSince))
             if waited >= 12 {
                 self.authProgressIfNeeded(waited: waited, publicKeySent: publicKeySent)
+            }
+            if publicKeySent, waited >= 12, !publicKeyResent {
+                publicKeyResent = true
+                self.trace?("[\(ADBTrace.stamp())] [retry] 交公钥后 \(waited)s 没动静，补发一次公钥")
+                try? self.sendPublicKey()
             }
         }
         hintTimer.resume()
@@ -191,6 +197,12 @@ final class ADBEngine {
                             : "手机反复要求授权但没有放行。请到手机「开发者选项」里删除本机的授权记录，再点一次「允许」。")
                     }
                 }
+
+            case ADBWire.okay:
+                // 个别固件在放行后先回一个 OKAY，CNXN 稍后才到：继续等，别当失败
+                sawAdbMessage = true
+                authProgress?("设备已放行，正在建立会话…")
+                trace?("[\(ADBTrace.stamp())] [conn] 收到 OKAY，等 CNXN")
 
             case ADBWire.stls:
                 throw ADBError.handshake("设备要求 TLS 配对（Android 11+ 无线调试）。请先用电脑执行一次 adb tcpip 5555，再连 5555 端口。")
