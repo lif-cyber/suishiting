@@ -110,6 +110,9 @@ final class ADBEngine {
     /// 诊断日志（在后台线程调用）：每条报文一行，出问题时直接看/复制
     var trace: ((String) -> Void)?
 
+    /// 公钥已经交给设备（授权框这一刻出现）：界面据此显示"我已点允许，立即重连"
+    var onAwaitingApproval: (() -> Void)?
+
     /// 兼容模式：第一个 token 就直接交公钥（标准 adb 是先签名再交公钥）。
     /// 有些车机固件只在收到公钥时才弹授权框，签名那轮它会直接丢掉。
     var pubkeyFirst = false
@@ -124,7 +127,7 @@ final class ADBEngine {
         // → 设备看起来"反复弹授权、点了允许也没用"。这里改成阻塞读 + 看门狗兜底。
         sock.setReadTimeout(0)
 
-        let budget: TimeInterval = 45
+        let budget: TimeInterval = 130
         var done = false
         let stateLock = NSLock()
 
@@ -158,11 +161,11 @@ final class ADBEngine {
             let sent = publicKeySent
             stateLock.unlock()
             if self.cancelRequested { return }
-            if sent && waited >= 10 {
-                // 车机普遍的行为：点了"允许"只把 key 写进授权库，**不会接着把这条连接走完**。
-                // 所以静默 10 秒就主动断开，让上层用同一把钥匙重连一次——那次签名就能直接过。
+            if sent && waited >= 120 {
+                // 很多车机点了"允许"只把 key 写进授权库，不会接着把这条连接走完。
+                // 所以给他 120 秒慢慢点，然后断开交给上层重连。
                 self.silentBail = true
-                self.trace?("[\(ADBTrace.stamp())] [conn] 交公钥后 \(waited)s 静默：断开重连（同一把钥匙）")
+                self.trace?("[\(ADBTrace.stamp())] [conn] 交公钥后 \(waited)s 仍无回应：断开，交给上层重连")
                 self.sock.close()
                 return
             }
@@ -253,6 +256,7 @@ final class ADBEngine {
                     authProgress?("等待手机授权：请在手机上点「允许」/「一律允许」")
                     try sendPublicKey()
                     publicKeySent = true
+                    self.onAwaitingApproval?()
                 } else {
                     // 用户点了允许，或上一次签名没被接受：对最新 token 再签一次
                     authProgress?("已收到设备回应，正在完成握手…")
@@ -298,7 +302,7 @@ final class ADBEngine {
     /// 长时间沉默时给界面一条"还在等"的提示，别让用户以为卡死
     private func authProgressIfNeeded(waited: Int, publicKeySent: Bool = false) {
         let text = publicKeySent
-            ? "公钥已经交给设备了，正在等它放行（已 \(waited) 秒）。请现在就在设备屏幕上点「允许 / 一律允许」，点完几秒内会自动连上；如果弹窗已经自己消失了，说明超时没点，重连一次即可。"
+            ? "公钥已经交给设备了，正在等它放行（已 \(waited) 秒）。请在设备屏幕上点「允许 / 一律允许」；点完如果 3 秒内没变绿，就点下面的「我已在设备上点允许，立即重连」。"
             : "还在等设备回应（已 \(waited) 秒）。确认设备上真的执行过 adb tcpip 5555，且没有被别的设备（比如甲壳虫）占用调试连接。"
         trace?("[\(ADBTrace.stamp())] [wait] \(waited)s\(publicKeySent ? "（已交公钥）" : "")")
         authProgress?(text)

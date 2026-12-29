@@ -13,6 +13,7 @@ final class AppModel: ObservableObject {
     @Published var connState: ConnState = .idle
     @Published var connectingHint: String = ""
     @Published var connectingSeconds: Int = 0
+    @Published var awaitingApproval: Bool = false
     @Published var compatPubkeyFirst: Bool = UserDefaults.standard.bool(forKey: "compatPubkeyFirst") {
         didSet { UserDefaults.standard.set(compatPubkeyFirst, forKey: "compatPubkeyFirst") }
     }
@@ -136,6 +137,13 @@ final class AppModel: ObservableObject {
             }
         }
 
+        engine.onAwaitingApproval = { [weak self] in
+            DispatchQueue.main.async {
+                guard let self, self.connectSession == session else { return }
+                self.awaitingApproval = true
+            }
+        }
+
         engine.authProgress = { [weak self] text in
             DispatchQueue.main.async {
                 guard let self, self.connState == .connecting, self.connectSession == session else { return }
@@ -152,6 +160,7 @@ final class AppModel: ObservableObject {
                     guard self.connectSession == session else { return }
                     self.connState = .connected
                     self.connectingHint = ""
+                    self.awaitingApproval = false
                     self.deviceSummary = summary
                     self.deviceDetail = detail
                 }
@@ -173,6 +182,7 @@ final class AppModel: ObservableObject {
                     guard self.connectSession == session else { return }
                     self.connState = .failed(message)
                     self.connectingHint = ""
+                    self.awaitingApproval = false
                 }
             }
         }
@@ -187,6 +197,17 @@ final class AppModel: ObservableObject {
         DispatchQueue.main.async {
             self.connState = .idle
             self.connectingHint = ""
+            self.awaitingApproval = false
+        }
+    }
+
+    /// 用户说"我已经在设备上点了允许"：立刻断开当前连接、用同一把钥匙重连一次
+    func retryAfterApproval(host: String, port: UInt16) {
+        appendTrace("[user] 用户确认已点允许，立即重连")
+        awaitingApproval = false
+        engine.cancelHandshake()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            self.connect(host: host, port: port)
         }
     }
 

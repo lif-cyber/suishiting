@@ -100,6 +100,19 @@ struct ConnectView: View {
                         .padding(.vertical, 2)
                     }
 
+                    if model.connState == .connecting && model.awaitingApproval {
+                        Button {
+                            model.retryAfterApproval(host: host.trimmingCharacters(in: .whitespaces),
+                                                     port: UInt16(portText) ?? 5555)
+                        } label: {
+                            Label("我已在设备上点「允许」，立即重连", systemImage: "checkmark.circle")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        Text("公钥已经交给设备。设备点了「允许」之后，有的车机不会自动续上这条连接——点这个按钮，用同一把钥匙重连，第二次就不会再弹窗、直接连上。")
+                            .font(.footnote)
+                            .foregroundColor(.secondary)
+                    }
+
                     if model.connState == .connecting {
                         Button("取消连接", role: .destructive) {
                             model.cancelConnect()
