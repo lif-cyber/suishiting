@@ -112,7 +112,7 @@ final class ADBEngine {
                                                                      arg0: ADBWire.version,
                                                                      arg1: ADBWire.localMaxPayload,
                                                                      payload: features)))
-                        publicKeySent = false
+                        tokenCount = 0
                     }
                     if Date().timeIntervalSince(lastHintAt) > 10 {
                         lastHintAt = Date()
