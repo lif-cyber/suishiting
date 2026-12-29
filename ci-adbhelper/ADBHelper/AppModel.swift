@@ -216,20 +216,31 @@ final class AppModel: ObservableObject {
 
     // MARK: - 局域网扫描
 
+    /// 当前本机所在网段（只认 iPhone 自己的 Wi-Fi / 热点网卡，绝不看输入框里的旧 IP）
+    @Published var networkPrefix: String = LANScanner.localPrefix() ?? ""
+
+    func refreshNetworkPrefix() {
+        networkPrefix = LANScanner.localPrefix() ?? ""
+    }
+
     func scanLAN(port: UInt16 = 5555) {
         guard !scanning else { return }
         scanning = true
-        scanMessage = "正在扫描局域网…"
         scanResults = []
 
+        // 先刷新网段，让用户一眼看到这次扫的是"当前"网段，不是上次那台设备的网段
+        let prefix = LANScanner.localPrefix()
+        networkPrefix = prefix ?? ""
+
+        guard let prefix else {
+            scanning = false
+            scanMessage = "没找到可用的局域网地址：请确认 iPhone 已连 Wi-Fi，或热点已开启并有设备接入"
+            return
+        }
+
+        scanMessage = "正在扫描 \(LANScanner.describe(prefix: prefix)) 网段的 \(port) 端口…"
+
         Task {
-            guard let prefix = LANScanner.localPrefix() else {
-                DispatchQueue.main.async {
-                    self.scanning = false
-                    self.scanMessage = "没找到可用的局域网地址：请确认 iPhone 已连 Wi-Fi，或热点已开启并有设备接入"
-                }
-                return
-            }
             let found = await LANScanner.scan(prefix: prefix, port: port)
             DispatchQueue.main.async {
                 self.scanning = false
@@ -244,6 +255,15 @@ final class AppModel: ObservableObject {
                 }
             }
         }
+    }
+
+    /// 输入框里的地址跟当前网段对不上时给出提示（不阻止连接，只提醒）
+    func staleAddressHint(host: String) -> String? {
+        let prefix = LANScanner.localPrefix() ?? networkPrefix
+        guard !prefix.isEmpty else { return nil }
+        guard let hostPrefix = LANScanner.prefix(of: host) else { return nil }
+        guard hostPrefix != prefix else { return nil }
+        return "注意：\(host) 在 \(hostPrefix)x 网段，你现在在 \(prefix)x 网段，多半连不上"
     }
 
     func setIncludeSystem(_ value: Bool) {

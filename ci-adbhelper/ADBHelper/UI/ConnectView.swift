@@ -6,6 +6,8 @@ struct ConnectView: View {
 
     @State private var host: String = UserDefaults.standard.string(forKey: "lastHost") ?? ""
     @State private var portText: String = UserDefaults.standard.string(forKey: "lastPort") ?? "5555"
+    @State private var prefillNote: String = ""
+    @State private var didPrefill = false
 
     var body: some View {
         NavigationStack {
@@ -18,12 +20,17 @@ struct ConnectView: View {
 
                     TextField("端口，默认 5555", text: $portText)
                         .keyboardType(.numberPad)
+
+                    if let hint = model.staleAddressHint(host: host) {
+                        Text(hint)
+                            .font(.footnote)
+                            .foregroundColor(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 } header: {
                     Text("设备地址")
                 } footer: {
-                    if let saved = UserDefaults.standard.string(forKey: "lastHost"), !saved.isEmpty {
-                        Text("上次连过 \(saved)，已自动填好")
-                    }
+                    Text(prefillNote.isEmpty ? "扫描用的是 iPhone 当前的 Wi-Fi / 热点网段，跟这个输入框里的地址无关。" : prefillNote)
                 }
 
                 Section {
@@ -167,6 +174,20 @@ struct ConnectView: View {
                 }
             }
             .navigationTitle("ADB 助手")
+            .onAppear {
+                model.refreshNetworkPrefix()
+                applySmartPrefill()
+            }
+            .onChange(of: model.scanResults) { results in
+                // 扫到东西而且输入框是空的 / 还在填着别的网段的旧地址，就自动填第一台
+                guard let first = results.first else { return }
+                let prefix = LANScanner.localPrefix() ?? ""
+                let hostPrefix = LANScanner.prefix(of: host)
+                if host.isEmpty || (hostPrefix != nil && hostPrefix != prefix) {
+                    host = first
+                    model.toast = "已把扫描到的 \(first) 填好，点「连接」"
+                }
+            }
         }
     }
 
@@ -225,6 +246,25 @@ struct ConnectView: View {
                 .font(.footnote)
                 .textSelection(.enabled)
             Spacer(minLength: 0)
+        }
+    }
+
+    /// 启动时的智能填充：上次那台设备在当前网段就填上，不在就清空并说明原因
+    private func applySmartPrefill() {
+        guard !didPrefill else { return }
+        didPrefill = true
+
+        let saved = UserDefaults.standard.string(forKey: "lastHost") ?? ""
+        guard !saved.isEmpty else { return }
+
+        let nowPrefix = LANScanner.localPrefix()
+        let savedPrefix = LANScanner.prefix(of: saved)
+
+        if let nowPrefix, let savedPrefix, savedPrefix != nowPrefix {
+            if host == saved { host = "" }
+            prefillNote = "上次连的是 \(saved)（\(savedPrefix)x 网段），你现在在 \(nowPrefix)x 网段，旧地址已清空，直接扫描就行"
+        } else if let savedPrefix {
+            prefillNote = "上次连过 \(saved)（\(savedPrefix)x 网段），已自动填好"
         }
     }
 

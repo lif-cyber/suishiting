@@ -55,6 +55,26 @@ enum LANScanner {
         return wifi ?? bridge ?? fallback
     }
 
+    /// 把一个 IP 文本折算成 /24 前缀，例如 "172.20.10.4" -> "172.20.10."
+    /// 只接受完整、合法的 IPv4 文本
+    static func prefix(of ip: String) -> String? {
+        let text = ip.trimmingCharacters(in: .whitespaces)
+        let parts = text.split(separator: ".")
+        guard parts.count == 4 else { return nil }
+        var nums: [Int] = []
+        for p in parts {
+            guard let n = Int(p), n >= 0, n <= 255 else { return nil }
+            nums.append(n)
+        }
+        return "\(nums[0]).\(nums[1]).\(nums[2])."
+    }
+
+    /// 给网段加个人话标签，用于提示文案
+    static func describe(prefix: String) -> String {
+        if prefix == "172.20.10." { return "\(prefix)x（iPhone 热点）" }
+        return "\(prefix)x"
+    }
+
     /// 扫描范围：热点 /28 只有 2~14，没必要打 254 个地址
     static func scanRange(prefix: String) -> ClosedRange<Int> {
         if prefix == "172.20.10." { return 2...14 }
