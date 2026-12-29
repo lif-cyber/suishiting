@@ -54,7 +54,11 @@ struct SettingsSheet: View {
         for s in custom.items where !base.contains(where: { $0.id == s.id }) {
             base.append((s.id, s.name, s.note.isEmpty ? "自定义 · 粘贴链接添加" : s.note))
         }
-        return base
+        let order = remote.config.order
+        guard !order.isEmpty else { return base }
+        var byId: [String: (id: String, name: String, note: String)] = [:]
+        for x in base { byId[x.id] = x }
+        return SourceOrder.apply(base.map { $0.id }, order: order).compactMap { byId[$0] }
     }
 
     /// 平台分组：内置源按自己的平台，远程/自定义源按 plats 或名称/ID 里的平台线索归类
@@ -107,6 +111,17 @@ struct SettingsSheet: View {
         // 兜底：没映射到的平台键也别丢
         for (k, list) in buckets where !order.contains(where: { $0.0 == k }) && !list.isEmpty {
             out.append(SrcGroup(id: k, title: k, items: list))
+        }
+        // 云端 order 非空时：组内已按 order 排好，这里再按每组最靠前的音源排组顺序
+        let cloud = remote.config.order
+        if !cloud.isEmpty {
+            let baseIndex = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($1.0, $0) })
+            out.sort { a, b in
+                let ra = a.items.map { SourceOrder.rank($0.id, in: cloud) }.min() ?? Int.max
+                let rb = b.items.map { SourceOrder.rank($0.id, in: cloud) }.min() ?? Int.max
+                if ra != rb { return ra < rb }
+                return (baseIndex[a.id] ?? Int.max) < (baseIndex[b.id] ?? Int.max)
+            }
         }
         return out
     }
@@ -299,6 +314,8 @@ struct SettingsSheet: View {
                 toggle("点封面看歌词", "播放页点一下封面翻到歌词", $library.prefs.lyricsOnTap)
                 Divider().background(Theme.sep)
                 toggle("歌词显示翻译", "有译文时在原文下方显示一行（来源：网易云）", $library.prefs.showTranslation)
+                Divider().background(Theme.sep)
+                toggle("触感反馈", "开关、收藏成功、拖动排序时给轻微震动；关掉后全部触感静音", $library.prefs.hapticFeedback)
                 Divider().background(Theme.sep)
                 VStack(alignment: .leading, spacing: 8) {
                     Text("外观").font(.system(size: Theme.size(15))).foregroundStyle(Theme.label)
@@ -637,7 +654,8 @@ struct SettingsSheet: View {
         let n = remote.sources.count
         let v = remote.config.version
         let upd = remote.config.updated.isEmpty ? "" : " · \(remote.config.updated)"
-        return n == 0 ? "还没有远程音源配置（版本 0）" : "\(n) 个远程音源 · 版本 \(v)\(upd)"
+        let ord = remote.config.order.isEmpty ? "" : " · 云端排序 \(remote.config.order.count) 项"
+        return n == 0 ? "还没有远程音源配置（版本 0）" : "\(n) 个远程音源 · 版本 \(v)\(upd)\(ord)"
     }
 
     private func statusText(_ id: String) -> String {        if probing.contains(id) { return "测试中" }

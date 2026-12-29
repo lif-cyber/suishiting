@@ -57,6 +57,8 @@ final class MusicEngine: NSObject, ObservableObject {
     /// 「播完当前这首就停」的标记，由 next 时消费
     private var stopAfterCurrent = false
     private var sleepTask: Task<Void, Never>?
+    /// 撤销队列操作时，等新 item 就绪后要恢复到的播放位置（普通切歌为 nil）
+    private var pendingRestoreSeek: Double?
 
     @Published var volume: Double = 1.0 {
         didSet {
@@ -494,6 +496,16 @@ final class MusicEngine: NSObject, ObservableObject {
         persist()
     }
 
+    /// 队列撤销 / 恢复：把整条队列和当前歌放回原样，并回到当时的播放位置。
+    /// 队列清空或误删后点「撤销」走这里；歌曲地址会重新解析，但位置和播放状态保持一致。
+    func restoreQueue(_ songs: [Song], startAt start: Int, at seconds: Double, autoPlay: Bool) {
+        guard !songs.isEmpty else { return }
+        queue = songs
+        index = min(max(start, 0), songs.count - 1)
+        consecutiveFailures = 0
+        loadCurrent(autoPlay: autoPlay, restoreTo: max(0, seconds))
+    }
+
     func append(_ songs: [Song]) {
         let known = Set(queue.map { $0.dedupeKey })
         let fresh = songs.filter { !known.contains($0.dedupeKey) }
@@ -502,7 +514,8 @@ final class MusicEngine: NSObject, ObservableObject {
         persist()
     }
 
-    private func loadCurrent(autoPlay: Bool) {
+    private func loadCurrent(autoPlay: Bool, restoreTo: Double? = nil) {
+        pendingRestoreSeek = restoreTo
         guard let song = current else { return }
         let forcedTier = pendingTier
         pendingTier = nil
@@ -632,7 +645,8 @@ final class MusicEngine: NSObject, ObservableObject {
         isLoading = true
         errorText = nil
         duration = song.duration
-        time = 0
+        time = pendingRestoreSeek ?? 0
+        if pendingRestoreSeek != nil { refreshLyricLine() }
 
         // AVURLAssetHTTPHeaderFieldsKey 从来不是公开 API，新版 SDK 里连符号都没了，
         // 只能用字符串键。取不到就退回不带头的版本，不要因此整首播不了。
@@ -660,6 +674,15 @@ final class MusicEngine: NSObject, ObservableObject {
                         self.isLoading = false
                         self.consecutiveFailures = 0
                         if let d, d.isFinite, d > 0 { self.duration = d }
+                        if let targetTime = self.pendingRestoreSeek {
+                            self.pendingRestoreSeek = nil
+                            let upper: Double
+                            if let d, d.isFinite, d > 0 { upper = d } else { upper = targetTime }
+                            let target = max(0, min(targetTime, upper))
+                            self.player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+                            self.time = target
+                            self.refreshLyricLine()
+                        }
                         if autoPlay { self.resume() } else { self.notifyNowPlaying() }
                         // 能正常起播了才缓存：Wi‑Fi 下自动存一份到本机（设置可关）
                         if let cur = self.current, cur.id == song.id {
@@ -675,7 +698,7 @@ final class MusicEngine: NSObject, ObservableObject {
                                 // 别直接跳下一首让用户以为「这首歌不能播」。
                                 self.urlCache.removeValue(forKey: key)
                                 self.errorText = "《\(cur.name)》加载失败，正在换源重试"
-                                self.loadCurrent(autoPlay: autoPlay)
+                                self.loadCurrent(autoPlay: autoPlay, restoreTo: self.pendingRestoreSeek)
                             } else {
                                 self.errorText = "《\(cur.name)》加载失败，已跳过"
                                 self.advanceAfterFailure()
@@ -1050,7 +1073,7 @@ final class MusicEngine: NSObject, ObservableObject {
               queue[index].id == song.id else { return false }
         swappedKeys.insert(key)
 
-        let sources = Library.shared.prefs.enabledSources
+        let sources = Library.shared.activeSources
         let q = song.artist.isEmpty ? song.name : "\(song.name) \(song.artist)"
 
         // 换源搜索给 3 秒上限：失败本来就慢，别让界面在“已跳过”之前干等十几秒

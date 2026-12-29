@@ -229,7 +229,7 @@ struct SearchPage: View {
 
     /// 打字时去音源捞一批歌手名/歌名当联想词（先歌手，再歌名）
     private func refreshRemote(_ kw: String) async {
-        let sources = library.prefs.enabledSources
+        let sources = library.activeSources
         let list = await SourceRegistry.search(kw, sources: sources, page: 1)
         guard !Task.isCancelled else { return }
 
@@ -311,9 +311,10 @@ struct SearchPage: View {
                         let s = pair.element
                         SongRow(
                             song: s,
-                            index: pair.offset,
                             selecting: selecting,
-                            selected: picked.contains(s.dedupeKey)
+                            selected: picked.contains(s.dedupeKey),
+                            highlight: lastKeyword,
+                            compactMeta: true
                         ) {
                             if selecting {
                                 Haptics.selection()
@@ -594,22 +595,64 @@ struct SearchPage: View {
     }
 
 
+    /// 空态推荐词：搜索历史优先，不足再补热词，排除当前搜的词
+    private var emptySuggestions: [String] {
+        var seen = Set<String>()
+        var out: [String] = []
+        let pool = library.topSearchWords(6) + HomeFeeds.hotWords
+        for w in pool {
+            let t = w.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !t.isEmpty, t != lastKeyword, seen.insert(t).inserted else { continue }
+            out.append(t)
+            if out.count >= 8 { break }
+        }
+        return out
+    }
+
     @ViewBuilder
     private var emptyState: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "questionmark.circle")
-                .font(.system(size: Theme.size(30)))
-                .foregroundStyle(Theme.label3)
-            Text("没搜到")
-                .font(.system(size: Theme.size(15), weight: .medium))
-                .foregroundStyle(Theme.label2)
-            Text("换个关键词，或到设置里打开更多音源")
-                .font(.system(size: Theme.size(12)))
-                .foregroundStyle(Theme.label3)
+        ScrollView {
+            VStack(spacing: 10) {
+                Image(systemName: "questionmark.circle")
+                    .font(.system(size: Theme.size(30)))
+                    .foregroundStyle(Theme.label3)
+                Text(lastKeyword.isEmpty ? "没搜到" : "没搜到「\(lastKeyword)」")
+                    .font(.system(size: Theme.size(15), weight: .medium))
+                    .foregroundStyle(Theme.label2)
+                    .lineLimit(1)
+                Text("换个关键词试试，或点下面的词直接搜；也可以到设置里打开更多音源")
+                    .font(.system(size: Theme.size(12)))
+                    .foregroundStyle(Theme.label3)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if !emptySuggestions.isEmpty {
+                    FlowChips(words: emptySuggestions) { w in
+                        router.searchText = w
+                        run(w)
+                    }
+                    .padding(.top, 6)
+                }
+
+                Button {
+                    Haptics.tap()
+                    run(lastKeyword)
+                } label: {
+                    Text("重试搜索")
+                        .font(.system(size: Theme.size(14), weight: .semibold))
+                        .foregroundStyle(Theme.tint)
+                        .padding(.horizontal, 20)
+                        .frame(height: 38)
+                        .background(Capsule().fill(Theme.tint.opacity(0.12)))
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 4)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 24)
+            .padding(.top, 48)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 60)
-        Spacer()
+        .scrollDismissesKeyboard(.immediately)
     }
 
     private func run(_ raw: String, record: Bool = true) {
@@ -630,7 +673,7 @@ struct SearchPage: View {
         lastKeyword = key
         if record { library.recordSearch(key) }
 
-        let sources = library.prefs.enabledSources
+        let sources = library.activeSources
         searchTask = Task {
             let list = await SourceRegistry.search(key, sources: sources, page: 1)
             guard !Task.isCancelled else { return }
@@ -647,7 +690,7 @@ struct SearchPage: View {
         guard !loadingMore, hasMore, !lastKeyword.isEmpty else { return }
         loadingMore = true
         let next = page + 1
-        let sources = library.prefs.enabledSources
+        let sources = library.activeSources
         Task {
             let more = await SourceRegistry.search(lastKeyword, sources: sources, page: next)
             await MainActor.run {

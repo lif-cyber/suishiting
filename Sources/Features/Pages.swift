@@ -193,6 +193,10 @@ struct SongRow: View {
     /// 批量选择态：左侧出勾选圈，整行点击由调用方决定是「播放」还是「勾选」
     var selecting: Bool = false
     var selected: Bool = false
+    /// 搜索关键词高亮（3.11.x）：歌名命中的片段用主题色加粗 + 浅色底
+    var highlight: String? = nil
+    /// 搜索场景的紧凑元信息：歌手 + 音源小标 + 时长，替代默认的单行歌手
+    var compactMeta: Bool = false
     var onTap: () -> Void
 
     // 不再整行订阅 MusicEngine：它每 0.25 秒发一次 time，一屏二十行就是每 0.25 秒
@@ -202,6 +206,35 @@ struct SongRow: View {
     @State private var isOffline = false
     @State private var dlFrac: Double? = nil
     @State private var showingAdd = false
+
+    private static func mmss(_ t: TimeInterval) -> String {
+        let s = max(0, Int(t))
+        return String(format: "%d:%02d", s / 60, s % 60)
+    }
+
+    /// 歌名关键词高亮：命中片段主题色加粗 + 浅主题底；没有关键词时原样返回
+    private func highlightedName() -> AttributedString {
+        let raw = song.name
+        guard let kw = highlight?.trimmingCharacters(in: .whitespacesAndNewlines), !kw.isEmpty,
+              raw.range(of: kw, options: .caseInsensitive) != nil else {
+            return AttributedString(raw)
+        }
+        var out = AttributedString()
+        var rest = raw[...]
+        var guardCount = 0
+        while guardCount < 12, let r = rest.range(of: kw, options: .caseInsensitive) {
+            guardCount += 1
+            out += AttributedString(String(rest[..<r.lowerBound]))
+            var hit = AttributedString(String(rest[r]))
+            hit.foregroundColor = Theme.tint
+            hit.backgroundColor = Theme.tint.opacity(0.14)
+            hit.font = .system(size: Theme.size(15), weight: .semibold)
+            out += hit
+            rest = rest[r.upperBound...]
+        }
+        out += AttributedString(String(rest))
+        return out
+    }
 
     var body: some View {
         Button {
@@ -228,17 +261,41 @@ struct SongRow: View {
                 }
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(song.name)
+                    Text(highlightedName())
                         .font(.system(size: Theme.size(15), weight: .medium))
                         .foregroundStyle(isCurrent ? Theme.tint : Theme.label)
                         .lineLimit(1)
-                    Text(song.artist.isEmpty ? song.sourceLabel : song.artist)
-                        .font(.system(size: Theme.size(12)))
-                        .foregroundStyle(Theme.label2)
-                        .lineLimit(1)
+                    if compactMeta {
+                        HStack(spacing: 6) {
+                            Text(song.artist.isEmpty ? "未知歌手" : song.artist)
+                                .font(.system(size: Theme.size(12)))
+                                .foregroundStyle(Theme.label2)
+                                .lineLimit(1)
+                            if !song.artist.isEmpty, !song.sourceLabel.isEmpty, song.source != "local" {
+                                Text(song.sourceLabel)
+                                    .font(.system(size: Theme.size(10), weight: .medium))
+                                    .foregroundStyle(Theme.label2)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(Capsule().fill(Theme.fill))
+                                    .lineLimit(1)
+                            }
+                        }
+                    } else {
+                        Text(song.artist.isEmpty ? song.sourceLabel : song.artist)
+                            .font(.system(size: Theme.size(12)))
+                            .foregroundStyle(Theme.label2)
+                            .lineLimit(1)
+                    }
                 }
 
                 Spacer(minLength: 6)
+
+                if compactMeta, song.duration > 0 {
+                    Text(Self.mmss(song.duration))
+                        .font(.system(size: Theme.size(11)).monospacedDigit())
+                        .foregroundStyle(Theme.label3)
+                }
 
                 if isFav {
                     Image(systemName: "heart.fill")
@@ -1131,7 +1188,7 @@ final class MoodArt {
         if let task = running[mood.name] { return await task.value }
 
         let key = mood.q.isEmpty ? HomeFeeds.familiarQuery() : mood.q
-        let sources = Library.shared.prefs.enabledSources
+        let sources = Library.shared.activeSources
         let task = Task<String?, Never> {
             let list = await SourceRegistry.search(key, sources: sources, page: 1)
             return list.first(where: { !$0.cover.isEmpty })?.cover
@@ -1257,7 +1314,7 @@ struct MoodDetailView: View {
 
     private func load() {
         loading = true
-        let sources = Library.shared.prefs.enabledSources
+        let sources = Library.shared.activeSources
         let kw = keyword
         Task {
             let list = await SourceRegistry.search(kw, sources: sources, page: 1)
@@ -1274,7 +1331,7 @@ struct MoodDetailView: View {
         guard !loadingMore, hasMore else { return }
         loadingMore = true
         let next = page + 1
-        let sources = Library.shared.prefs.enabledSources
+        let sources = Library.shared.activeSources
         let kw = keyword
         Task {
             let more = await SourceRegistry.search(kw, sources: sources, page: next)
@@ -1424,7 +1481,7 @@ enum HomeFeeds {
             return hit.songs
         }
 
-        let sources = lib.prefs.enabledSources
+        let sources = lib.activeSources
         let known = Set((lib.favorites + Array(lib.recent.prefix(120))).map { $0.dedupeKey })
 
         var merged: [Song] = []
@@ -1468,7 +1525,7 @@ enum HomeFeeds {
     /// 网页版就是这个逻辑（今天的 8 个角度，只挑没听过的）
     static func mix() async -> (words: [String], songs: [Song]) {
         let words = Array(pool.shuffled().prefix(8))
-        let sources = Library.shared.prefs.enabledSources
+        let sources = Library.shared.activeSources
         let heard = Set(Library.shared.recent.prefix(120).map { $0.dedupeKey })
 
         var merged: [Song] = []

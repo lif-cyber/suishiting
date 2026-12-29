@@ -27,6 +27,8 @@ struct PlayerView: View {
     @State private var showingLyrics = true
     @State private var swipeX: CGFloat = 0
     @State private var confirmCellular = false
+    /// 用户手动上下翻歌词时暂停自动跟随，底部出现「回到当前」
+    @State private var lyricUserBrowsing = false
 
     private var song: Song? { engine.current }
     private var accent: Color {
@@ -74,6 +76,7 @@ struct PlayerView: View {
         } message: {
             Text("用蜂窝网络或热点下载这首离线歌曲会消耗流量")
         }
+        .onAppear { Haptics.prepare() }
     }
 
     private func close() {
@@ -225,88 +228,142 @@ struct PlayerView: View {
 
     private var lyricScroll: some View {
         ScrollViewReader { proxy in
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 16 * lyricScale) {
-                    Color.clear.frame(height: 60)
+            ZStack(alignment: .bottom) {
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 16 * lyricScale) {
+                        Color.clear.frame(height: 60)
 
-                    if engine.lyricLines.isEmpty {
-                        Text(engine.isLoading ? "正在取歌词…" : "这首歌没有歌词")
-                            .font(.system(size: Theme.size(15)))
-                            .foregroundStyle(Theme.label3)
-                            .padding(.top, 60)
-                    } else {
-                        ForEach(Array(engine.lyricLines.enumerated()), id: \.element.id) { pair in
-                            let line = pair.element
-                            let on = pair.offset == engine.lineIndex
+                        if engine.lyricLines.isEmpty {
+                            Text(engine.isLoading ? "正在取歌词…" : "这首歌没有歌词")
+                                .font(.system(size: Theme.size(15)))
+                                .foregroundStyle(Theme.label3)
+                                .padding(.top, 60)
+                        } else {
+                            ForEach(Array(engine.lyricLines.enumerated()), id: \.element.id) { pair in
+                                let line = pair.element
+                                let on = pair.offset == engine.lineIndex
 
-                            Group {
-                                if on {
-                                    // 当前行走真逐字。时间轴交给 TimelineView 逐帧推，
-                                    // 而不是等 0.1s 的状态刷新：字只有 0.3s，
-                                    // 靠状态推必然是一格一格跳。
-                                    // 暂停时把时间轴停掉：暂停状态下 30fps 重绘纯属白烧电，
-                                    // 拖进度条/切行时 body 仍会因 lineIndex 变化重算一次。
-                                    VStack(spacing: 4) {
-                                        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !engine.isPlaying || showingQueue)) { _ in
-                                            karaokeLine(line, now: engine.lyricNowLive)
-                                                // 当前行淡淡辉光：唱的时候亮一点，暂停时收一半，别像霓虹灯
-                                                .shadow(color: lyricTint.opacity(engine.isPlaying ? 0.30 : 0.12), radius: 9)
+                                Group {
+                                    if on {
+                                        // 当前行走真逐字。时间轴交给 TimelineView 逐帧推，
+                                        // 而不是等 0.1s 的状态刷新：字只有 0.3s，
+                                        // 靠状态推必然是一格一格跳。
+                                        // 暂停时把时间轴停掉：暂停状态下 30fps 重绘纯属白烧电，
+                                        // 拖进度条/切行时 body 仍会因 lineIndex 变化重算一次。
+                                        VStack(spacing: 4) {
+                                            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !engine.isPlaying || showingQueue)) { _ in
+                                                karaokeLine(line, now: engine.lyricNowLive)
+                                                    // 当前行淡淡辉光：唱的时候亮一点，暂停时收一半，别像霓虹灯
+                                                    .shadow(color: lyricTint.opacity(engine.isPlaying ? 0.30 : 0.12), radius: 9)
+                                            }
+                                            if let tr = line.translation, !tr.isEmpty {
+                                                Text(tr)
+                                                    .font(.system(size: Theme.size(13) * lyricScale))
+                                                    .foregroundStyle(Theme.label2)
+                                            }
                                         }
-                                        if let tr = line.translation, !tr.isEmpty {
-                                            Text(tr)
-                                                .font(.system(size: Theme.size(13) * lyricScale))
+                                    } else {
+                                        VStack(spacing: 3) {
+                                            Text(line.text.isEmpty ? "♪" : line.text)
+                                                .font(.system(size: Theme.size(16) * lyricScale))
                                                 .foregroundStyle(Theme.label2)
-                                        }
-                                    }
-                                } else {
-                                    VStack(spacing: 3) {
-                                        Text(line.text.isEmpty ? "♪" : line.text)
-                                            .font(.system(size: Theme.size(16) * lyricScale))
-                                            .foregroundStyle(Theme.label2)
-                                        if let tr = line.translation, !tr.isEmpty {
-                                            Text(tr)
-                                                .font(.system(size: Theme.size(12) * lyricScale))
-                                                .foregroundStyle(Theme.label3)
+                                            if let tr = line.translation, !tr.isEmpty {
+                                                Text(tr)
+                                                    .font(.system(size: Theme.size(12) * lyricScale))
+                                                    .foregroundStyle(Theme.label3)
+                                            }
                                         }
                                     }
                                 }
-                            }
-                            .multilineTextAlignment(.center)
-                            .frame(maxWidth: .infinity)
-                            .id(line.id)
-                            .onTapGesture { engine.seek(to: line.time) }
-                            .contextMenu {
-                                Button {
-                                    let tr = line.translation ?? ""
-                                    UIPasteboard.general.string = tr.isEmpty ? line.text : line.text + "\n" + tr
-                                    Haptics.success()
-                                } label: {
-                                    Label("复制这句歌词", systemImage: "doc.on.doc")
+                                .multilineTextAlignment(.center)
+                                .frame(maxWidth: .infinity)
+                                .id(line.id)
+                                .onTapGesture {
+                                    Haptics.selection()
+                                    lyricUserBrowsing = false
+                                    engine.seek(to: line.time)
+                                }
+                                .contextMenu {
+                                    Button {
+                                        let tr = line.translation ?? ""
+                                        UIPasteboard.general.string = tr.isEmpty ? line.text : line.text + "\n" + tr
+                                        Haptics.success()
+                                    } label: {
+                                        Label("复制这句歌词", systemImage: "doc.on.doc")
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    Color.clear.frame(height: 80)
+                        Color.clear.frame(height: 80)
+                    }
+                    .padding(.horizontal, 6)
                 }
-                .padding(.horizontal, 6)
-            }
-            .animation(.easeOut(duration: 0.18), value: lyricScale)
-            .onChange(of: engine.lineIndex) { _, idx in
-                guard idx >= 0, engine.lyricLines.indices.contains(idx) else { return }
-                withAnimation(.easeInOut(duration: 0.28)) {
-                    proxy.scrollTo(engine.lyricLines[idx].id, anchor: .center)
+                .animation(.easeOut(duration: 0.18), value: lyricScale)
+                // 用户主动上下翻歌词：暂停自动跟随，避免手指还没松开就被下一句拽回去
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 10)
+                        .onChanged { v in
+                            let dy = abs(v.translation.height)
+                            let dx = abs(v.translation.width)
+                            guard dy > 6, dy > dx * 1.1 else { return }
+                            if !lyricUserBrowsing {
+                                lyricUserBrowsing = true
+                                Haptics.selection()
+                            }
+                        }
+                )
+                .onChange(of: engine.lineIndex) { _, idx in
+                    guard !lyricUserBrowsing else { return }
+                    guard idx >= 0, engine.lyricLines.indices.contains(idx) else { return }
+                    withAnimation(.easeInOut(duration: 0.28)) {
+                        proxy.scrollTo(engine.lyricLines[idx].id, anchor: .center)
+                    }
+                }
+                .onChange(of: engine.current?.id) { _, _ in
+                    lyricUserBrowsing = false
+                }
+                .onChange(of: engine.index) { _, _ in
+                    lyricUserBrowsing = false
+                }
+                .mask(
+                    LinearGradient(stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: .black, location: 0.12),
+                        .init(color: .black, location: 0.88),
+                        .init(color: .clear, location: 1)
+                    ], startPoint: .top, endPoint: .bottom)
+                )
+
+                if lyricUserBrowsing, !engine.lyricLines.isEmpty {
+                    Button {
+                        Haptics.tap()
+                        lyricUserBrowsing = false
+                        if engine.lineIndex >= 0, engine.lyricLines.indices.contains(engine.lineIndex) {
+                            withAnimation(.easeInOut(duration: 0.28)) {
+                                proxy.scrollTo(engine.lyricLines[engine.lineIndex].id, anchor: .center)
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "arrow.down.to.line.compact")
+                                .font(.system(size: Theme.size(11), weight: .semibold))
+                            Text("回到当前")
+                                .font(.system(size: Theme.size(13), weight: .semibold))
+                        }
+                        .foregroundStyle(Theme.label)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .glassSurface(Capsule(style: .continuous))
+                    }
+                    .buttonStyle(SpringPressStyle(pressed: 0.92))
+                    .padding(.bottom, 8)
+                    .transition(.scale(scale: 0.9).combined(with: .opacity))
+                    .accessibilityLabel("回到当前歌词")
                 }
             }
+            .animation(.spring(response: 0.3, dampingFraction: 0.82), value: lyricUserBrowsing)
         }
-        .mask(
-            LinearGradient(stops: [
-                .init(color: .clear, location: 0),
-                .init(color: .black, location: 0.12),
-                .init(color: .black, location: 0.88),
-                .init(color: .clear, location: 1)
-            ], startPoint: .top, endPoint: .bottom)
-        )
     }
 
     private var titleBlock: some View {
@@ -499,24 +556,40 @@ struct PlayerView: View {
             HStack(spacing: 10) {
                 Text(Self.mmss(dragging ? dragValue : engine.time))
                     .font(.system(size: Theme.size(11)).monospacedDigit())
-                    .foregroundStyle(Theme.label2)
+                    .foregroundStyle(dragging ? accent : Theme.label2)
+                    .contentTransition(.numericText())
                     .frame(width: 40, alignment: .leading)
 
                 Slider(
                     value: Binding(
                         get: { dragging ? dragValue : engine.time },
-                        set: { dragValue = $0; dragging = true }
+                        set: { newValue in
+                            let wasDragging = dragging
+                            if !wasDragging { lastDragHaptic = -1; Haptics.selection() }
+                            dragValue = newValue
+                            dragging = true
+                            // 拖动时约每 1/40 首给一次轻选择触感，像刻度盘；受触感总开关控制
+                            let step = max(engine.duration, 1) / 40
+                            if lastDragHaptic < 0 || abs(newValue - lastDragHaptic) >= step {
+                                lastDragHaptic = newValue
+                                Haptics.selection()
+                            }
+                        }
                     ),
                     in: 0...max(engine.duration, 1),
                     onEditingChanged: { editing in
-                        if !editing {
+                        if editing {
+                            Haptics.selection()
+                        } else {
                             engine.seek(to: dragValue)
                             dragging = false
+                            lastDragHaptic = -1
                             Haptics.tap()
                         }
                     }
                 )
                 .tint(accent)
+                .frame(minHeight: 44)
 
                 Text(Self.mmss(engine.duration))
                     .font(.system(size: Theme.size(11)).monospacedDigit())
@@ -531,6 +604,7 @@ struct PlayerView: View {
 
     @State private var dragging = false
     @State private var dragValue: Double = 0
+    @State private var lastDragHaptic: Double = -1
 
     /// 逐字染色：已唱的字用强调色，没唱的字保持灰。
     /// 没有真逐字时间轴（QQ/网易的 yrc 现在都取不到），按行时长 × 字数铺开，
@@ -667,7 +741,7 @@ struct PlayerView: View {
 
     /// 当前已启用、可以手动切过去的音源
     private var sourceOptions: [SourceOption] {
-        Library.shared.prefs.enabledSources.map { id in
+        Library.shared.activeSources.map { id in
             let builtin = MusicEngine.sourceDisplayName(id)
             let name: String
             if builtin != id {
@@ -919,6 +993,13 @@ struct AddToPlaylistSheet: View {
 
 // MARK: - 播放队列
 
+private struct QueueUndoState {
+    let queue: [Song]
+    let index: Int
+    let time: Double
+    let wasPlaying: Bool
+}
+
 struct QueueSheet: View {
     private let engine = MusicEngine.shared
     /// 关闭回调给宿主页面恢复状态（比如暂停歌词时间轴）
@@ -932,6 +1013,14 @@ struct QueueSheet: View {
     @State private var currentIndex = -1
     @State private var playing = false
 
+    /// 排序模式 / 清空确认 / 撤销条
+    @State private var editing = false
+    @State private var dropTarget: Int? = nil
+    @State private var confirmingClear = false
+    @State private var undoState: QueueUndoState? = nil
+    @State private var bannerText = ""
+    @State private var undoTask: Task<Void, Never>? = nil
+
     var body: some View {
         NavigationStack {
             ScrollViewReader { proxy in
@@ -939,38 +1028,76 @@ struct QueueSheet: View {
                 // 以前按 song.id 做 ForEach 身份，重复 id 会让 List diff 错乱、滑动一卡一卡；
                 // 现在按索引做稳定身份，行视图也少了系统 cell 的额外布局开销。
                 ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(Array(queue.enumerated()), id: \.offset) { pair in
-                            let i = pair.offset
-                            let song = pair.element
+                    if queue.isEmpty {
+                        VStack(spacing: 10) {
+                            Image(systemName: "music.note.list")
+                                .font(.system(size: Theme.size(34)))
+                                .foregroundStyle(Theme.label3)
+                            Text("播放队列是空的")
+                                .font(.system(size: Theme.size(16), weight: .semibold))
+                                .foregroundStyle(Theme.label)
+                            Text("在歌曲右侧「…」里选「下一首播放」或「添加到队列」")
+                                .font(.system(size: Theme.size(13)))
+                                .foregroundStyle(Theme.label2)
+                                .multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 110)
+                        .padding(.horizontal, 32)
+                    } else {
+                        LazyVStack(spacing: 0) {
+                            ForEach(Array(queue.enumerated()), id: \.offset) { pair in
+                                let i = pair.offset
+                                let song = pair.element
 
-                            QueueRow(
-                                song: song,
-                                number: i + 1,
-                                isCurrent: i == currentIndex,
-                                isPlaying: playing,
-                                onMoveNext: { engine.moveToNext(at: i); Haptics.tap() },
-                                onRemove: { engine.remove(at: IndexSet(integer: i)); Haptics.success() }
-                            )
-                            .padding(.horizontal, 20)
-                            .padding(.vertical, 10)
-                            .contentShape(Rectangle())
-                            .onTapGesture {
-                                Haptics.selection()
-                                engine.jump(to: i)
-                            }
-                            .id(i)
+                                SwipeQueueRow(
+                                    allowsSwipe: !editing && i != currentIndex,
+                                    allowsTap: !editing,
+                                    onTap: {
+                                        Haptics.selection()
+                                        undoTask?.cancel()
+                                        undoState = nil
+                                        engine.jump(to: i)
+                                    },
+                                    onRemove: { removeRow(i) }
+                                ) {
+                                    QueueRow(
+                                        song: song,
+                                        number: i + 1,
+                                        isCurrent: i == currentIndex,
+                                        isPlaying: playing,
+                                        isEditing: editing,
+                                        isDropTarget: editing && dropTarget == i,
+                                        onMoveNext: { engine.moveToNext(at: i); Haptics.tap() },
+                                        onRemove: { removeRow(i) }
+                                    )
+                                    .padding(.horizontal, 20)
+                                    .padding(.vertical, 10)
+                                }
+                                .dropDestination(for: String.self) { items, _ in
+                                    guard editing, let raw = items.first, let src = Int(raw) else { return false }
+                                    return moveRow(from: src, to: i)
+                                } isTargeted: { targeting in
+                                    guard editing else { return }
+                                    withAnimation(.easeOut(duration: 0.12)) {
+                                        if targeting { dropTarget = i }
+                                        else if dropTarget == i { dropTarget = nil }
+                                    }
+                                }
+                                .id(i)
 
-                            if i < queue.count - 1 {
-                                Divider().padding(.leading, 46)
+                                if i < queue.count - 1 {
+                                    Divider().padding(.leading, 46)
+                                }
                             }
                         }
+                        .padding(.vertical, 6)
                     }
-                    .padding(.vertical, 6)
                 }
+                .background(Color(uiColor: .systemBackground))
                 .task {
                     // 打开就定位到正在播的那首，队列几十上百首时不用手动找
-                    if currentIndex >= 0 {
+                    if currentIndex >= 0, !queue.isEmpty {
                         try? await Task.sleep(nanoseconds: 60_000_000)
                         proxy.scrollTo(currentIndex, anchor: .center)
                     }
@@ -980,16 +1107,141 @@ struct QueueSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("清空") { engine.clearQueue() }
+                    HStack(spacing: 14) {
+                        if !queue.isEmpty {
+                            Button(editing ? "完成" : "排序") {
+                                Haptics.selection()
+                                withAnimation(.easeInOut(duration: 0.2)) {
+                                    editing.toggle()
+                                    dropTarget = nil
+                                }
+                            }
+                        }
+                        Button("清空") {
+                            Haptics.tap()
+                            confirmingClear = true
+                        }
                         .disabled(queue.isEmpty)
+                    }
                 }
             }
         }
-        .onAppear { syncFromEngine() }
-        .onReceive(engine.$queue) { queue = $0 }
+        .confirmationDialog("清空播放队列？", isPresented: $confirmingClear, titleVisibility: .visible) {
+            Button("清空队列", role: .destructive) { clearAll() }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("当前播放会停止，5 秒内可以点「撤销」恢复队列和播放进度。")
+        }
+        .overlay(alignment: .bottom) {
+            if undoState != nil {
+                HStack(spacing: 14) {
+                    Text(bannerText)
+                        .font(.system(size: Theme.size(13), weight: .medium))
+                        .foregroundStyle(Theme.label)
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    Button("撤销") {
+                        undoLast()
+                    }
+                    .font(.system(size: Theme.size(14), weight: .semibold))
+                    .foregroundStyle(Theme.tint)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
+                )
+                .shadow(color: .black.opacity(0.16), radius: 14, y: 6)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 14)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .onAppear {
+            Haptics.prepare()
+            syncFromEngine()
+        }
+        .onReceive(engine.$queue) { q in
+            queue = q
+            if q.isEmpty {
+                editing = false
+                dropTarget = nil
+            }
+        }
         .onReceive(engine.$index) { currentIndex = $0 }
         .onReceive(engine.$isPlaying) { playing = $0 }
-        .onDisappear { onClose?() }
+        .onDisappear {
+            undoTask?.cancel()
+            onClose?()
+        }
+    }
+
+    private func snapshot() -> QueueUndoState {
+        QueueUndoState(queue: engine.queue, index: engine.index, time: engine.time, wasPlaying: engine.isPlaying)
+    }
+
+    private func showUndo(_ state: QueueUndoState, _ text: String) {
+        undoTask?.cancel()
+        withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+            undoState = state
+            bannerText = text
+        }
+        undoTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.2)) { undoState = nil }
+        }
+    }
+
+    private func undoLast() {
+        guard let u = undoState else { return }
+        undoTask?.cancel()
+        undoState = nil
+        editing = false
+        dropTarget = nil
+        Haptics.success()
+        engine.restoreQueue(u.queue, startAt: u.index, at: u.time, autoPlay: u.wasPlaying)
+    }
+
+    private func removeRow(_ i: Int) {
+        guard queue.indices.contains(i), i != currentIndex else { return }
+        let snap = snapshot()
+        let name = queue[i].name
+        Haptics.tap()
+        withAnimation(.easeInOut(duration: 0.2)) {
+            engine.remove(at: IndexSet(integer: i))
+        }
+        showUndo(snap, "已移除《\(name)》")
+    }
+
+    private func clearAll() {
+        let snap = snapshot()
+        Haptics.warning()
+        withAnimation(.easeInOut(duration: 0.2)) {
+            engine.clearQueue()
+            editing = false
+            dropTarget = nil
+        }
+        showUndo(snap, "已清空播放队列")
+    }
+
+    private func moveRow(from src: Int, to dst: Int) -> Bool {
+        guard queue.indices.contains(src), queue.indices.contains(dst), src != dst else { return false }
+        undoTask?.cancel()
+        undoState = nil
+        dropTarget = nil
+        Haptics.selection()
+        withAnimation(.easeInOut(duration: 0.2)) {
+            if src < dst {
+                // SwiftUI move 语义：往后拖要插到目标行的后一格
+                engine.move(fromOffsets: IndexSet(integer: src), toOffset: dst + 1)
+            } else {
+                engine.move(fromOffsets: IndexSet(integer: src), toOffset: dst)
+            }
+        }
+        return true
     }
 
     /// 用独立的 UIKit sheet 承载，而不是挂在播放页的 SwiftUI `.sheet` 上。
@@ -1036,6 +1288,86 @@ struct QueueSheet: View {
     }
 }
 
+/// 队列行左滑移除：只有横向拖动明显大于纵向才接管，不抢列表上下滚动。
+/// 当前正在播放的那首不允许左滑（由外层传 allowsSwipe = false 拦住）。
+private struct SwipeQueueRow<Content: View>: View {
+    let allowsSwipe: Bool
+    let allowsTap: Bool
+    let onTap: () -> Void
+    let onRemove: () -> Void
+    @ViewBuilder var content: () -> Content
+
+    @State private var offset: CGFloat = 0
+    @State private var dragging = false
+    @State private var armed = false
+    private let actionWidth: CGFloat = 84
+
+    var body: some View {
+        ZStack(alignment: .trailing) {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.red.opacity(offset < -2 ? 1 : 0))
+            HStack(spacing: 5) {
+                Image(systemName: "trash.fill")
+                Text("移除")
+            }
+            .font(.system(size: Theme.size(13), weight: .semibold))
+            .foregroundStyle(.white)
+            .padding(.trailing, 20)
+            .opacity(offset < -2 ? 1 : 0)
+            .allowsHitTesting(false)
+
+            content()
+                .background(Color(uiColor: .systemBackground))
+                .offset(x: offset)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    if allowsTap { onTap() }
+                }
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 18)
+                        .onChanged { v in
+                            guard allowsSwipe else { return }
+                            let dx = v.translation.width
+                            let dy = v.translation.height
+                            guard abs(dx) > abs(dy) * 1.2 else { return }
+                            dragging = true
+                            let raw = min(0, dx)
+                            if !armed, raw <= -actionWidth {
+                                armed = true
+                                Haptics.tap()
+                            } else if armed, raw > -actionWidth * 0.5 {
+                                armed = false
+                                Haptics.selection()
+                            }
+                            if raw < -actionWidth {
+                                offset = -actionWidth - min(24, (-raw - actionWidth) * 0.2)
+                            } else {
+                                offset = raw
+                            }
+                        }
+                        .onEnded { v in
+                            let dx = v.translation.width
+                            let shouldRemove = allowsSwipe && dragging && (offset <= -actionWidth || dx <= -actionWidth)
+                            dragging = false
+                            armed = false
+                            if shouldRemove {
+                                withAnimation(.easeOut(duration: 0.16)) { offset = 0 }
+                                onRemove()
+                            } else if offset != 0 {
+                                withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) { offset = 0 }
+                            }
+                        }
+                )
+        }
+        .clipped()
+        .onChange(of: allowsSwipe) { _, on in
+            if !on, offset != 0 {
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) { offset = 0 }
+            }
+        }
+    }
+}
+
 /// 队列里的一行。单独拆出来，行内不引用 engine，
 /// 只有歌单数据、序号、是否当前这几项变化时才重画。
 private struct QueueRow: View {
@@ -1043,6 +1375,8 @@ private struct QueueRow: View {
     let number: Int
     let isCurrent: Bool
     let isPlaying: Bool
+    var isEditing: Bool = false
+    var isDropTarget: Bool = false
     /// 队列行尾「…」菜单：把这首挪到下一首播 / 直接移出队列。
     /// 正在播的那首不给这两个操作（移掉它就得立刻换歌，容易手滑打断）。
     var onMoveNext: (() -> Void)? = nil
@@ -1078,7 +1412,25 @@ private struct QueueRow: View {
                 .font(.system(size: Theme.size(11)).monospacedDigit())
                 .foregroundStyle(Theme.label3)
 
-            if !isCurrent, onRemove != nil {
+            if isEditing {
+                Image(systemName: "line.3.horizontal")
+                    .font(.system(size: Theme.size(14), weight: .semibold))
+                    .foregroundStyle(Theme.label3)
+                    .frame(width: 36, height: 36)
+                    .contentShape(Rectangle())
+                    .draggable(String(number - 1)) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "music.note")
+                            Text(song.name).lineLimit(1)
+                        }
+                        .font(.system(size: Theme.size(13), weight: .medium))
+                        .foregroundStyle(Theme.label)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
+                    .accessibilityLabel("拖动排序")
+            } else if !isCurrent, onRemove != nil {
                 Menu {
                     if let onMoveNext {
                         Button { onMoveNext() } label: {
@@ -1094,7 +1446,7 @@ private struct QueueRow: View {
                     Image(systemName: "ellipsis")
                         .font(.system(size: Theme.size(14), weight: .semibold))
                         .foregroundStyle(Theme.label3)
-                        .frame(width: 26, height: 26)
+                        .frame(width: 36, height: 36)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -1102,6 +1454,12 @@ private struct QueueRow: View {
         }
         .foregroundStyle(Theme.label)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, isDropTarget ? 8 : 0)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Theme.tint.opacity(isDropTarget ? 0.12 : 0))
+        )
+        .animation(.easeOut(duration: 0.12), value: isDropTarget)
     }
 }
 

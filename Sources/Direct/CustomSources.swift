@@ -125,7 +125,9 @@ final class CustomSources: ObservableObject {
             if ra != rb { return ra < rb }
             let ma = sa?.avgMs ?? 0, mb = sb?.avgMs ?? 0
             if ma != mb { return ma < mb }
-            return a.offset < b.offset          // 打平就按用户添加顺序，保证稳定
+            let oa = SourceOrder.rank(a.element.id), ob = SourceOrder.rank(b.element.id)
+            if oa != ob { return oa < ob }       // 其余条件打平就听云端 order
+            return a.offset < b.offset          // 再打平按用户添加顺序，保证稳定
         }.map { $0.element }
 
         for s in ranked {

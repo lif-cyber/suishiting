@@ -149,21 +149,65 @@ struct DragToClose: ViewModifier {
 /// 全应用原来一处触感都没有：播放、收藏、切歌全靠视觉。
 /// 统一从这里出，强度只用三档，避免每个按钮各自乱给。
 enum Haptics {
+    // 复用 Taptic Engine 生成器：以前每次点击都 new 一个再立刻触发，prepare 几乎等于没做，
+    // 第一下经常发虚。常驻生成器并在每次触发后重新预热，下一击的延迟更低、手感更实。
+    private static let lightGen = UIImpactFeedbackGenerator(style: .light)
+    private static let mediumGen = UIImpactFeedbackGenerator(style: .medium)
+    private static let heavyGen = UIImpactFeedbackGenerator(style: .heavy)
+    private static let softGen = UIImpactFeedbackGenerator(style: .soft)
+    private static let rigidGen = UIImpactFeedbackGenerator(style: .rigid)
+    private static let selectionGen = UISelectionFeedbackGenerator()
+    private static let notifyGen = UINotificationFeedbackGenerator()
+
+    private static func gen(for style: UIImpactFeedbackGenerator.FeedbackStyle) -> UIImpactFeedbackGenerator {
+        switch style {
+        case .medium: return mediumGen
+        case .heavy: return heavyGen
+        case .soft: return softGen
+        case .rigid: return rigidGen
+        default: return lightGen
+        }
+    }
+
+    /// 设置 › 外观 › 触感反馈 总开关：关了之后所有触感静音
+    private static var enabled: Bool {
+        Library.shared.prefs.hapticFeedback
+    }
+
+    /// 页面出现 / 即将进行连续操作前调用，让 Taptic Engine 先进入待命
+    static func prepare() {
+        guard enabled else { return }
+        lightGen.prepare()
+        selectionGen.prepare()
+        notifyGen.prepare()
+    }
+
     static func tap(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light) {
-        let g = UIImpactFeedbackGenerator(style: style)
+        guard enabled else { return }
+        let g = gen(for: style)
         g.prepare()
         g.impactOccurred()
+        g.prepare()   // 为下一次触发预热
     }
 
     static func selection() {
-        let g = UISelectionFeedbackGenerator()
-        g.prepare()
-        g.selectionChanged()
+        guard enabled else { return }
+        selectionGen.prepare()
+        selectionGen.selectionChanged()
+        selectionGen.prepare()
     }
 
     static func success() {
-        let g = UINotificationFeedbackGenerator()
-        g.prepare()
-        g.notificationOccurred(.success)
+        guard enabled else { return }
+        notifyGen.prepare()
+        notifyGen.notificationOccurred(.success)
+        notifyGen.prepare()
+    }
+
+    static func warning() {
+        guard enabled else { return }
+        notifyGen.prepare()
+        notifyGen.notificationOccurred(.warning)
+        notifyGen.prepare()
     }
 }

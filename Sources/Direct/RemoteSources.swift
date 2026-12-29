@@ -13,6 +13,8 @@ struct RemoteConfig: Codable {
     var version: Int = 0
     var updated: String = ""
     var note: String = ""
+    /// 云端音源优先级顺序（id 数组）；只排序已启用音源，不影响开关与本地数据
+    var order: [String] = []
     var sources: [RemoteSource] = []
 }
 
@@ -113,6 +115,7 @@ extension RemoteConfig {
         version = (try? c.decodeIfPresent(Int.self, forKey: .version)) ?? 0 ?? 0
         updated = (try? c.decodeIfPresent(String.self, forKey: .updated)) ?? "" ?? ""
         note = (try? c.decodeIfPresent(String.self, forKey: .note)) ?? "" ?? ""
+        order = (try? c.decodeIfPresent([String].self, forKey: .order)) ?? []
         sources = (try? c.decodeIfPresent([RemoteSource].self, forKey: .sources)) ?? [] ?? []
     }
 }
@@ -233,6 +236,7 @@ final class RemoteSources: ObservableObject {
 
     private init() {
         config = loadCache() ?? RemoteConfig()
+        SourceOrder.current = config.order
     }
 
     var sources: [RemoteSource] { config.sources }
@@ -280,6 +284,7 @@ final class RemoteSources: ObservableObject {
 
             if fresh.version != config.version || config.sources.isEmpty {
                 config = fresh
+                SourceOrder.current = fresh.order
                 try? data.write(to: cachePath)
             }
         } catch {

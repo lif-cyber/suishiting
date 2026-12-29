@@ -13,6 +13,40 @@ enum SourceID {
     static let script = "script"
 }
 
+/// 云端 sources.json 的 order 排序：
+/// 只调整已启用音源的展示/搜索/换源优先级，不改变用户的开关选择；
+/// 未列出的音源保持原相对顺序，配置为空时完全沿用旧顺序。
+enum SourceOrder {
+    /// 由 RemoteSources 加载/刷新配置时同步，供非主线程搜索路径直接读取
+    static var current: [String] = []
+
+    static func apply(_ ids: [String]) -> [String] {
+        apply(ids, order: current)
+    }
+
+    static func apply(_ ids: [String], order: [String]) -> [String] {
+        guard !order.isEmpty, ids.count > 1 else { return ids }
+        var rank: [String: Int] = [:]
+        for (i, id) in order.enumerated() where rank[id] == nil {
+            rank[id] = i
+        }
+        return ids.enumerated().sorted { a, b in
+            let ra = rank[a.element] ?? Int.max
+            let rb = rank[b.element] ?? Int.max
+            if ra != rb { return ra < rb }
+            return a.offset < b.offset
+        }.map { $0.element }
+    }
+
+    static func rank(_ id: String) -> Int {
+        current.firstIndex(of: id) ?? Int.max
+    }
+
+    static func rank(_ id: String, in order: [String]) -> Int {
+        order.firstIndex(of: id) ?? Int.max
+    }
+}
+
 // MARK: - 歌曲
 struct Song: Identifiable, Codable, Hashable {
     var id: String
@@ -198,6 +232,8 @@ struct Prefs: Codable, Equatable {
     var dynamicAccent: Bool = true
     /// 播放页点封面切歌词
     var lyricsOnTap: Bool = true
+    /// 触感反馈总开关（3.11.x）：关闭后所有 Haptics 调用静音
+    var hapticFeedback: Bool = true
 
     // MARK: 照网页版「设置 › 播放」补的开关
     /// 打开就接着上次那首继续
@@ -237,7 +273,7 @@ struct Prefs: Codable, Equatable {
     /// 下面自己写了 init(from:)，键名必须和 encode 用的完全一致
     enum CodingKeys: String, CodingKey {
         case appearance, theme, lyricColor, glass, enabledSources, playMode, rate, volume
-        case liveActivity, lockLyrics, islandBars, dynamicAccent, lyricsOnTap
+        case liveActivity, lockLyrics, islandBars, dynamicAccent, lyricsOnTap, hapticFeedback
         case autoplayOnLaunch, launchPlaylist, quality, dynamicBackground, lyricInBar, prefetchNext, fadeIn, autoCache, autoCacheCellular, showTranslation, enhance
         case lyricScale, lyricOffset
     }
@@ -274,6 +310,7 @@ struct Prefs: Codable, Equatable {
         islandBars = bool(.islandBars, true)
         dynamicAccent = bool(.dynamicAccent, true)
         lyricsOnTap = bool(.lyricsOnTap, true)
+        hapticFeedback = bool(.hapticFeedback, true)
 
         autoplayOnLaunch = bool(.autoplayOnLaunch, false)
         launchPlaylist = str(.launchPlaylist, "")
@@ -353,6 +390,8 @@ final class Library: ObservableObject {
     @Published var playlists: [Playlist] = []
     @Published var recent: [Song] = []
     @Published var prefs: Prefs = Prefs()
+    /// 当前生效音源：保留用户的开关范围，仅按云端 order 排优先级
+    var activeSources: [String] { SourceOrder.apply(prefs.enabledSources) }
     /// 搜过的词按次数记，用来支撑「熟悉」那张卡（网页版就是这套加权）
     @Published var searchWords: [String: Int] = [:]
     /// 从手机里导入的本地歌

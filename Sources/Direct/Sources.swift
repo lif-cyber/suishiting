@@ -553,6 +553,9 @@ enum SourceRegistry {
             default: throw HTTPError.empty
             }
         } catch {
+            // QQ / 网易主链路失败时，先试一次小Q聚合网关（免登录，可返整首 FLAC）；失败再走通用兜底
+            if song.source == SourceID.qq || song.source == SourceID.netease,
+               let u = await XiaoQClient.resolve(song, quality: quality) { return u }
             return try await fallbackAnywhere(song)
         }
     }
@@ -617,6 +620,12 @@ enum SourceRegistry {
         // 2) 聚合站
         if room() {
             cand = await JBSou.pick(song, kinds: [.qq, .kugou, .netease, .kuwo])
+            if let u = await accept(cand) { return u }
+        }
+
+        // 2.5) 小Q聚合网关：同源/跨源候选都试一遍高码率（慢或 502 就继续，不拖死后面）
+        if room() {
+            cand = await XiaoQClient.pick(song)
             if let u = await accept(cand) { return u }
         }
 
