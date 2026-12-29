@@ -84,10 +84,11 @@ private let dspTapInit: MTAudioProcessingTapInitCallback = { _, clientInfo, stor
     storageOut.pointee = clientInfo
 }
 private let dspTapFinalize: MTAudioProcessingTapFinalizeCallback = { tap in
-    if let p = MTAudioProcessingTapGetStorage(tap) { Unmanaged<DSPState>.fromOpaque(p).release() }
+    let p = MTAudioProcessingTapGetStorage(tap)
+    Unmanaged<DSPState>.fromOpaque(p).release()
 }
 private let dspTapPrepare: MTAudioProcessingTapPrepareCallback = { tap, _, fmt in
-    guard let p = MTAudioProcessingTapGetStorage(tap) else { return }
+    let p = MTAudioProcessingTapGetStorage(tap)
     let s = Unmanaged<DSPState>.fromOpaque(p).takeUnretainedValue()
     let rate = Float(fmt.pointee.mSampleRate)
     s.sr = rate > 1000 ? rate : 44100
@@ -99,7 +100,8 @@ private let dspTapUnprepare: MTAudioProcessingTapUnprepareCallback = { _ in }
 
 private let dspTapProcess: MTAudioProcessingTapProcessCallback = { tap, frames, _, bufList, framesOut, flagsOut in
     let status = MTAudioProcessingTapGetSourceAudio(tap, frames, bufList, flagsOut, nil, framesOut)
-    guard status == noErr, frames > 0, let p = MTAudioProcessingTapGetStorage(tap) else { return }
+    guard status == noErr, frames > 0 else { return }
+    let p = MTAudioProcessingTapGetStorage(tap)
     let s = Unmanaged<DSPState>.fromOpaque(p).takeUnretainedValue()
     let abl = UnsafeMutableAudioBufferListPointer(bufList)
     if abl.count == 0 { return }
