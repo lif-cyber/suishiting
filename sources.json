@@ -1,7 +1,8 @@
 {
-  "version": 3,
-  "updated": "2026-12-10",
+  "version": 4,
+  "updated": "2026-12-29",
   "note": "音源热更新配置。改这个文件并提交，App 下次启动（或设置里点检查更新）就会拉到，不需要重新编译/重新签名。字段缺省都有默认值。",
+  "order": ["kuwo", "jbkw", "netease", "jbwy", "qq", "jbqq", "lyqq", "kugou", "jbkg", "kgkx", "migu", "itunes"],
   "sources": [
     {
       "id": "itunes",
