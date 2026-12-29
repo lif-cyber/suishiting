@@ -144,8 +144,7 @@ final class AppModel: ObservableObject {
                 // 报出来是「读取失败（errno 54）」，很容易被误当成网络问题。
                 let looksLikeWirelessDebugPort = port != 5555 && (raw.contains("errno 54")
                                                                   || raw.contains("读取失败")
-                                                                  || raw.contains("设备关闭了连接")
-                                                                  || raw.contains("握手失败"))
+                                                                  || raw.contains("连接在中途被关闭"))
                 let message = looksLikeWirelessDebugPort
                     ? "\(host):\(port) 是 Android 11+ 的「无线调试」端口：要 6 位配对码 + TLS 加密，不是老式 5555 明文 ADB。两种解法：①平板上用数据线连电脑，跑一次 adb tcpip 5555，然后这里端口填 5555；②先用电脑 adb pair 配对后再用电脑操作。"
                     : raw

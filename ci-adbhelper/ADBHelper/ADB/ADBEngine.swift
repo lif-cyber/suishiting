@@ -69,8 +69,46 @@ final class ADBEngine {
     private func handshake(host: String, port: UInt16) throws -> String {
         trace?("[conn] 连接 \(host):\(port)")
         try sock.connect(host: host, port: port, timeout: 10)
-        // 握手阶段用短读超时轮询：设备不发新 token 时也能主动补动作，而不是死等
-        sock.setReadTimeout(3)
+
+        // 握手阶段必须用**阻塞读**。
+        // 以前用 3 秒短超时轮询，读到半个报文头就超时，那半个头被丢掉 → 后面报文全部错位
+        // → 设备看起来"反复弹授权、点了允许也没用"。这里改成阻塞读 + 看门狗兜底。
+        sock.setReadTimeout(0)
+
+        let budget: TimeInterval = 240
+        var done = false
+        let stateLock = NSLock()
+
+        let watchdog = DispatchWorkItem { [weak self] in
+            stateLock.lock()
+            let finished = done
+            stateLock.unlock()
+            if !finished {
+                self?.trace?("[conn] 看门狗：\(Int(budget))s 还没完成，主动断开")
+                self?.sock.close()
+            }
+        }
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + budget, execute: watchdog)
+        defer { watchdog.cancel() }
+
+        func markDone() {
+            stateLock.lock()
+            done = true
+            stateLock.unlock()
+        }
+
+        // 进度提示：设备长时间沉默时，定期把"还在等"这件事推给界面
+        var waitingSince = Date()
+        let hintTimer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
+        hintTimer.schedule(deadline: .now() + 12, repeating: 12)
+        hintTimer.setEventHandler {
+            let waited = Int(Date().timeIntervalSince(waitingSince))
+            if waited >= 12 {
+                self.authProgressIfNeeded(waited: waited)
+            }
+        }
+        hintTimer.resume()
+        defer { hintTimer.cancel() }
 
         let features = Data("host::features=cmd,stat_v2\u{0}".utf8)
         let cnxnMessage = ADBMessage(command: ADBWire.cnxn,
@@ -80,105 +118,89 @@ final class ADBEngine {
         try sock.writeAll(ADBWire.encode(cnxnMessage))
         trace?(ADBTrace.describe(cnxnMessage, arrow: "→"))
 
-        // AOSP 的授权顺序：
-        //   第 1 个 token  -> 用本机私钥签名（AUTH 2）
-        //   第 2 个 token  -> 设备不认这把钥匙，交公钥（AUTH 3），设备此时弹窗
-        //   第 3 个及以后  -> 用户点“允许”后设备再发 token，必须用新 token 再签一次（AUTH 2）
-        // 部分车机 / 定制 ROM 在用户点“允许”后**不再发 token**，
-        // 所以公钥交出去之后每 3 秒补一次同一 token 的签名（nudge），30 次还不放行才判失败。
+        // AOSP 的标准授权顺序（不额外补发任何东西，跟电脑上的 adb 完全一致）：
+        //   第 1 个 token → 用本机私钥签名 AUTH(2)
+        //   第 2 个 token → 设备不认这把钥匙，交公钥 AUTH(3)，此时手机弹授权框
+        //   之后的 token   → 用最新 token 再签一次 AUTH(2)（用户点了允许就会走到这）
+        //   设备放行      → 回 CNXN，握手结束
         var tokenCount = 0
         var lastToken: Data?
         var publicKeySent = false
-        var nudges = 0
-        let deadline = Date().addingTimeInterval(150)
-        var lastHintAt = Date.distantPast
+        var sawAdbMessage = false
 
         while true {
-            if Date() > deadline {
-                throw ADBError.handshake("等待授权超时。请确认弹窗里点的是「允许 / 一律允许」，操作时不要把 App 切到后台。")
-            }
-
-            var message: ADBMessage?
+            let message: ADBMessage?
             do {
                 message = try readMessage()
-                if let message {
-                    trace?(ADBTrace.describe(message, arrow: "←"))
-                }
-            } catch ADBError.timeout {
-                // 超时不等于失败：公钥已交出去但设备不发新 token 时，主动再签一次
-                if publicKeySent, let token = lastToken, nudges < 6 {
-                    nudges += 1
-                    if let signature = try? ADBKey.shared.sign(token: token) {
-                        try? sock.writeAll(ADBWire.encode(ADBMessage(command: ADBWire.auth,
-                                                                     arg0: 2,
-                                                                     arg1: 0,
-                                                                     payload: signature)))
+            } catch {
+                if let adbError = error as? ADBError {
+                    // 看门狗超时只会静默关 socket；这里统一给可操作的提示
+                    if publicKeySent {
+                        throw ADBError.handshake("等待授权超时或连接中断。请确认手机上弹的「允许 USB 调试」点的是「一律允许」，并且操作时不要把本 App 切到后台，然后重连一次。")
                     }
-                    // 还有一类设备：点完允许后既不回 token 也不回 CNXN。
-                    // 这时候重发一次 CNXN，让它重新走一遍认证；此时公钥已被信任，签名会立刻通过。
-                    if nudges % 5 == 0 {
-                        try? sock.writeAll(ADBWire.encode(ADBMessage(command: ADBWire.cnxn,
-                                                                     arg0: ADBWire.version,
-                                                                     arg1: ADBWire.localMaxPayload,
-                                                                     payload: features)))
-                        tokenCount = 0
-                    }
-                    if Date().timeIntervalSince(lastHintAt) > 10 {
-                        lastHintAt = Date()
-                        authProgress?("等待手机授权：请在弹窗里点「一律允许」（已重试 \(nudges) 次）")
+                    if case ADBError.timeout = adbError {
+                        throw ADBError.handshake("设备 60 秒没有回应。请确认设备上已执行过 adb tcpip 5555，且没有被别的设备占用调试连接。")
                     }
                 }
-                continue
+                throw error
             }
 
             guard let message else {
                 if publicKeySent {
-                    throw ADBError.handshake("手机拒绝了这次授权。请在弹窗里点「一律允许」；若弹窗里没这个选项，去手机「开发者选项 → 撤销 USB 调试授权」后重连。")
+                    throw ADBError.handshake("手机拒绝了这次授权（连接被关闭）。请在弹窗里点「一律允许」；如果弹窗里没有这个选项，去手机「开发者选项 → 撤销 USB 调试授权」后再连。")
                 }
                 throw ADBError.network("设备关闭了连接")
             }
 
+            trace?(ADBTrace.describe(message, arrow: "←"))
+            waitingSince = Date()
+
             switch message.command {
             case ADBWire.cnxn:
                 remoteMaxPayload = message.arg1 == 0 ? 4096 : message.arg1
-                sock.setReadTimeout(0)
+                markDone()
                 return ADBWire.cString(message.payload)
 
             case ADBWire.auth:
-                // 车机有些 adbd 用非标准 arg0 发 token：凡是 AUTH、带负载、且不是公钥应答，都当 token 处理
+                // 设备正常不会给我们发 2/3；发了就是杂音，忽略
                 guard message.arg0 != 2 && message.arg0 != 3 else { continue }
+                sawAdbMessage = true
+                guard message.payload.count >= 20 else { continue }
+
                 let previousToken = lastToken
-                if message.payload.count >= 20 { lastToken = message.payload }
+                lastToken = message.payload
                 tokenCount += 1
 
                 if tokenCount == 1 {
                     authProgress?("正在用本机密钥签名…")
-                    let signature = try ADBKey.shared.sign(token: message.payload)
-                    let sigMessage = ADBMessage(command: ADBWire.auth, arg0: 2, arg1: 0, payload: signature)
+                    let sigMessage = ADBMessage(command: ADBWire.auth,
+                                                arg0: 2, arg1: 0,
+                                                payload: try ADBKey.shared.sign(token: message.payload))
                     try sock.writeAll(ADBWire.encode(sigMessage))
                     trace?(ADBTrace.describe(sigMessage, arrow: "→"))
+                    authProgress?("等待手机弹出「允许 USB 调试」…")
                 } else if tokenCount == 2 && !publicKeySent {
-                    // 设备第一次见这把钥匙：把公钥交上去，手机上会弹出授权框
-                    authProgress?("等待手机授权：请在手机上点「允许」")
-                    let publicKey = try ADBKey.shared.publicKeyPayload()
-                    let pubMessage = ADBMessage(command: ADBWire.auth, arg0: 3, arg1: 0, payload: publicKey)
+                    // 设备第一次见这把钥匙 → 交公钥，手机弹授权框
+                    authProgress?("等待手机授权：请在手机上点「允许」/「一律允许」")
+                    let pubMessage = ADBMessage(command: ADBWire.auth,
+                                                arg0: 3, arg1: 0,
+                                                payload: try ADBKey.shared.publicKeyPayload())
                     try sock.writeAll(ADBWire.encode(pubMessage))
                     trace?(ADBTrace.describe(pubMessage, arrow: "→"))
                     publicKeySent = true
                 } else {
-                    // 用户点了允许，或者上一次签名没被接受：用最新 token 再签一次
-                    authProgress?("已收到手机确认，正在完成握手…")
-                    let signature = try ADBKey.shared.sign(token: message.payload)
-                    try sock.writeAll(ADBWire.encode(ADBMessage(command: ADBWire.auth,
-                                                                 arg0: 2,
-                                                                 arg1: 0,
-                                                                 payload: signature)))
-                    if tokenCount > 12 {
-                        // token 一直在变 = 设备根本不接受这把钥匙（公钥/签名不被认可）；
-                        // token 一直不变 = 弹窗没人点，或点了但设备没记下来
+                    // 用户点了允许，或上一次签名没被接受：对最新 token 再签一次
+                    authProgress?("已收到设备回应，正在完成握手…")
+                    let sigMessage = ADBMessage(command: ADBWire.auth,
+                                                arg0: 2, arg1: 0,
+                                                payload: try ADBKey.shared.sign(token: message.payload))
+                    try sock.writeAll(ADBWire.encode(sigMessage))
+                    trace?(ADBTrace.describe(sigMessage, arrow: "→"))
+
+                    if tokenCount > 10 {
                         let rotating = (previousToken != nil && previousToken != message.payload)
                         let hint = rotating
-                            ? "设备一直换新 token 重新要求授权，说明它不认这把钥匙（公钥不被接受）。到「状态」页点「清除本机密钥」，再点一次连接，手机上会重新弹框。"
+                            ? "设备一直换新 token 重新要求授权，说明它不认这把钥匙。到「状态」页点「清除本机密钥（重新授权）」，再连一次，手机上会重新弹框。"
                             : "手机反复要求授权但没有放行。请到手机「开发者选项」里删除本机的授权记录，再点一次「允许」。"
                         throw ADBError.handshake(hint)
                     }
@@ -188,9 +210,15 @@ final class ADBEngine {
                 throw ADBError.handshake("设备要求 TLS 配对（Android 11+ 无线调试）。请先用电脑执行一次 adb tcpip 5555，再连 5555 端口。")
 
             default:
-                throw ADBError.handshake("这台设备在 \(port == 5555 ? "5555" : String(port)) 端口上回的不是 ADB 报文（收到 \(ADBTrace.name(message.command))），多半是路由器/网关/别的服务，不是安卓设备。")
+                if sawAdbMessage { continue }
+                throw ADBError.handshake("这台设备在 \(port) 端口上回的不是 ADB 报文（收到 \(ADBTrace.name(message.command))），多半是路由器/网关/别的服务，不是安卓设备。")
             }
         }
+    }
+
+    /// 长时间沉默时给界面一条"还在等"的提示，别让用户以为卡死
+    private func authProgressIfNeeded(waited: Int) {
+        authProgress?("还在等设备回应（已 \(waited) 秒）。如果手机上已弹出「允许 USB 调试」，请点「一律允许」；没弹的话，确认设备上真的执行过 adb tcpip 5555。")
     }
 
     private func readMessage() throws -> ADBMessage? {

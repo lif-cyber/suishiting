@@ -5,6 +5,10 @@ import Darwin
 final class TCPClient {
 
     private(set) var fd: Int32 = -1
+
+    /// 读超时只读到一半的字节：留着下次接着读，绝不丢弃。
+    /// 丢掉半个报文头会让后面的报文全部错位（表现就是设备反复弹授权、怎么点都不通）。
+    private var pending = Data()
     private let lock = NSLock()
 
     deinit {
@@ -110,28 +114,43 @@ final class TCPClient {
     /// 读取恰好 count 字节；连接在读到任何数据前结束返回 nil
     func readExact(_ count: Int) throws -> Data? {
         guard count > 0 else { return Data() }
-        var buffer = [UInt8](repeating: 0, count: count)
-        var filled = 0
 
-        while filled < count {
-            let n = recv(currentFD(), &buffer[filled], count - filled, 0)
+        var buffer = Data()
+        if !pending.isEmpty {
+            buffer.append(pending)
+            pending.removeAll()
+        }
+
+        var scratch = [UInt8](repeating: 0, count: max(count, 4096))
+
+        while buffer.count < count {
+            let want = min(scratch.count, max(count - buffer.count, 1))
+            let n = recv(currentFD(), &scratch, want, 0)
             if n > 0 {
-                filled += n
+                buffer.append(contentsOf: scratch[0..<n])
                 continue
             }
             if n == 0 {
-                if filled == 0 { return nil }
+                if buffer.isEmpty { return nil }
+                pending = buffer
                 throw ADBError.network("连接在传输过程中被关闭")
             }
             if errno == EINTR { continue }
             if errno == EAGAIN || errno == EWOULDBLOCK {
+                // 超时：已经读到的先存着，下次接着拼，绝不丢弃
+                pending = buffer
                 throw ADBError.timeout
             }
-            if filled == 0 { return nil }
+            if buffer.isEmpty { return nil }
+            pending = buffer
             throw ADBError.network("读取失败（errno \(errno)）")
         }
 
-        return Data(buffer)
+        let result = buffer.prefix(count)
+        if buffer.count > count {
+            pending = Data(buffer.dropFirst(count))
+        }
+        return Data(result)
     }
 
     func writeAll(_ data: Data) throws {
@@ -163,6 +182,7 @@ final class TCPClient {
         lock.lock()
         let s = fd
         fd = -1
+        pending.removeAll()
         lock.unlock()
 
         guard s >= 0 else { return }
