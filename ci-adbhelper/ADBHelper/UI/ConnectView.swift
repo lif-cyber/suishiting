@@ -124,8 +124,7 @@ struct ConnectView: View {
                         .font(.footnote)
                         .foregroundColor(.secondary)
 
-                    Toggle("兼容模式（先交公钥）", isOn: $model.compatPubkeyFirst)
-                    Text("标准流程是先签名、再交公钥。有些车机只在收到公钥时才弹授权框，签名那轮直接丢掉——这种情况下打开这个开关。")
+                    Text("连接时会自动轮流试 3 种握手顺序（标准 / 先交公钥 / 只签名），哪种能通就用哪种，不用你选。")
                         .font(.footnote)
                         .foregroundColor(.secondary)
                 } header: {

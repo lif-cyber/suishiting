@@ -41,18 +41,47 @@ final class ADBEngine {
 
     // MARK: - 连接
 
+    /// 三种握手顺序，自动轮流试（甲壳虫能连的机器，这三条里必有一条通）
+    enum HandshakeStrategy: Int, CaseIterable {
+        case standard      // 标准：先签名 → 再交公钥（电脑上的 adb 就是这个）
+        case pubkeyFirst   // 先交公钥：部分车机只在收公钥时才弹授权框
+        case signOnly      // 只签名、不交公钥：设备已经信任这把钥匙时最省事
+
+        var title: String {
+            switch self {
+            case .standard: return "标准顺序（先签名再交公钥）"
+            case .pubkeyFirst: return "先交公钥"
+            case .signOnly: return "只签名"
+            }
+        }
+    }
+
     func connect(host: String, port: UInt16) async throws {
         disconnect()
+        cancelled = false
 
         let text = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<String, Error>) in
             DispatchQueue.global(qos: .userInitiated).async {
-                do {
-                    let banner = try self.handshake(host: host, port: port)
-                    continuation.resume(returning: banner)
-                } catch {
-                    self.sock.close()
-                    continuation.resume(throwing: error)
+                var lastError: Error = ADBError.handshake("握手失败")
+
+                for strategy in HandshakeStrategy.allCases {
+                    if self.cancelled { break }
+                    self.trace?("[strategy] 第 \(strategy.rawValue + 1) 种：\(strategy.title)")
+                    self.authProgress?("连接方式 \(strategy.rawValue + 1)/3：\(strategy.title)…")
+                    do {
+                        let banner = try self.handshake(host: host, port: port, strategy: strategy)
+                        continuation.resume(returning: banner)
+                        return
+                    } catch {
+                        lastError = error
+                        self.trace?("[strategy] 第 \(strategy.rawValue + 1) 种失败：\(error.localizedDescription)")
+                        self.sock.close()
+                        // 网络层直接失败（连不上）就没必要换顺序再试
+                        if case ADBError.network = error { break }
+                    }
                 }
+
+                continuation.resume(throwing: lastError)
             }
         }
 
@@ -70,7 +99,7 @@ final class ADBEngine {
     /// 有些车机固件只在收到公钥时才弹授权框，签名那轮它会直接丢掉。
     var pubkeyFirst = false
 
-    private func handshake(host: String, port: UInt16) throws -> String {
+    private func handshake(host: String, port: UInt16, strategy: HandshakeStrategy) throws -> String {
         trace?("[conn] 连接 \(host):\(port)")
         try sock.connect(host: host, port: port, timeout: 10)
 
@@ -79,7 +108,7 @@ final class ADBEngine {
         // → 设备看起来"反复弹授权、点了允许也没用"。这里改成阻塞读 + 看门狗兜底。
         sock.setReadTimeout(0)
 
-        let budget: TimeInterval = 300
+        let budget: TimeInterval = 45
         var done = false
         let stateLock = NSLock()
 
@@ -182,14 +211,20 @@ final class ADBEngine {
                 tokenCount += 1
 
                 if tokenCount == 1 {
-                    if pubkeyFirst {
-                        authProgress?("兼容模式：先把公钥交给设备，等它弹授权框…")
+                    if strategy == .pubkeyFirst {
+                        authProgress?("先把公钥交给设备，等它弹授权框…")
                         try sendPublicKey()
                         publicKeySent = true
                     } else {
                         authProgress?("正在用本机密钥签名…")
                         try sendSignature(for: message.payload)
                         authProgress?("等待手机弹出「允许 USB 调试」…")
+                    }
+                } else if strategy == .signOnly {
+                    authProgress?("只签名模式：继续用最新 token 签名…")
+                    try sendSignature(for: message.payload)
+                    if tokenCount > 4 {
+                        throw ADBError.handshake("设备不认这把钥匙（只签名模式 4 次后被拒）。换下一种连接方式。")
                     }
                 } else if tokenCount == 2 && !publicKeySent {
                     // 设备第一次见这把钥匙 → 交公钥，手机弹授权框
@@ -290,7 +325,10 @@ final class ADBEngine {
     }
 
     /// 取消正在进行的握手（界面上的“取消”按钮）：直接掐断 socket，让阻塞中的读立刻返回
+    private var cancelled = false
+
     func cancelHandshake() {
+        cancelled = true
         sock.close()
     }
 
