@@ -66,6 +66,10 @@ final class ADBEngine {
     /// 诊断日志（在后台线程调用）：每条报文一行，出问题时直接看/复制
     var trace: ((String) -> Void)?
 
+    /// 兼容模式：第一个 token 就直接交公钥（标准 adb 是先签名再交公钥）。
+    /// 有些车机固件只在收到公钥时才弹授权框，签名那轮它会直接丢掉。
+    var pubkeyFirst = false
+
     private func handshake(host: String, port: UInt16) throws -> String {
         trace?("[conn] 连接 \(host):\(port)")
         try sock.connect(host: host, port: port, timeout: 10)
@@ -178,9 +182,15 @@ final class ADBEngine {
                 tokenCount += 1
 
                 if tokenCount == 1 {
-                    authProgress?("正在用本机密钥签名…")
-                    try sendSignature(for: message.payload)
-                    authProgress?("等待手机弹出「允许 USB 调试」…")
+                    if pubkeyFirst {
+                        authProgress?("兼容模式：先把公钥交给设备，等它弹授权框…")
+                        try sendPublicKey()
+                        publicKeySent = true
+                    } else {
+                        authProgress?("正在用本机密钥签名…")
+                        try sendSignature(for: message.payload)
+                        authProgress?("等待手机弹出「允许 USB 调试」…")
+                    }
                 } else if tokenCount == 2 && !publicKeySent {
                     // 设备第一次见这把钥匙 → 交公钥，手机弹授权框
                     authProgress?("等待手机授权：请在手机上点「允许」/「一律允许」")

@@ -12,6 +12,11 @@ final class AppModel: ObservableObject {
 
     @Published var connState: ConnState = .idle
     @Published var connectingHint: String = ""
+    @Published var connectingSeconds: Int = 0
+    @Published var compatPubkeyFirst: Bool = UserDefaults.standard.bool(forKey: "compatPubkeyFirst") {
+        didSet { UserDefaults.standard.set(compatPubkeyFirst, forKey: "compatPubkeyFirst") }
+    }
+    private var connectTimer: Timer?
     @Published var deviceSummary: String = ""
     @Published var apps: [AppEntry] = []
     @Published var loadingApps = false
@@ -111,10 +116,24 @@ final class AppModel: ObservableObject {
         connectSession += 1
         let session = connectSession
 
+        engine.pubkeyFirst = compatPubkeyFirst
+
         DispatchQueue.main.async {
             self.connState = .connecting
-            self.connectingHint = "正在连接 \(host):\(port)…"
+            self.connectingHint = compatPubkeyFirst
+                ? "兼容模式：正在连接 \(host):\(port)…"
+                : "正在连接 \(host):\(port)…"
             self.deviceSummary = ""
+            self.connectingSeconds = 0
+            self.connectTimer?.invalidate()
+            self.connectTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
+                if self.connState == .connecting {
+                    self.connectingSeconds += 1
+                } else {
+                    self.connectTimer?.invalidate()
+                    self.connectTimer = nil
+                }
+            }
         }
 
         engine.authProgress = { [weak self] text in
@@ -162,6 +181,8 @@ final class AppModel: ObservableObject {
     /// 连接卡住时用户可以主动中断（老的版本只能杀掉 App）
     func cancelConnect() {
         connectSession += 1
+        connectTimer?.invalidate()
+        connectTimer = nil
         engine.cancelHandshake()
         DispatchQueue.main.async {
             self.connState = .idle
@@ -266,8 +287,8 @@ final class AppModel: ObservableObject {
 
     func appendTrace(_ line: String) {
         traceLines.append(line)
-        if traceLines.count > 400 {
-            traceLines.removeFirst(traceLines.count - 400)
+        if traceLines.count > 1200 {
+            traceLines.removeFirst(traceLines.count - 1200)
         }
     }
 

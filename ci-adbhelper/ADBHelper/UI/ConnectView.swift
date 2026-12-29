@@ -123,6 +123,11 @@ struct ConnectView: View {
                     Text("设备一直要求授权、点了允许也没用的时候，先清一次再连。")
                         .font(.footnote)
                         .foregroundColor(.secondary)
+
+                    Toggle("兼容模式（先交公钥）", isOn: $model.compatPubkeyFirst)
+                    Text("标准流程是先签名、再交公钥。有些车机只在收到公钥时才弹授权框，签名那轮直接丢掉——这种情况下打开这个开关。")
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
                 } header: {
                     Text("授权排障")
                 }
@@ -260,7 +265,8 @@ struct ConnectView: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
                     ProgressView().scaleEffect(0.8)
-                    Text("正在握手…").foregroundColor(.orange)
+                    Text(model.connectingSeconds > 0 ? "正在握手…（已 \(model.connectingSeconds) 秒）" : "正在握手…")
+                        .foregroundColor(.orange)
                 }
                 Text("手机可能弹出了「允许 USB 调试」，记得勾选「一律允许」")
                     .font(.footnote)
