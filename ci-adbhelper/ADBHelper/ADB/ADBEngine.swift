@@ -64,14 +64,16 @@ final class ADBEngine {
             DispatchQueue.global(qos: .userInitiated).async {
                 var lastError: Error = ADBError.handshake("握手失败")
 
-                for strategy in HandshakeStrategy.allCases {
+                // 只走 AOSP 标准顺序（与电脑上的 adb、与甲壳虫完全一致）；
+                // 之前的三种顺序轮换只是在掩盖问题，会让日志和弹窗乱成一片。
+                for strategy in [HandshakeStrategy.standard] {
                     if self.cancelled { break }
                     // 每种顺序最多两轮：第 1 轮回合可能只是"提交了授权没续话"，
                     // 第 2 轮用同一把钥匙重连，设备认得就直接 CNXN。
                     for round in 1...2 {
                         if self.cancelled { break }
-                        self.trace?("[strategy] 第 \(strategy.rawValue + 1) 种·第 \(round) 轮：\(strategy.title)")
-                        self.authProgress?("连接方式 \(strategy.rawValue + 1)/3（第 \(round) 轮）：\(strategy.title)…")
+                        self.trace?("[strategy] 第 \(round) 轮：\(strategy.title)")
+                        self.authProgress?("第 \(round) 轮：\(strategy.title)…")
                         do {
                             let banner = try self.handshake(host: host, port: port, strategy: strategy)
                             continuation.resume(returning: banner)
@@ -84,7 +86,7 @@ final class ADBEngine {
                                 Thread.sleep(forTimeInterval: 1.0)
                                 continue
                             }
-                            self.trace?("[strategy] 第 \(strategy.rawValue + 1) 种失败：\(error.localizedDescription)")
+                            self.trace?("[strategy] 失败：\(error.localizedDescription)")
                             self.sock.close()
                             if case ADBError.network = error { break }
                             break
@@ -286,7 +288,9 @@ final class ADBEngine {
     }
 
     private func sendSignature(for token: Data) throws {
-        let signature = try ADBKey.shared.sign(token: token)
+        let signature = try ADBKey.shared.sign(token: token) { [weak self] line in
+            self?.trace?("\(ADBTrace.stamp()) \(line)")
+        }
         let message = ADBMessage(command: ADBWire.auth, arg0: 2, arg1: 0, payload: signature)
         try sock.writeAll(ADBWire.encode(message))
         trace?(ADBTrace.describe(message, arrow: "→"))

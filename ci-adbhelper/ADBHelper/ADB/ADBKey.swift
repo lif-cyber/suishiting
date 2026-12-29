@@ -56,26 +56,47 @@ final class ADBKey {
         return key
     }
 
-    /// adbd 校验签名的方式：把 256 字节解密块的最后 20 字节**直接和 token 逐字节比较**，
-    /// 不是比较 SHA1(token)。所以块结构必须是
-    ///   00 01 FF..FF 00 | 30 21 30 09 06 05 2B 0E 03 02 1A 05 00 04 14 | token(20B)
-    /// 再用**无填充 RSA**（raw）加密。用 SHA1withRSA 那套会得到 SHA1(token)，adbd 一律判失败——
-    /// 表现就是"允许点了、弹窗又弹、永远连不上"。
-    func sign(token: Data) throws -> Data {
+    /// adbd 校验签名的方式：把 256 字节块解密后，最后 20 字节**直接和 token 逐字节比对**，
+    /// 不是比较 SHA1(token)。块结构：
+    ///   00 01 | FF × 218 | 00 | 30 21 30 09 06 05 2B 0E 03 02 1A 05 00 04 14 | token(20B)
+    /// iOS 上没有"直接做一次裸 RSA 私钥运算"的稳定接口，用
+    ///   .rsaSignatureDigestPKCS1v15Raw(DigestInfo || token)
+    /// 正好等于上面这个块；旧版用的 .rsaSignatureMessagePKCS1v15SHA1 会多算一次 SHA1，车机必然判失败。
+    func sign(token: Data, trace: ((String) -> Void)? = nil) throws -> Data {
         let key = try privateKey()
         guard token.count == 20 else { throw ADBError.authFailed }
-        let block = Self.signatureBlock(token: token)
+        let digestInfo: [UInt8] = [0x30, 0x21, 0x30, 0x09, 0x06, 0x05,
+                                   0x2B, 0x0E, 0x03, 0x02, 0x1A, 0x05, 0x00, 0x04, 0x14]
+        var input = Data(digestInfo)
+        input.append(token)
+
         var error: Unmanaged<CFError>?
-        guard let cfSignature = SecKeyCreateSignature(key,
-                                                     .rsaSignatureRaw,
-                                                     block as CFData,
-                                                     &error) else {
-            throw ADBError.authFailed
+        var signature = SecKeyCreateSignature(key, .rsaSignatureDigestPKCS1v15Raw, input as CFData, &error) as Data?
+        if signature == nil {
+            signature = SecKeyCreateSignature(key, .rsaSignatureRaw, Self.signatureBlock(token: token) as CFData, &error) as Data?
         }
-        return cfSignature as Data
+        guard let sig = signature else { throw ADBError.authFailed }
+
+        // 自检：用公钥做一次裸 RSA 运算还原块，核对块尾是否等于 token
+        if let publicKey = SecKeyCopyPublicKey(key),
+           let recovered = SecKeyCreateEncryptedData(publicKey, .rsaEncryptionRaw, sig as CFData, nil) as Data? {
+            let tail = recovered.count >= 20 ? Data(recovered.suffix(20)) : Data()
+            if tail == token {
+                trace?("[key] 签名自检通过（块尾 = token，长度 \(sig.count)B）")
+            } else {
+                trace?("[key] 签名自检失败：块尾 \(Self.hex(tail.prefix(8)))… ≠ token \(Self.hex(token.prefix(8)))…")
+            }
+        } else {
+            trace?("[key] 签名自检无法执行（公钥运算失败）")
+        }
+        return sig
     }
 
-    /// 00 01 | FF * 218 | 00 | SHA1 DigestInfo(15) | token(20) = 256 字节
+    static func hex<S: Sequence>(_ bytes: S) -> String where S.Element == UInt8 {
+        bytes.map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// 00 01 | FF * 218 | 00 | DigestInfo(15) | token(20) = 256 字节
     static func signatureBlock(token: Data) -> Data {
         var block = Data([0x00, 0x01])
         block.append(contentsOf: [UInt8](repeating: 0xFF, count: 218))
