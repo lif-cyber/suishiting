@@ -110,6 +110,10 @@ enum Lyrics {
         if lines.isEmpty {
             lines = await viaQQ(song)
         }
+        // 兜底 1.5：自建网关歌词（LRCLIB/平台），仅在网关源且前两步没拿到时用；时长差 >3s 视为串词丢弃
+        if lines.isEmpty {
+            lines = await viaGateway(song)
+        }
         // 兜底 2：按「歌名 歌手」问一次聚合站，拿它的 lrc 地址
         if lines.isEmpty {
             lines = await viaJBSouSearch(song)
@@ -303,6 +307,16 @@ enum Lyrics {
         guard let root = try? await HTTP.json(u, referer: "https://music.163.com/") else { return [] }
         guard let raw = J.value(root, "lrc.lyric") as? String else { return [] }
         return parse(raw)
+    }
+
+    /// 自建网关歌词兜底（声明式 lyrics 块）：只在网关源生效，带时长校验避免翻唱/Live 串词。
+    private static func viaGateway(_ song: Song) async -> [LyricLine] {
+        guard song.source == "suishiting_gateway" else { return [] }
+        let spec = await MainActor.run { RemoteSources.shared.source(song.source)?.lyrics }
+        guard let spec, !spec.url.isEmpty else { return [] }
+        guard let r = await RemoteRunner.lyrics(song, spec: spec), !r.lrc.isEmpty else { return [] }
+        if r.duration > 0, song.duration > 0, abs(r.duration - song.duration) > 3 { return [] }
+        return parse(r.lrc)
     }
 
     /// QQ 官方行级歌词：QQ 源直接用 mid（song.id），别的源按歌名搜一次拿 mid。

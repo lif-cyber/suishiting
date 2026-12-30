@@ -466,6 +466,28 @@ enum SourceRegistry {
     ///
     /// 这里只做计时和记录，真正的解析在 resolveInner —— 那里面 return 点太多，
     /// 每个都埋一次既啰嗦又容易漏。
+    // 2026-12-30：源级熔断。同一源连续 3 次取链失败 → 10 分钟内直接走 fallbackAnywhere，不再在该源上耗时间。
+    private static let srcLock = NSLock()
+    private static var srcFails: [String: Int] = [:]
+    private static var srcDeadUntil: [String: Date] = [:]
+    static func sourceCooling(_ src: String) -> Bool {
+        srcLock.lock(); defer { srcLock.unlock() }
+        guard let u = srcDeadUntil[src] else { return false }
+        if u > Date() { return true }
+        srcDeadUntil[src] = nil; srcFails[src] = nil
+        return false
+    }
+    static func sourceOK(_ src: String) {
+        srcLock.lock(); srcFails[src] = nil; srcDeadUntil[src] = nil; srcLock.unlock()
+    }
+    static func sourceFail(_ src: String) {
+        srcLock.lock()
+        let n = (srcFails[src] ?? 0) + 1
+        if n >= 3 { srcDeadUntil[src] = Date().addingTimeInterval(600); srcFails[src] = nil }
+        else { srcFails[src] = n }
+        srcLock.unlock()
+    }
+
     static func resolve(_ song: Song, quality: String? = nil) async throws -> String {
         let t0 = Date()
         let label = song.artist.isEmpty ? song.name : "\(song.name) - \(song.artist)"
@@ -499,6 +521,7 @@ enum SourceRegistry {
                     Log.add("spec: \(song.source) \(label) → \(spec)")
                 }
             }
+            sourceOK(song.source)
             return url
         } catch {
             Diag.shared.record(
@@ -506,6 +529,11 @@ enum SourceRegistry {
                 ms: Int(Date().timeIntervalSince(t0) * 1000),
                 detail: label + " · " + String(describing: error)
             )
+            sourceFail(song.source)
+            if sourceCooling(song.source) {
+                Log.add("source cooling: \(song.source) 连续失败，10 分钟内走兜底")
+                return try await fallbackAnywhere(song)
+            }
             throw error
         }
     }
@@ -514,6 +542,11 @@ enum SourceRegistry {
         // 注意：不要用 song.url 直接播。咪咕这类直链带时间戳、
         // 一旦落盘到队列，下次启动就是死链，而且因为 url 非空会跳过重新取址。
         // 所以每一次播放都重新解析，靠 MusicEngine 的内存缓存兜住 10 分钟内的重复请求。
+
+        // 源级熔断中的源直接走通用兜底（酷我/酷狗有专用链路，不参与）
+        if song.source != SourceID.kuwo && song.source != SourceID.kugou && sourceCooling(song.source) {
+            return try await fallbackAnywhere(song)
+        }
 
         // 酷我自己最稳，不绕弯（失败才换源）
         if song.source == SourceID.kuwo, !song.id.hasPrefix(JBSou.mark) {

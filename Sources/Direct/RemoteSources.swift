@@ -29,6 +29,8 @@ struct RemoteSource: Codable, Identifiable {
     var plats: [String] = []
     var search: RemoteSearch?
     var resolve: RemoteResolve?
+    /// 歌词接口（可选）：返回体按 path（默认 data.lrc）取 LRC 文本；缺省不影响旧配置
+    var lyrics: RemoteResolve?
 }
 
 /// 需要先拿一个 cookie 才能用的源（jbsou 这类反爬站）
@@ -130,6 +132,7 @@ extension RemoteSource {
         plats = (try? c.decodeIfPresent([String].self, forKey: .plats)) ?? [] ?? []
         search = (try? c.decodeIfPresent(RemoteSearch.self, forKey: .search)) ?? nil ?? nil
         resolve = (try? c.decodeIfPresent(RemoteResolve.self, forKey: .resolve)) ?? nil ?? nil
+        lyrics = (try? c.decodeIfPresent(RemoteResolve.self, forKey: .lyrics)) ?? nil ?? nil
     }
 }
 
@@ -406,6 +409,25 @@ enum RemoteRunner {
         return out
     }
 
+    /// 取远程源歌词（声明式 lyrics 块）：返回 (lrc文本, 上游给出的时长秒)；失败返回 nil，不抛错、不阻塞主歌词链
+    static func lyrics(_ song: Song, spec: RemoteResolve) async -> (lrc: String, duration: Double)? {
+        var t = spec.url
+        t = t.replacingOccurrences(of: "{{id_raw}}", with: song.id)
+        t = t.replacingOccurrences(of: "{{id}}", with: HTTP.escape(song.id))
+        t = t.replacingOccurrences(of: "{{artist}}", with: HTTP.escape(song.artist))
+        t = t.replacingOccurrences(of: "{{name}}", with: HTTP.escape(song.name))
+        t = t.replacingOccurrences(of: "{{title}}", with: HTTP.escape(song.name))
+        t = t.replacingOccurrences(of: "{{platform}}", with: "")
+        var headers = spec.headers
+        for (k, v) in headers { headers[k] = v.replacingOccurrences(of: "{{id}}", with: song.id) }
+        guard let root = try? await HTTP.json(t, headers: headers) else { return nil }
+        let path = spec.path.isEmpty ? "data.lrc" : spec.path
+        let lrc = text(root, path)
+        guard !lrc.isEmpty else { return nil }
+        let d = Double(text(root, "data.duration")) ?? 0
+        return (lrc, d)
+    }
+
     static func resolve(_ song: Song, spec: RemoteResolve) async throws -> String {
         func expand(_ tpl: String) -> String {
             var t = tpl
@@ -413,6 +435,9 @@ enum RemoteRunner {
             t = t.replacingOccurrences(of: "{{id}}", with: HTTP.escape(song.id))
             t = t.replacingOccurrences(of: "{{artist}}", with: HTTP.escape(song.artist))
             t = t.replacingOccurrences(of: "{{name}}", with: HTTP.escape(song.name))
+            // 2026-12-30：补 {{title}} / {{platform}}；平台未知传空，由网关按 id 形态推断
+            t = t.replacingOccurrences(of: "{{title}}", with: HTTP.escape(song.name))
+            t = t.replacingOccurrences(of: "{{platform}}", with: "")
             return t
         }
 

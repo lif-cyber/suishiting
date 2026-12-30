@@ -1,5 +1,5 @@
 {
-  "version": 7,
+  "version": 8,
   "updated": "2026-12-30",
   "note": "音源热更新配置。改这个文件并提交，App 下次启动（或设置里点检查更新）就会拉到，不需要重新编译/重新签名。字段缺省都有默认值。",
   "order": [
@@ -42,6 +42,11 @@
         "method": "GET",
         "path": "data.url",
         "follow": true
+      },
+      "lyrics": {
+        "url": "https://suishiting-music-gateway.pages.dev/lyrics?title={{title}}&artist={{artist}}&id={{id}}",
+        "method": "GET",
+        "path": "data.lrc"
       }
     },
     {
