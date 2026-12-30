@@ -1,8 +1,22 @@
 {
-  "version": 4,
-  "updated": "2026-12-29",
-  "note": "音源热更新配置。改这个文件并提交，App 下次启动（或设置里点检查更新）就会拉到，不需要重新编译/重新签名。字段缺省都有默认值。",
-  "order": ["kuwo", "jbkw", "netease", "jbwy", "qq", "jbqq", "lyqq", "kugou", "jbkg", "kgkx", "migu", "itunes"],
+  "version": 5,
+  "updated": "2026-12-30",
+  "note": "已追加实测可用的网易云 vkeys 声明式音源；酷我/酷狗/咪咕 vkeys 路径当前 404，未下发。",
+  "order": [
+    "kuwo",
+    "jbkw",
+    "netease",
+    "jbwy",
+    "qq",
+    "jbqq",
+    "lyqq",
+    "kugou",
+    "jbkg",
+    "kgkx",
+    "migu",
+    "itunes",
+    "vkeys_netease"
+  ],
   "sources": [
     {
       "id": "itunes",
@@ -261,6 +275,32 @@
         "url": "https://yy.kxwa.top/lx/api/?source=kg&quality=320k&mainHash={{id}}&hash={{id}}&songmid={{id}}",
         "method": "GET",
         "path": "url"
+      }
+    },
+    {
+      "id": "vkeys_netease",
+      "name": "网易云 · vkeys 聚合",
+      "note": "热更追加：公开搜索/取链；若上游字段变化可直接改 sources.json。",
+      "enabled": true,
+      "search": {
+        "url": "https://api.vkeys.cn/v2/music/netease?word={{kw}}&num=30",
+        "method": "GET",
+        "listPath": "data",
+        "fields": {
+          "id": "id",
+          "name": "song",
+          "artist": "singer",
+          "album": "album",
+          "cover": "cover",
+          "duration": "interval",
+          "durationUnit": "s"
+        }
+      },
+      "resolve": {
+        "url": "https://api.vkeys.cn/v2/music/netease/url?id={{id}}&br=320",
+        "method": "GET",
+        "path": "data.url",
+        "follow": true
       }
     }
   ]
