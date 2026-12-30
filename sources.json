@@ -1,7 +1,7 @@
 {
-  "version": 5,
+  "version": 6,
   "updated": "2026-12-30",
-  "note": "已追加实测可用的网易云 vkeys 声明式音源；酷我/酷狗/咪咕 vkeys 路径当前 404，未下发。",
+  "note": "vkeys 上游当前搜索超时/取链 404，已停用（保留定义，恢复后可再开）；iOS 行级歌词改用 QQ 官方接口，vkeys 逐字 3 秒超时后 10 分钟内跳过。",
   "order": [
     "kuwo",
     "jbkw",
@@ -14,8 +14,7 @@
     "jbkg",
     "kgkx",
     "migu",
-    "itunes",
-    "vkeys_netease"
+    "itunes"
   ],
   "sources": [
     {
@@ -281,7 +280,7 @@
       "id": "vkeys_netease",
       "name": "网易云 · vkeys 聚合",
       "note": "热更追加：公开搜索/取链；若上游字段变化可直接改 sources.json。",
-      "enabled": true,
+      "enabled": false,
       "search": {
         "url": "https://api.vkeys.cn/v2/music/netease?word={{kw}}&num=30",
         "method": "GET",

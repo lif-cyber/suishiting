@@ -35,10 +35,10 @@ enum HTTP {
         return URLSession(configuration: c)
     }()
 
-    static func data(_ url: String, headers: [String: String] = [:], referer: String? = nil) async throws -> Data {
+    static func data(_ url: String, headers: [String: String] = [:], referer: String? = nil, timeout: Double = 15) async throws -> Data {
         guard let u = URL(string: url) else { throw HTTPError.badURL }
         var req = URLRequest(url: u)
-        req.timeoutInterval = 15
+        req.timeoutInterval = timeout
         var h: [String: String] = [
             "User-Agent": ua,
             "Accept": "*/*",
@@ -110,12 +110,12 @@ enum HTTP {
         return try JSONSerialization.jsonObject(with: d, options: [.allowFragments])
     }
 
-    static func text(_ url: String, headers: [String: String] = [:], referer: String? = nil) async throws -> String {
-        decode(try await data(url, headers: headers, referer: referer))
+    static func text(_ url: String, headers: [String: String] = [:], referer: String? = nil, timeout: Double = 15) async throws -> String {
+        decode(try await data(url, headers: headers, referer: referer, timeout: timeout))
     }
 
-    static func json(_ url: String, headers: [String: String] = [:], referer: String? = nil) async throws -> Any {
-        let raw = try await text(url, headers: headers, referer: referer)
+    static func json(_ url: String, headers: [String: String] = [:], referer: String? = nil, timeout: Double = 15) async throws -> Any {
+        let raw = try await text(url, headers: headers, referer: referer, timeout: timeout)
         let stripped = JSONP.strip(raw)
         guard let d = stripped.data(using: .utf8) else { throw HTTPError.empty }
         do {

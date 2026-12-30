@@ -101,9 +101,16 @@ enum Lyrics {
             lines = await viaKuwo(song)
         } else if song.source == SourceID.netease {
             lines = await viaNetease(song)
+        } else if song.source == SourceID.qq {
+            // QQ 官方歌词接口（~0.4s）：以前 QQ 源要走聚合站兜底，慢好几秒才出词
+            lines = await viaQQ(song)
         }
 
-        // 兜底：按「歌名 歌手」问一次聚合站，拿它的 lrc 地址
+        // 兜底 1：QQ 官方歌词（按「歌名 歌手」搜一次拿 mid，快）
+        if lines.isEmpty {
+            lines = await viaQQ(song)
+        }
+        // 兜底 2：按「歌名 歌手」问一次聚合站，拿它的 lrc 地址
         if lines.isEmpty {
             lines = await viaJBSouSearch(song)
         }
@@ -298,6 +305,16 @@ enum Lyrics {
         return parse(raw)
     }
 
+    /// QQ 官方行级歌词：QQ 源直接用 mid（song.id），别的源按歌名搜一次拿 mid。
+    /// 实测 ~0.4s 返回，是 QQ 源「歌先响、歌词晚几秒」的根因修复。
+    private static func viaQQ(_ song: Song) async -> [LyricLine] {
+        guard let mid = await qqMID(song), !mid.isEmpty else { return [] }
+        let u = "https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg?songmid=\(HTTP.escape(mid))&format=json&nobase64=1&g_tk=5381"
+        guard let root = try? await HTTP.json(u, referer: "https://y.qq.com/", timeout: 6) else { return [] }
+        guard let raw = J.value(root, "lyric") as? String, !raw.isEmpty else { return [] }
+        return parse(Entities.decode(raw))
+    }
+
     // MARK: 逐字歌词（QQ / 网易 yrc）
     //
     // 网页版对得准的原因就是这一条：歌词不是「按歌名去词库猜一首同名歌」，
@@ -310,21 +327,39 @@ enum Lyrics {
 
     private static let vkeysBase = "https://api.vkeys.cn/v2/music"
 
+    /// vkeys 挂了以后别让逐字歌词每一首都在它身上干等 15 秒：
+    /// 一旦超时/网络失败，10 分钟内直接跳过；行级歌词先秒出，AMLL 逐字回来再替换。
+    private static var vkeysDeadUntil: Date = .distantPast
+    private static func vkeysOK() -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return Date() >= vkeysDeadUntil
+    }
+    private static func vkeysFailed(_ err: Error) {
+        let t = String(describing: err)
+        if t.contains("timeout") || t.contains("Timeout") || t.contains("-1001") || t.contains("Timed") || t.contains("empty") {
+            lock.lock(); vkeysDeadUntil = Date().addingTimeInterval(600); lock.unlock()
+        }
+    }
+
     private static func viaQQYRC(_ song: Song) async -> [LyricLine]? {
+        guard vkeysOK() else { return nil }
         guard let mid = await qqMID(song), !mid.isEmpty else { return nil }
         let u = "\(vkeysBase)/tencent/lyric?mid=\(HTTP.escape(mid))"
-        guard let root = try? await HTTP.json(u),
-              let data = J.dict(J.value(root, "data")),
+        let root: Any
+        do { root = try await HTTP.json(u, timeout: 3) } catch { vkeysFailed(error); return nil }
+        guard let data = J.dict(J.value(root, "data")),
               let yrc = data["yrc"] as? String, !yrc.isEmpty else { return nil }
         let lines = parseYRC(yrc)
         return lines.count >= 3 ? lines : nil
     }
 
     private static func viaNeteaseYRC(_ song: Song) async -> [LyricLine]? {
+        guard vkeysOK() else { return nil }
         guard let nid = await neteaseID(song), !nid.isEmpty else { return nil }
         let u = "\(vkeysBase)/netease/lyric?id=\(HTTP.escape(nid))"
-        guard let root = try? await HTTP.json(u),
-              let data = J.dict(J.value(root, "data")),
+        let root: Any
+        do { root = try await HTTP.json(u, timeout: 3) } catch { vkeysFailed(error); return nil }
+        guard let data = J.dict(J.value(root, "data")),
               let yrc = data["yrc"] as? String, !yrc.isEmpty else { return nil }
         let lines = parseYRC(yrc)
         return lines.count >= 3 ? lines : nil
@@ -343,8 +378,9 @@ enum Lyrics {
     /// 网易 id：同上
     private static func neteaseID(_ song: Song) async -> String? {
         if song.source == SourceID.netease, !song.id.hasPrefix(JBSou.mark) { return song.id }
+        guard vkeysOK() else { return nil }
         let u = "\(vkeysBase)/netease?word=\(HTTP.escape(song.name))&num=20"
-        guard let root = try? await HTTP.json(u),
+        guard let root = try? await HTTP.json(u, timeout: 3),
               let list = J.arr(J.value(root, "data")) else { return nil }
 
         let wantName = Song.normalize(song.name)
