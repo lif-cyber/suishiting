@@ -266,11 +266,19 @@ final class RemoteSources: ObservableObject {
 
         do {
             var data: Data?
-            for url in Self.mirrors {
+            for rawURL in Self.mirrors {
+                // raw/代理 CDN 可能短时间缓存旧文件；加时间戳强制回源。
+                // GitHub contents API 不适合追加 query，保持原 URL。
+                let url: String
+                if rawURL.contains("api.github.com") {
+                    url = rawURL
+                } else {
+                    url = rawURL + (rawURL.contains("?") ? "&" : "?") + "t=\(Int(Date().timeIntervalSince1970))"
+                }
                 // api.github.com 的 contents 接口要这个头才回原始内容
                 let headers = url.contains("api.github.com")
-                    ? ["Accept": "application/vnd.github.raw"]
-                    : [:]
+                    ? ["Accept": "application/vnd.github.raw", "Cache-Control": "no-cache"]
+                    : ["Cache-Control": "no-cache", "Pragma": "no-cache"]
                 if let d = try? await HTTP.data(url, headers: headers), !d.isEmpty {
                     data = d
                     break
@@ -282,7 +290,9 @@ final class RemoteSources: ObservableObject {
             lastChecked = Date()
             lastError = nil
 
-            if fresh.version != config.version || config.sources.isEmpty {
+            let oldData = try? Data(contentsOf: cachePath)
+            let changed = oldData != data
+            if fresh.version != config.version || config.sources.isEmpty || changed {
                 config = fresh
                 SourceOrder.current = fresh.order
                 try? data.write(to: cachePath)
