@@ -1,8 +1,9 @@
 {
   "version": 6,
   "updated": "2026-12-30",
-  "note": "vkeys 上游当前搜索超时/取链 404，已停用（保留定义，恢复后可再开）；iOS 行级歌词改用 QQ 官方接口，vkeys 逐字 3 秒超时后 10 分钟内跳过。",
+  "note": "音源热更新配置。改这个文件并提交，App 下次启动（或设置里点检查更新）就会拉到，不需要重新编译/重新签名。字段缺省都有默认值。",
   "order": [
+    "suishiting_gateway",
     "kuwo",
     "jbkw",
     "netease",
@@ -17,6 +18,37 @@
     "itunes"
   ],
   "sources": [
+    {
+      "id": "suishiting_gateway",
+      "name": "随身听统一网关",
+      "note": "Cloudflare Pages 自建聚合网关；搜索、取链、歌词。",
+      "enabled": true,
+      "search": {
+        "url": "https://suishiting-music-gateway.pages.dev/search?q={{kw}}&limit=20",
+        "method": "GET",
+        "listPath": "data.items",
+        "fields": {
+          "id": "rawId",
+          "name": "title",
+          "artist": "artist",
+          "album": "album",
+          "cover": "cover",
+          "duration": "duration",
+          "durationUnit": "s"
+        }
+      },
+      "resolve": {
+        "url": "https://suishiting-music-gateway.pages.dev/resolve?source=opwiki&platform={{platform}}&id={{id}}&quality=lossless",
+        "method": "GET",
+        "path": "data.url",
+        "follow": true
+      },
+      "lyrics": {
+        "url": "https://suishiting-music-gateway.pages.dev/lyrics?title={{title}}&artist={{artist}}&platform={{platform}}&id={{id}}",
+        "method": "GET",
+        "path": "data.lrc"
+      }
+    },
     {
       "id": "itunes",
       "name": "iTunes 搜索",
@@ -274,32 +306,6 @@
         "url": "https://yy.kxwa.top/lx/api/?source=kg&quality=320k&mainHash={{id}}&hash={{id}}&songmid={{id}}",
         "method": "GET",
         "path": "url"
-      }
-    },
-    {
-      "id": "vkeys_netease",
-      "name": "网易云 · vkeys 聚合",
-      "note": "热更追加：公开搜索/取链；若上游字段变化可直接改 sources.json。",
-      "enabled": false,
-      "search": {
-        "url": "https://api.vkeys.cn/v2/music/netease?word={{kw}}&num=30",
-        "method": "GET",
-        "listPath": "data",
-        "fields": {
-          "id": "id",
-          "name": "song",
-          "artist": "singer",
-          "album": "album",
-          "cover": "cover",
-          "duration": "interval",
-          "durationUnit": "s"
-        }
-      },
-      "resolve": {
-        "url": "https://api.vkeys.cn/v2/music/netease/url?id={{id}}&br=320",
-        "method": "GET",
-        "path": "data.url",
-        "follow": true
       }
     }
   ]
