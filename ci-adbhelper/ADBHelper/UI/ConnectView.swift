@@ -113,6 +113,26 @@ struct ConnectView: View {
                             .foregroundColor(.secondary)
                     }
 
+                    Button {
+                        model.loadMyPublicKey()
+                    } label: {
+                        Label("复制本机公钥（核对授权用）", systemImage: "doc.on.doc")
+                    }
+                    .buttonStyle(.bordered)
+
+                    if !model.myPublicKeyText.isEmpty {
+                        Button {
+                            UIPasteboard.general.string = model.myPublicKeyText
+                            model.appendTrace("[user] 已复制本机公钥")
+                        } label: {
+                            Label("点这里复制到剪贴板", systemImage: "square.on.square")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        Text("把这段贴到甲壳虫的命令里，和车机 /data/misc/adb/adb_keys 里的记录比一比：有这一段就是车机记了、没记就是车机没写进去。")
+                            .font(.footnote)
+                            .foregroundColor(.secondary)
+                    }
+
                     if model.connState == .connecting {
                         Button("取消连接", role: .destructive) {
                             model.cancelConnect()

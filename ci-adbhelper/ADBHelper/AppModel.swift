@@ -14,6 +14,7 @@ final class AppModel: ObservableObject {
     @Published var connectingHint: String = ""
     @Published var connectingSeconds: Int = 0
     @Published var awaitingApproval: Bool = false
+    @Published var myPublicKeyText: String = ""
     @Published var compatPubkeyFirst: Bool = UserDefaults.standard.bool(forKey: "compatPubkeyFirst") {
         didSet { UserDefaults.standard.set(compatPubkeyFirst, forKey: "compatPubkeyFirst") }
     }
@@ -198,6 +199,17 @@ final class AppModel: ObservableObject {
             self.connState = .idle
             self.connectingHint = ""
             self.awaitingApproval = false
+        }
+    }
+
+    /// 读出本机公钥行（base64 + user@host），用于跟车机 adb_keys 里的记录核对
+    func loadMyPublicKey() {
+        do {
+            let payload = try ADBKey.shared.publicKeyPayload()
+            myPublicKeyText = String(data: payload, encoding: .utf8)?
+                .trimmingCharacters(in: CharacterSet(charactersIn: "\u{0}")) ?? ""
+        } catch {
+            myPublicKeyText = "读取失败：\(error.localizedDescription)"
         }
     }
 
