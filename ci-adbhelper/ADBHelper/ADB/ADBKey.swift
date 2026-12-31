@@ -108,6 +108,10 @@ final class ADBKey {
         return result
     }
 
+    static func hex<C: Collection>(_ bytes: C) -> String where C.Element == UInt8 {
+        bytes.map { String(format: "%02x", $0) }.joined()
+    }
+
     static func readLE32(_ data: Data, at offset: Int) -> UInt32 {
         let b = [UInt8](data)
         guard offset + 4 <= b.count else { return 0 }
