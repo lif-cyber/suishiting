@@ -13,6 +13,7 @@ final class ADBKey {
     private let lock = NSLock()
     private var cachedPrivateKey: SecKey?
     private var cachedPayload: Data?
+    private var cachedBlob: Data?
 
     private let keychainService = "com.doubao.adbhelper.key"
     private let keychainAccount = "adb_rsa_2048"
@@ -96,22 +97,11 @@ final class ADBKey {
     /// 这一条能证明"车上存下来的那把钥匙"和"我们签名用的私钥"是同一对：
     /// 如果它通过、车机还是不认，那就是车机根本没把授权写进 adb_keys，跟我们无关。
     func verifyBlobMatchesSignature(token: Data, signature: Data, trace: ((String) -> Void)?) {
-        guard let payload = try? publicKeyPayload() else {
-            trace?("[key] 公钥与签名一致性检查：拿不到公钥负载")
-            return
-        }
-        guard let nul = payload.firstIndex(of: 0x00) else {
-            trace?("[key] 公钥与签名一致性检查：负载格式异常")
-            return
-        }
-        let base64Part = String(data: payload[payload.startIndex..<nul], encoding: .utf8) ?? ""
-        guard let blob = Data(base64Encoded: base64Part), blob.count == 524 else {
-            trace?("[key] 公钥与签名一致性检查：base64 解码失败")
+        guard let blob = try? publicKeyBlob(), blob.count == 524 else {
+            trace?("[key] 公钥与签名一致性检查：拿不到 524 字节公钥结构")
             return
         }
 
-        let nWords = Self.readLE32(blob, at: 8 + 0)  // 占位，下面整体解析
-        _ = nWords
         var modulusBE = [UInt8]()
         for i in stride(from: 63, through: 0, by: -1) {
             let word = Self.readLE32(blob, at: 8 + i * 4)
@@ -122,11 +112,8 @@ final class ADBKey {
         }
         let exponent = Self.readLE32(blob, at: 8 + 512)
 
-        guard let der = Self.pkcs1PublicKeyDER(modulusBE: modulusBE, exponent: exponent) else {
-            trace?("[key] 公钥与签名一致性检查：重建 DER 失败")
-            return
-        }
-        guard let rebuilt = SecKeyCreateWithData(der as CFData,
+        guard let der = Self.pkcs1PublicKeyDER(modulusBE: modulusBE, exponent: exponent),
+              let rebuilt = SecKeyCreateWithData(der as CFData,
                                                  [kSecAttrKeyType: kSecAttrKeyTypeRSA,
                                                   kSecAttrKeyClass: kSecAttrKeyClassPublic,
                                                   kSecAttrKeySizeInBits: 2048] as CFDictionary,
@@ -141,7 +128,7 @@ final class ADBKey {
         input.append(token)
         let ok = SecKeyVerifySignature(rebuilt, .rsaSignatureDigestPKCS1v15Raw,
                                        input as CFData, signature as CFData, nil)
-        trace?("[key] 公钥与签名一致性检查：\(ok ? "通过（车上那把钥匙就是我们这把）" : "失败（发出去的公钥和签名不是同一对）")")
+        trace?("[key] 公钥与签名一致性检查：\(ok ? "通过（发出去的公钥就是签名这把）" : "失败（公钥与签名不是同一对）")，公钥长度 \(blob.count)B 指数 \(exponent)")
     }
 
     static func readLE32(_ data: Data, at offset: Int) -> UInt32 {
@@ -196,10 +183,10 @@ final class ADBKey {
         return block
     }
 
-    /// AUTH(3) 需要的负载：base64(524 字节结构) + "\0"
-    func publicKeyPayload() throws -> Data {
+    /// 要发出去的 524 字节结构（自检和发送共用这一份，绝不再做多余的编解码）
+    func publicKeyBlob() throws -> Data {
         lock.lock()
-        if let cached = cachedPayload {
+        if let cached = cachedBlob {
             lock.unlock()
             return cached
         }
@@ -209,14 +196,28 @@ final class ADBKey {
         guard let publicKey = SecKeyCopyPublicKey(key) else {
             throw ADBError.authFailed
         }
-        var error: Unmanaged<CFError>?
-        guard let cfDER = SecKeyCopyExternalRepresentation(publicKey, &error) else {
+        guard let cfDER = SecKeyCopyExternalRepresentation(publicKey, nil) else {
             throw ADBError.authFailed
         }
-        let der = cfDER as Data
-
-        let (modulus, exponent) = try Self.parsePKCS1PublicKey(der)
+        let (modulus, exponent) = try Self.parsePKCS1PublicKey(cfDER as Data)
         let blob = Self.makeAdbPublicKeyBlob(modulus: modulus, exponent: exponent)
+
+        lock.lock()
+        cachedBlob = blob
+        lock.unlock()
+        return blob
+    }
+
+    /// AUTH(3) 需要的负载：base64(524 字节结构) + " unknown@unknown" + "\0"
+    func publicKeyPayload() throws -> Data {
+        lock.lock()
+        if let cached = cachedPayload {
+            lock.unlock()
+            return cached
+        }
+        lock.unlock()
+
+        let blob = try publicKeyBlob()
         let encoded = blob.base64EncodedString() + " unknown@unknown" + "\u{0}"
         let payload = Data(encoded.utf8)
 
@@ -231,6 +232,7 @@ final class ADBKey {
         lock.lock()
         cachedPrivateKey = nil
         cachedPayload = nil
+        cachedBlob = nil
         lock.unlock()
         let query: [CFString: Any] = [
             kSecClass: kSecClassGenericPassword,
