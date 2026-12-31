@@ -399,27 +399,6 @@ final class ADBKey {
 
     // MARK: - adb 公钥结构
 
-    static func makeAdbPublicKeyBlob(modulus: [UInt8], exponent: UInt32) -> Data {
-        let n0 = UInt32(modulus[252]) | (UInt32(modulus[253]) << 8)
-            | (UInt32(modulus[254]) << 16) | (UInt32(modulus[255]) << 24)
-        let inv = inverseMod2to32(n0)
-        let n0inv = 0 &- inv
-
-        // rr = R^2 mod n，R = 2^2048：从 1 开始连续翻倍 4096 次
-        var rr = [UInt8](repeating: 0, count: 256)
-        rr[255] = 1
-        for _ in 0..<4096 {
-            doubleMod(&rr, modulus)
-        }
-
-        var blob = Data()
-        appendLE32(&blob, 64)
-        appendLE32(&blob, n0inv)
-        for word in words(modulus) { appendLE32(&blob, word) }
-        for word in words(rr) { appendLE32(&blob, word) }
-        appendLE32(&blob, exponent)
-        return blob
-    }
 
     /// 大端字节数组 -> 64 个小端 32 位字
     private static func words(_ bigEndian: [UInt8]) -> [UInt32] {
