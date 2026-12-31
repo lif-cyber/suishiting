@@ -113,6 +113,16 @@ struct ConnectView: View {
                             .foregroundColor(.secondary)
                     }
 
+                    Picker("授权方式", selection: Bindable(model).pubkeyStyle) {
+                        ForEach(ADBKey.PubKeyStyle.allCases, id: \.self) { style in
+                            Text(style.title).tag(style)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    Text("连不上就换一档再点连接：三档之间的区别只是「交给车机的那串公钥」写法不同，签名和密钥都不变，所以三档都可以放心试。")
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+
                     Button {
                         model.loadMyPublicKey()
                     } label: {

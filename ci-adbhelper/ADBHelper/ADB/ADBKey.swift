@@ -229,7 +229,32 @@ final class ADBKey {
         return blob
     }
 
-    /// AUTH(3) 需要的负载：base64(524 字节结构) + " unknown@unknown" + "\0"
+    /// AUTH(3) 的负载有三种写法，不同固件认的不一样：
+    /// 0 = base64 + " unknown@unknown" + NUL（AOSP / 电脑版 adb 的写法）
+    /// 1 = base64 + NUL（不带计算机名，有些车机只认这个）
+    /// 2 = base64 + " " + NUL（留一个空格占位）
+    enum PubKeyStyle: Int, CaseIterable {
+        case withHost = 0
+        case bare = 1
+        case spaceOnly = 2
+
+        var title: String {
+            switch self {
+            case .withHost: return "标准(带计算机名)"
+            case .bare: return "只发base64"
+            case .spaceOnly: return "base64+空格"
+            }
+        }
+    }
+
+    static var pubKeyStyle: PubKeyStyle = .withHost {
+        didSet {
+            shared.lock.lock()
+            shared.cachedPayload = nil
+            shared.lock.unlock()
+        }
+    }
+
     func publicKeyPayload() throws -> Data {
         lock.lock()
         if let cached = cachedPayload {
@@ -239,7 +264,12 @@ final class ADBKey {
         lock.unlock()
 
         let blob = try publicKeyBlob()
-        let encoded = blob.base64EncodedString() + " unknown@unknown" + "\u{0}"
+        let encoded: String
+        switch ADBKey.pubKeyStyle {
+        case .withHost:  encoded = blob.base64EncodedString() + " unknown@unknown" + "\u{0}"
+        case .bare:      encoded = blob.base64EncodedString() + "\u{0}"
+        case .spaceOnly: encoded = blob.base64EncodedString() + " " + "\u{0}"
+        }
         let payload = Data(encoded.utf8)
 
         lock.lock()

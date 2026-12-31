@@ -15,6 +15,13 @@ final class AppModel: ObservableObject {
     @Published var connectingSeconds: Int = 0
     @Published var awaitingApproval: Bool = false
     @Published var myPublicKeyText: String = ""
+    @Published var pubkeyStyle: ADBKey.PubKeyStyle = .withHost {
+        didSet {
+            ADBKey.pubKeyStyle = pubkeyStyle
+            UserDefaults.standard.set(pubkeyStyle.rawValue, forKey: "adbhelper.pubkeyStyle")
+            appendTrace("[user] 公钥交付方式切换为：\(pubkeyStyle.title)")
+        }
+    }
     @Published var compatPubkeyFirst: Bool = UserDefaults.standard.bool(forKey: "compatPubkeyFirst") {
         didSet { UserDefaults.standard.set(compatPubkeyFirst, forKey: "compatPubkeyFirst") }
     }
@@ -46,6 +53,9 @@ final class AppModel: ObservableObject {
     private let favoriteKey = "favoriteCommands"
 
     init() {
+        let saved = UserDefaults.standard.integer(forKey: "adbhelper.pubkeyStyle")
+        pubkeyStyle = ADBKey.PubKeyStyle(rawValue: saved) ?? .withHost
+        ADBKey.pubKeyStyle = pubkeyStyle
         engine.trace = { [weak self] line in
             DispatchQueue.main.async { self?.appendTrace(line) }
         }

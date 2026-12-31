@@ -133,7 +133,7 @@ final class ADBEngine {
         // → 设备看起来"反复弹授权、点了允许也没用"。这里改成阻塞读 + 看门狗兜底。
         sock.setReadTimeout(0)
 
-        let budget: TimeInterval = 200
+        let budget: TimeInterval = 660
         var done = false
         let stateLock = NSLock()
 
@@ -167,7 +167,7 @@ final class ADBEngine {
             let sent = publicKeySent
             stateLock.unlock()
             if self.cancelRequested { return }
-            if sent && waited >= 180 {
+            if sent && waited >= 600 {
                 // 很多车机点了"允许"只把 key 写进授权库，不会接着把这条连接走完。
                 // 所以给他 120 秒慢慢点，然后断开交给上层重连。
                 self.silentBail = true
