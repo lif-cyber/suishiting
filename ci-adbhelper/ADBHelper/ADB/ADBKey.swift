@@ -108,6 +108,98 @@ final class ADBKey {
         return result
     }
 
+    static func readLE32(_ data: Data, at offset: Int) -> UInt32 {
+        let b = [UInt8](data)
+        guard offset + 4 <= b.count else { return 0 }
+        return UInt32(b[offset]) | (UInt32(b[offset + 1]) << 8)
+            | (UInt32(b[offset + 2]) << 16) | (UInt32(b[offset + 3]) << 24)
+    }
+
+    /// 纯算术自检：把即将发出去的 524 字节结构拆开，跟私钥对应的模数逐一比对。
+    /// 全部通过 = 车机如果记住了这段，就一定能验过我们的签名；那它还不认，就是它没记。
+    func selfCheckBlob(trace: ((String) -> Void)?) {
+        guard let key = try? privateKey(),
+              let pub = SecKeyCopyPublicKey(key),
+              let cfDER = SecKeyCopyExternalRepresentation(pub, nil),
+              let (modulus, exponent) = try? Self.parsePKCS1PublicKey(cfDER as Data),
+              let blob = try? publicKeyBlob(), blob.count == 524 else {
+            trace?("[check] 自检跳过：拿不到密钥或公钥结构")
+            return
+        }
+
+        var blobN = [UInt8]()
+        for i in stride(from: 63, through: 0, by: -1) {
+            let w = Self.readLE32(blob, at: 8 + i * 4)
+            blobN.append(UInt8((w >> 24) & 0xFF)); blobN.append(UInt8((w >> 16) & 0xFF))
+            blobN.append(UInt8((w >> 8) & 0xFF));  blobN.append(UInt8(w & 0xFF))
+        }
+        var blobRR = [UInt8]()
+        for i in stride(from: 63, through: 0, by: -1) {
+            let w = Self.readLE32(blob, at: 264 + i * 4)
+            blobRR.append(UInt8((w >> 24) & 0xFF)); blobRR.append(UInt8((w >> 16) & 0xFF))
+            blobRR.append(UInt8((w >> 8) & 0xFF));  blobRR.append(UInt8(w & 0xFF))
+        }
+        let blobInv = Self.readLE32(blob, at: 4)
+        let blobExp = Self.readLE32(blob, at: 520)
+
+        let nOk = blobN == modulus
+        let eOk = blobExp == exponent
+        let n0 = UInt32(modulus[252]) | (UInt32(modulus[253]) << 8)
+            | (UInt32(modulus[254]) << 16) | (UInt32(modulus[255]) << 24)
+        let invOk = (n0 &* blobInv) == UInt32.max
+
+        var rr = [UInt8](repeating: 0, count: 256)
+        rr[255] = 1
+        for _ in 0..<4096 { Self.doubleModForCheck(&rr, modulus) }
+        let rrOk = rr == blobRR
+
+        trace?("[check] 公钥结构自检：模数\(nOk ? "一致" : "不一致")｜指数\(eOk ? "一致(65537)" : "不一致")｜n0inv\(invOk ? "正确" : "错误")｜rr\(rrOk ? "正确" : "错误")")
+
+        // 再验一次：用这段 blob 还原出的模数去验签名块
+        let digestInfo: [UInt8] = [0x30, 0x21, 0x30, 0x09, 0x06, 0x05,
+                                   0x2B, 0x0E, 0x03, 0x02, 0x1A, 0x05, 0x00, 0x04, 0x14]
+        let token = Data((0..<20).map { _ in 0 })
+        let sha1 = Data(Insecure.SHA1.hash(data: token))
+        var payload = Data(digestInfo); payload.append(sha1)
+        var block = Data([0x00, 0x01])
+        block.append(contentsOf: [UInt8](repeating: 0xFF, count: 256 - 3 - payload.count))
+        block.append(0x00); block.append(payload)
+        guard let sig = try? rawSign(block),
+              let recovered = SecKeyCreateEncryptedData(pub, .rsaEncryptionRaw, sig as CFData, nil) as Data? else {
+            trace?("[check] 签名往返自检：不可用")
+            return
+        }
+        trace?("[check] 签名往返自检：\(recovered == block ? "通过" : "失败")（块尾 20 字节 = \(Self.hex(recovered.suffix(20)))）")
+    }
+
+    private static func doubleModForCheck(_ x: inout [UInt8], _ n: [UInt8]) {
+        var carry: UInt16 = 0
+        var i = x.count - 1
+        while i >= 0 {
+            let v = (UInt16(x[i]) << 1) | carry
+            x[i] = UInt8(v & 0xFF)
+            carry = v >> 8
+            i -= 1
+        }
+        if carry != 0 || compareForCheck(x, n) >= 0 {
+            var borrow: Int16 = 0
+            var j = x.count - 1
+            while j >= 0 {
+                let diff = Int16(x[j]) - Int16(n[j]) - borrow
+                if diff < 0 { x[j] = UInt8((diff + 256) & 0xFF); borrow = 1 }
+                else { x[j] = UInt8(diff & 0xFF); borrow = 0 }
+                j -= 1
+            }
+        }
+    }
+
+    private static func compareForCheck(_ a: [UInt8], _ b: [UInt8]) -> Int {
+        for i in 0..<min(a.count, b.count) {
+            if a[i] != b[i] { return a[i] < b[i] ? -1 : 1 }
+        }
+        return 0
+    }
+
     /// 要发出去的 524 字节结构（自检和发送共用这一份，绝不再做多余的编解码）
     func publicKeyBlob() throws -> Data {
         lock.lock()
