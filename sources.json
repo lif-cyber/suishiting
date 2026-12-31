@@ -21,7 +21,7 @@
     {
       "id": "suishiting_gateway",
       "name": "随身听统一网关",
-      "note": "Cloudflare Pages 自建聚合网关（搜索+QQ/网易取链）。2026-12-30 修正：iOS 不支持 {{platform}}/lyrics 字段，resolve 改为只带 id，网关按 id 形态自动判平台并失败互切。",
+      "note": "2026-12-31 适配网关 2.0：resolve 带 platform/title/artist（iOS platform 传空由网关按 id 推断），支持横向换源与失败互切。",
       "enabled": true,
       "search": {
         "url": "https://suishiting-music-gateway.pages.dev/search?q={{kw}}&limit=20",
@@ -38,13 +38,13 @@
         }
       },
       "resolve": {
-        "url": "https://suishiting-music-gateway.pages.dev/resolve?source=opwiki&id={{id}}&quality=lossless",
+        "url": "https://suishiting-music-gateway.pages.dev/resolve?source=opwiki&platform={{platform}}&id={{id}}&quality=lossless&title={{title}}&artist={{artist}}",
         "method": "GET",
         "path": "data.url",
         "follow": true
       },
       "lyrics": {
-        "url": "https://suishiting-music-gateway.pages.dev/lyrics?title={{title}}&artist={{artist}}&id={{id}}",
+        "url": "https://suishiting-music-gateway.pages.dev/lyrics?title={{title}}&artist={{artist}}&platform={{platform}}&id={{id}}",
         "method": "GET",
         "path": "data.lrc"
       }
