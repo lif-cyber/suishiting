@@ -121,6 +121,7 @@ final class ADBEngine {
 
     private func handshake(host: String, port: UInt16, strategy: HandshakeStrategy) throws -> String {
         silentBail = false
+        signatureCursor = 0
         trace?("[conn] 连接 \(host):\(port)")
         try sock.connect(host: host, port: port, timeout: 10)
 
@@ -263,11 +264,11 @@ final class ADBEngine {
                     // 用户点了允许，或上一次签名没被接受：对最新 token 再签一次
                     authProgress?("已收到设备回应，正在完成握手…")
                     try sendSignature(for: message.payload)
-                    if tokenCount > 10 {
+                    if tokenCount > 16 {
                         let rotating = (previousToken != nil && previousToken != message.payload)
                         throw ADBError.handshake(rotating
-                            ? "设备一直换新 token 重新要求授权，说明它不认这把钥匙。到「状态」页点「清除本机密钥（重新授权）」，再连一次，手机上会重新弹框。"
-                            : "手机反复要求授权但没有放行。请到手机「开发者选项」里删除本机的授权记录，再点一次「允许」。")
+                            ? "四种签名方式全被车机拒了，它一直在换新 token 要求重新授权。说明这台车机的 adbd 不接受我们这把钥匙，问题在车机侧授权库。"
+                            : "车机反复要求授权但没有放行，问题在车机侧授权库。")
                     }
                 }
 
@@ -288,15 +289,19 @@ final class ADBEngine {
     }
 
     private func sendSignature(for token: Data) throws {
-        let signature = try ADBKey.shared.sign(token: token) { [weak self] line in
+        let candidates = ADBKey.shared.verifiedBlocks(for: token) { [weak self] line in
             self?.trace?("\(ADBTrace.stamp()) \(line)")
         }
-        ADBKey.shared.verifyBlobMatchesSignature(token: token, signature: signature) { [weak self] line in
-            self?.trace?("\(ADBTrace.stamp()) \(line)")
+        guard !candidates.isEmpty else {
+            throw ADBError.authFailed
         }
+        signatureCursor += 1
+        let pick = candidates[(signatureCursor - 1) % candidates.count]
+        let signature = try ADBKey.shared.rawSign(pick.block)
         let message = ADBMessage(command: ADBWire.auth, arg0: 2, arg1: 0, payload: signature)
         try sock.writeAll(ADBWire.encode(message))
-        trace?(ADBTrace.describe(message, arrow: "→"))
+        trace?(ADBTrace.describe(message, arrow: "→") + " | 方案\(signatureCursor): \(pick.name)")
+        authProgress?("正在尝试第 \(signatureCursor) 种签名方式…（共 \(candidates.count) 种）")
     }
 
     private func sendPublicKey() throws {
@@ -361,6 +366,7 @@ final class ADBEngine {
     private var cancelled = false
     var cancelRequested: Bool { cancelled }
     private var silentBail = false
+    private var signatureCursor = 0
 
     func cancelHandshake() {
         cancelled = true
