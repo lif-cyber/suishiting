@@ -234,41 +234,24 @@ final class ADBEngine {
                 sawAdbMessage = true
                 guard message.payload.count >= 20 else { continue }
 
-                let previousToken = lastToken
                 lastToken = message.payload
                 tokenCount += 1
 
-                if tokenCount == 1 {
-                    if strategy == .pubkeyFirst {
-                        authProgress?("先把公钥交给设备，等它弹授权框…")
-                        try sendPublicKey()
-                        publicKeySent = true
-                    } else {
-                        authProgress?("正在用本机密钥签名…")
-                        try sendSignature(for: message.payload)
-                        authProgress?("等待手机弹出「允许 USB 调试」…")
-                    }
-                } else if strategy == .signOnly {
-                    authProgress?("只签名模式：继续用最新 token 签名…")
+                // 顺序：先用 AOSP 口径签名，再换 AdbLib 口径，两者都不行才交公钥等授权；
+                // 授权之后再逐个把剩下方案轮一遍。这样一条连接里所有可能都能试到。
+                let shouldTryMoreSignatures = !publicKeySent && signatureCursor < 2
+
+                if shouldTryMoreSignatures {
                     try sendSignature(for: message.payload)
-                    if tokenCount > 4 {
-                        throw ADBError.handshake("设备不认这把钥匙（只签名模式 4 次后被拒）。换下一种连接方式。")
-                    }
-                } else if tokenCount == 2 && !publicKeySent {
-                    // 设备第一次见这把钥匙 → 交公钥，手机弹授权框
-                    authProgress?("等待手机授权：请在手机上点「允许」/「一律允许」")
+                } else if !publicKeySent {
+                    authProgress?("把公钥交给车机，请在车机上点「允许 / 一律允许」")
                     try sendPublicKey()
                     publicKeySent = true
                     self.onAwaitingApproval?()
                 } else {
-                    // 用户点了允许，或上一次签名没被接受：对最新 token 再签一次
-                    authProgress?("已收到设备回应，正在完成握手…")
                     try sendSignature(for: message.payload)
                     if tokenCount > 16 {
-                        let rotating = (previousToken != nil && previousToken != message.payload)
-                        throw ADBError.handshake(rotating
-                            ? "四种签名方式全被车机拒了，它一直在换新 token 要求重新授权。说明这台车机的 adbd 不接受我们这把钥匙，问题在车机侧授权库。"
-                            : "车机反复要求授权但没有放行，问题在车机侧授权库。")
+                        throw ADBError.handshake("四种签名方式全被车机拒了，它一直在换新 token。说明车机侧没把我们的钥匙写进 adb_keys，问题不在签名。")
                     }
                 }
 

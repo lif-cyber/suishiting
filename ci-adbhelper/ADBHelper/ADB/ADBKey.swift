@@ -85,11 +85,13 @@ final class ADBKey {
             return d
         }
 
+        // AOSP adbd 的校验是 RSA_verify(NID_sha1, token, token_size, sig, ...)，
+        // 会先对 token 做 SHA1 再比 DigestInfo||digest，所以正确块就是第一条。
         let candidates: [(String, Data)] = [
+            ("DigestInfo+SHA1(token)（AOSP adbd 口径）", pad(Data(digestInfo) + sha1)),
             ("DigestInfo+token（AdbLib 口径）", pad(Data(digestInfo) + token)),
-            ("DigestInfo+SHA1(token)（RSA_sign 口径）", pad(Data(digestInfo) + sha1)),
-            ("token 原样（无 DigestInfo）", pad(token)),
-            ("SHA1(token) 原样（无 DigestInfo）", pad(sha1))
+            ("SHA1(token) 原样（无 DigestInfo）", pad(sha1)),
+            ("token 原样（无 DigestInfo）", pad(token))
         ]
 
         var result: [(String, Data)] = []
