@@ -113,7 +113,10 @@ struct ConnectView: View {
                             .foregroundColor(.secondary)
                     }
 
-                    Picker("授权方式", selection: Bindable(model).pubkeyStyle) {
+                    Picker("授权方式", selection: Binding(
+                        get: { model.pubkeyStyle },
+                        set: { model.pubkeyStyle = $0 }
+                    )) {
                         ForEach(ADBKey.PubKeyStyle.allCases, id: \.self) { style in
                             Text(style.title).tag(style)
                         }
