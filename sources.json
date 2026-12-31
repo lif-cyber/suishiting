@@ -1,6 +1,6 @@
 {
-  "version": 8,
-  "updated": "2026-12-30",
+  "version": 9,
+  "updated": "2026-12-31",
   "note": "音源热更新配置。改这个文件并提交，App 下次启动（或设置里点检查更新）就会拉到，不需要重新编译/重新签名。字段缺省都有默认值。",
   "order": [
     "suishiting_gateway",
@@ -264,8 +264,8 @@
     {
       "id": "lyqq",
       "name": "QQ · 落月 320k",
-      "note": "2026-12-10 巡检命中。官方 musicu 匿名拿不到 vkey、vkeys v2 geturl 已 503，v3 song/link 仍给 320k 整首（晴天 10.29MB / 搁浅 9.16MB / 青花瓷 9.13MB）。免登录免 key，偶发风控返回空会自动跳过。",
-      "enabled": true,
+      "note": "2026-12-10 巡检命中。官方 musicu 匿名拿不到 vkey、vkeys v2 geturl 已 503，v3 song/link 仍给 320k 整首（晴天 10.29MB / 搁浅 9.16MB / 青花瓷 9.13MB）。免登录免 key，偶发风控返回空会自动跳过。；2026-12-31 巡检接口已 503/连接重置，已关闭",
+      "enabled": false,
       "search": {
         "url": "https://api.vkeys.cn/v2/music/tencent?word={{kw}}&num=30",
         "method": "GET",

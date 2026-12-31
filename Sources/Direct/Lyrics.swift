@@ -95,7 +95,10 @@ enum Lyrics {
         }
 
         var lines: [LyricLine] = []
-        if song.id.hasPrefix(JBSou.mark) {
+        if song.source == "suishiting_gateway" {
+            // 网关源歌词优先走自建网关（并发匹配，~1s）；以前先按歌名搜 QQ，慢好几秒才轮到网关
+            lines = await viaGateway(song)
+        } else if song.id.hasPrefix(JBSou.mark) {
             lines = await viaJBSouPath(song)
         } else if song.source == SourceID.kuwo {
             lines = await viaKuwo(song)
