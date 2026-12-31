@@ -56,9 +56,15 @@ final class ADBEngine {
         }
     }
 
+    /// 会话代号：每次 connect / 取消都会 +1，旧循环发现代号变了就立刻退出，
+    /// 避免"点了『我已点允许』"之后旧循环又开第二条连接，两条连接同时发 CNXN 把日志和状态搅乱。
+    private var sessionGen = 0
+
     func connect(host: String, port: UInt16) async throws {
         disconnect()
         cancelled = false
+        sessionGen += 1
+        let myGen = sessionGen
 
         let text = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<String, Error>) in
             DispatchQueue.global(qos: .userInitiated).async {
@@ -67,10 +73,12 @@ final class ADBEngine {
                 // 只走 AOSP 标准顺序（与电脑上的 adb、与甲壳虫完全一致）；
                 // 之前的三种顺序轮换只是在掩盖问题，会让日志和弹窗乱成一片。
                 for strategy in [HandshakeStrategy.standard] {
+                    if myGen != self.sessionGen { return }
                     if self.cancelled { break }
                     // 每种顺序最多两轮：第 1 轮回合可能只是"提交了授权没续话"，
                     // 第 2 轮用同一把钥匙重连，设备认得就直接 CNXN。
                     for round in 1...2 {
+                        if myGen != self.sessionGen { return }
                         if self.cancelled { break }
                         self.trace?("[strategy] 第 \(round) 轮：\(strategy.title)")
                         self.authProgress?("第 \(round) 轮：\(strategy.title)…")
@@ -356,6 +364,7 @@ final class ADBEngine {
 
     func cancelHandshake() {
         cancelled = true
+        sessionGen += 1
         sock.close()
     }
 

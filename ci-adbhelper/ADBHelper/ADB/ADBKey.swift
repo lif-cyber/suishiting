@@ -125,33 +125,26 @@ final class ADBKey {
         guard let key = try? privateKey(),
               let pub = SecKeyCopyPublicKey(key),
               let cfDER = SecKeyCopyExternalRepresentation(pub, nil),
-              let (modulus, exponent) = try? Self.parsePKCS1PublicKey(cfDER as Data),
-              let blob = try? publicKeyBlob(), blob.count == 524 else {
+              let (modulus, exponent) = try? Self.parsePKCS1PublicKey(cfDER as Data) else {
             trace?("[check] 自检跳过：拿不到密钥或公钥结构")
             return
         }
-
-        var blobN = [UInt8]()
-        for i in stride(from: 63, through: 0, by: -1) {
-            let w = Self.readLE32(blob, at: 8 + i * 4)
-            blobN.append(UInt8((w >> 24) & 0xFF)); blobN.append(UInt8((w >> 16) & 0xFF))
-            blobN.append(UInt8((w >> 8) & 0xFF));  blobN.append(UInt8(w & 0xFF))
+        guard let blob = try? publicKeyBlob(), blob.count == 524 else {
+            trace?("[check] 拦截：公钥结构与私钥不一致，本次不发送这把钥匙")
+            return
         }
-        var blobRR = [UInt8]()
-        for i in stride(from: 63, through: 0, by: -1) {
-            let w = Self.readLE32(blob, at: 264 + i * 4)
-            blobRR.append(UInt8((w >> 24) & 0xFF)); blobRR.append(UInt8((w >> 16) & 0xFF))
-            blobRR.append(UInt8((w >> 8) & 0xFF));  blobRR.append(UInt8(w & 0xFF))
-        }
-        let blobInv = Self.readLE32(blob, at: 4)
-        let blobExp = Self.readLE32(blob, at: 520)
 
+        let blobN = Self.decodeModulusFromBlob(blob) ?? []
         let nOk = blobN == modulus
+        let blobExp = Self.readLE32(blob, at: 520)
         let eOk = blobExp == exponent
+        let blobInv = Self.readLE32(blob, at: 4)
         let n0 = UInt32(modulus[252]) | (UInt32(modulus[253]) << 8)
             | (UInt32(modulus[254]) << 16) | (UInt32(modulus[255]) << 24)
         let invOk = (n0 &* blobInv) == UInt32.max
 
+        var blobRR = Array([UInt8](blob)[264..<520])
+        blobRR.reverse()
         var rr = [UInt8](repeating: 0, count: 256)
         rr[255] = 1
         for _ in 0..<4096 { Self.doubleModForCheck(&rr, modulus) }
@@ -159,15 +152,16 @@ final class ADBKey {
 
         trace?("[check] 公钥结构自检：模数\(nOk ? "一致" : "不一致")｜指数\(eOk ? "一致(65537)" : "不一致")｜n0inv\(invOk ? "正确" : "错误")｜rr\(rrOk ? "正确" : "错误")")
 
-        // 再验一次：用这段 blob 还原出的模数去验签名块
         let digestInfo: [UInt8] = [0x30, 0x21, 0x30, 0x09, 0x06, 0x05,
                                    0x2B, 0x0E, 0x03, 0x02, 0x1A, 0x05, 0x00, 0x04, 0x14]
         let token = Data((0..<20).map { _ in 0 })
         let sha1 = Data(Insecure.SHA1.hash(data: token))
-        var payload = Data(digestInfo); payload.append(sha1)
+        var payload = Data(digestInfo)
+        payload.append(sha1)
         var block = Data([0x00, 0x01])
         block.append(contentsOf: [UInt8](repeating: 0xFF, count: 256 - 3 - payload.count))
-        block.append(0x00); block.append(payload)
+        block.append(0x00)
+        block.append(payload)
         guard let sig = try? rawSign(block),
               let recovered = SecKeyCreateEncryptedData(pub, .rsaEncryptionRaw, sig as CFData, nil) as Data? else {
             trace?("[check] 签名往返自检：不可用")
@@ -206,27 +200,57 @@ final class ADBKey {
 
     /// 要发出去的 524 字节结构（自检和发送共用这一份，绝不再做多余的编解码）
     func publicKeyBlob() throws -> Data {
-        lock.lock()
-        if let cached = cachedBlob {
-            lock.unlock()
-            return cached
-        }
-        lock.unlock()
-
         let key = try privateKey()
-        guard let publicKey = SecKeyCopyPublicKey(key) else {
-            throw ADBError.authFailed
-        }
-        guard let cfDER = SecKeyCopyExternalRepresentation(publicKey, nil) else {
+        guard let publicKey = SecKeyCopyPublicKey(key),
+              let cfDER = SecKeyCopyExternalRepresentation(publicKey, nil) else {
             throw ADBError.authFailed
         }
         let (modulus, exponent) = try Self.parsePKCS1PublicKey(cfDER as Data)
         let blob = Self.makeAdbPublicKeyBlob(modulus: modulus, exponent: exponent)
 
-        lock.lock()
-        cachedBlob = blob
-        lock.unlock()
+        // 发送前的最后一道闸：按 adbd 的解码方式还原，必须和当前私钥的模数逐字节相同。
+        // 对不上就不发——否则车机会记住一把我们签不出来的钥匙，永远弹窗。
+        guard let back = Self.decodeModulusFromBlob(blob), back == modulus else {
+            throw ADBError.handshake("公钥结构与私钥不一致，已拦截（未向车机发送一把对不上的钥匙）")
+        }
         return blob
+    }
+
+    static func makeAdbPublicKeyBlob(modulus: [UInt8], exponent: UInt32) -> Data {
+        let n0 = UInt32(modulus[252]) | (UInt32(modulus[253]) << 8)
+            | (UInt32(modulus[254]) << 16) | (UInt32(modulus[255]) << 24)
+        let inv = inverseMod2to32(n0)
+        let n0inv = 0 &- inv
+
+        // rr = R^2 mod n，R = 2^2048
+        var rrBE = [UInt8](repeating: 0, count: 256)
+        rrBE[255] = 1
+        for _ in 0..<4096 {
+            doubleMod(&rrBE, modulus)
+        }
+
+        // AOSP: BN_bn2bin_padded 得到大端 256 字节，再 reverse_bytes(buffer, 256) 整体倒序
+        var nStored = modulus
+        nStored.reverse()
+        var rrStored = rrBE
+        rrStored.reverse()
+
+        var blob = Data()
+        appendLE32(&blob, 64)
+        appendLE32(&blob, n0inv)
+        blob.append(contentsOf: nStored)
+        blob.append(contentsOf: rrStored)
+        appendLE32(&blob, exponent)
+        return blob
+    }
+
+    /// 按 adbd 的 android_pubkey_decode 反向解析，取出它真正会用的模数
+    static func decodeModulusFromBlob(_ blob: Data) -> [UInt8]? {
+        guard blob.count == 524 else { return nil }
+        let b = [UInt8](blob)
+        var stored = Array(b[8..<264])
+        stored.reverse()
+        return stored
     }
 
     /// AUTH(3) 的负载有三种写法，不同固件认的不一样：
