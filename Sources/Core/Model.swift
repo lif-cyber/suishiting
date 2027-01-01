@@ -100,8 +100,14 @@ struct Song: Identifiable, Codable, Hashable {
 
     /// 有些源（QQ 搜索最常见）把「&」这类字符原样吐成 `\u0026` 文本，
     /// 不转义就直接显示成「队长\u0026 黄礼格」。这里统一还原成字符。
-    static func unescape(_ raw: String) -> String {
-        guard raw.contains("\\u") else { return raw }
+    static func unescape(_ rawIn: String) -> String {
+        // 2027-01-01：酷我会把 & 双重转义成 \\u0026（两个反斜杠），旧实现只解最后一个，
+        // 歌手名会留下「周杰伦\&五月天」的残渣。先折叠连续反斜杠再解码，最后清掉残留的「\&」。
+        var raw = rawIn
+        while raw.contains("\\\\u") {
+            raw = raw.replacingOccurrences(of: "\\\\u", with: "\\u")
+        }
+        guard raw.contains("\\u") else { return raw.replacingOccurrences(of: "\\&", with: "&") }
         var out = String()
         var i = raw.startIndex
         while i < raw.endIndex {
@@ -138,7 +144,7 @@ struct Song: Identifiable, Codable, Hashable {
             out.append(ch)
             i = raw.index(after: i)
         }
-        return out
+        return out.replacingOccurrences(of: "\\&", with: "&")
     }
 
     /// 跨源去重键：不同平台的 raw id 不可比，只能靠「规范化歌名 + 歌手」
