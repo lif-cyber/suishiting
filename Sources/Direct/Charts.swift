@@ -899,10 +899,25 @@ enum Charts {
     private static func kugou(_ chart: ChartInfo, offset: Int, limit: Int) async -> [Song] {
         let rid = chart.id.replacingOccurrences(of: "kg:", with: "")
         let page = offset / 30 + 1
-        let u = "https://m.kugou.com/rank/info/?rankid=\(rid)&page=\(page)&json=true"
-
-        guard let root = try? await HTTP.json(u, referer: "https://m.kugou.com/") else { return [] }
-        guard let rows = J.arr(J.value(root, "songs.list")) else { return [] }
+        // 2027-01-01：真机出现“榜单取不到”——同一接口在电脑上 0.5s 返回 200，手机端偶发超时/被缓存空响应。
+        // 这里做 3 次带时间戳的抖动重试 + 两个路径，并对两种常见返回结构都兼容。
+        let stamp = Int(Date().timeIntervalSince1970)
+        var rows: [Any]? = nil
+        for attempt in 0..<3 {
+            let urls = [
+                "https://m.kugou.com/rank/info/?rankid=\(rid)&page=\(page)&json=true&_=\(stamp + attempt)",
+                "https://m.kugou.com/rank/info?rankid=\(rid)&page=\(page)&json=true&_=\(stamp + attempt)"
+            ]
+            for u in urls {
+                if let root = try? await HTTP.json(u, referer: "https://m.kugou.com/", timeout: 8),
+                   let r = J.arr(J.value(root, "songs.list")) ?? J.arr(J.value(root, "data.info")) ?? J.arr(J.value(root, "info")) {
+                    if !r.isEmpty { rows = r; break }
+                }
+            }
+            if rows != nil { break }
+            try? await Task.sleep(nanoseconds: 400_000_000)
+        }
+        guard let rows else { return [] }
 
         var out: [Song] = []
         // 同一页里再从 offset 起点切一次，保证翻页对得上

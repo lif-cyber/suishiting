@@ -221,9 +221,20 @@ enum QQClient {
     /// QQ quality=8 = MP3 320k（约 10.8MB，免登录实用上限）；quality=14 = FLAC 24bit/192k（约 187MB）。
     /// 无损档只在 Wi‑Fi 下尝试，且必须过体积门槛（>50MB 或读不到 Content-Length 一律退回 quality=8），
     /// 免得一首歌 187MB 把起播和流量都拖垮。quality=13 实测不返回 url，跳过。
+    /// QQ 直连快通（cyapi.top，免登录 320k M4A）：国内实测约 0.6 秒回链，优先于官方 vkey / vkeys
+    static func cyapiResolve(mid: String) async throws -> String {
+        let u = "https://cyapi.top/API/qq_music.php?apikey=1ffdf5733f5d538760e63d7e46ba17438d9f7b9dfc18c51be1109386fd74c3a1&type=json&mid=\(HTTP.escape(mid))"
+        let root = try await HTTP.json(u, timeout: 4)
+        var url = J.string(J.dict(root)?["url"])
+        if url.isEmpty { url = J.string(J.value(root, "data.url")) }
+        if url.isEmpty { url = J.string(J.value(root, "data.music")) }
+        guard url.hasPrefix("http") else { throw HTTPError.empty }
+        return url.replacingOccurrences(of: "http://", with: "https://")
+    }
+
     static func resolve(mid: String, quality: String? = nil) async throws -> String {
-        if let u = try? await officialResolve(mid: mid) { return u }
         let wifi = await MainActor.run { AudioCache.shared.isWiFi }
+        // 无损档 + Wi-Fi：先试 vkeys 无损（体积门槛内才用），失败立刻落 cyapi 320k，不等官方 vkey/vkeys8
         if quality == "lossless", wifi {
             if let hi = try? await vkeysLink(mid: mid, q: 14),
                let bytes = await AudioProbe.headBytes(hi.url),
@@ -231,6 +242,8 @@ enum QQClient {
                 return hi.url
             }
         }
+        if let u = try? await cyapiResolve(mid: mid) { return u }
+        if let u = try? await officialResolve(mid: mid) { return u }
         let lo = try await vkeysLink(mid: mid, q: 8)
         return lo.url
     }
