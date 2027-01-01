@@ -498,10 +498,12 @@ final class Library: ObservableObject {
         if let i = favorites.firstIndex(where: { $0.dedupeKey == song.dedupeKey }) {
             favorites.remove(at: i)
             flush()
+            PlayWeight.shared.setFav(song, fav: false)
             return false
         }
         favorites.insert(song, at: 0)
         flush()
+        PlayWeight.shared.setFav(song, fav: true)
         return true
     }
 

@@ -1544,7 +1544,9 @@ enum HomeFeeds {
             if seen.insert(s.dedupeKey).inserted { out.append(s) }
             if out.count >= 60 { break }
         }
-        return (words, out.shuffled())
+        // 口味排序（汽水「猜你喜欢」的本地版）：常听完 / 收藏过的歌与歌手往前排，
+        // 但仍是权重轮盘抽样，不是死板排序，每天看到的不一样
+        return (words, PlayWeight.shared.weightedShuffle(out))
     }
 }
 

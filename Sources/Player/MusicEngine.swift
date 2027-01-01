@@ -62,6 +62,8 @@ final class MusicEngine: NSObject, ObservableObject {
     /// 2027-01-01 智能随机：最近随机播过的歌 key、上一首回退栈
     private var shuffleRecent: [String] = []
     private var shuffleBack: [Int] = []
+    /// 这一首的「播完/切走」是否已经记进口味模型，避免播完 + next() 重复记两笔
+    private var pwEndNoted = false
     private var sleepTask: Task<Void, Never>?
     /// 撤销队列操作时，等新 item 就绪后要恢复到的播放位置（普通切歌为 nil）
     private var pendingRestoreSeek: Double?
@@ -650,6 +652,10 @@ final class MusicEngine: NSObject, ObservableObject {
     private func startPlayback(url: URL, autoPlay: Bool, remote: String? = nil) {
         guard let song = current else { return }
 
+        // 口味模型：每次真正开始播都记一次（单曲循环重播会在这里被识别成重复播放）
+        pwEndNoted = false
+        PlayWeight.shared.onStart(song)
+
         isLoading = true
         errorText = nil
         duration = song.duration
@@ -981,6 +987,7 @@ final class MusicEngine: NSObject, ObservableObject {
             return
         }
         if userInitiated { consecutiveFailures = 0 }
+        notePlayEnd(natural: false)
 
         switch mode {
         case .single:
@@ -1015,6 +1022,7 @@ final class MusicEngine: NSObject, ObservableObject {
             seek(to: 0)
             return
         }
+        notePlayEnd(natural: false)
         // 随机模式：优先回退到上一首随机播过的歌（和安卓 PlayerService.prev 一致）
         if mode == .shuffle, let pi = shuffleBack.popLast(), queue.indices.contains(pi), pi != index {
             index = pi
@@ -1074,7 +1082,20 @@ final class MusicEngine: NSObject, ObservableObject {
         persist()
     }
 
+    /// 记一次「这首结束了」。natural=true 是自然播完，false 是被切走。
+    /// 记完立起标记，同一首不会因为「播完 + 紧接着 next()」记两笔。
+    private func notePlayEnd(natural: Bool) {
+        if pwEndNoted { return }
+        guard let s = current else { return }
+        pwEndNoted = true
+        let total = duration > 0 ? duration : s.duration
+        var played = time
+        if natural, total > 0, played < total / 2 { played = total }
+        PlayWeight.shared.onEnd(s, played: played, total: total, natural: natural)
+    }
+
     private func handleTrackEnd() {
+        notePlayEnd(natural: true)
         switch mode {
         case .single:
             seek(to: 0)
@@ -1191,6 +1212,8 @@ final class MusicEngine: NSObject, ObservableObject {
             if !ca.isEmpty && ca == sa { w *= 0.35 }
             let sal = s.album.trimmingCharacters(in: .whitespaces).lowercased()
             if !cal.isEmpty && cal == sal { w *= 0.55 }
+            // 口味权重：常听完 / 收藏过的歌最多 2.05 倍，老被切走的降到 0.55 倍
+            w *= PlayWeight.shared.factor(s)
             weights.append((i, w)); total += w
         }
         guard total > 0 else { return others.randomElement() ?? 0 }
