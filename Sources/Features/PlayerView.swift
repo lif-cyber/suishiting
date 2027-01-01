@@ -199,6 +199,7 @@ struct PlayerView: View {
             iconRow
             progressPill
             qualityLine
+            upNextLine
             controls
                 .padding(.top, 12)
 
@@ -701,6 +702,48 @@ struct PlayerView: View {
             }
         }
         .padding(.top, 6)
+    }
+
+    /// 「接下来」预览行（QQ/汽水播放页同款）：只在顺序播放/列表循环时预告下一首，
+    /// 随机与单曲循环不预告——显示的会不是真正的下一首，宁可不显示也不骗人。
+    @ViewBuilder
+    private var upNextLine: some View {
+        if let nxt = upNextSong {
+            Button {
+                Haptics.tap()
+                showingQueue = true
+                QueueSheet.present { showingQueue = false }
+            } label: {
+                HStack(spacing: 4) {
+                    Text("接下来 · \(nxt.name)\(nxt.artist.isEmpty ? "" : " — \(nxt.artist)")")
+                        .font(.system(size: Theme.size(11)))
+                        .foregroundStyle(Theme.label3)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: Theme.size(9), weight: .semibold))
+                        .foregroundStyle(Theme.label3)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("接下来播放 \(nxt.name)，点按打开播放队列")
+        }
+    }
+
+    private var upNextSong: Song? {
+        guard engine.queue.count > 1, engine.index >= 0, engine.index < engine.queue.count else { return nil }
+        switch engine.mode {
+        case .sequential:
+            return engine.index + 1 < engine.queue.count ? engine.queue[engine.index + 1] : nil
+        case .loop:
+            let ni = (engine.index + 1) % engine.queue.count
+            return ni == engine.index ? nil : engine.queue[ni]
+        default:
+            return nil
+        }
     }
 
     private func qualityLabel(_ s: Song, tappable: Bool) -> some View {
