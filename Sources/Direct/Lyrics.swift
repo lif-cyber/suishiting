@@ -314,6 +314,11 @@ enum Lyrics {
 
     /// 自建网关歌词兜底（声明式 lyrics 块）：只在网关源生效，带时长校验避免翻唱/Live 串词。
     private static func viaGateway(_ song: Song) async -> [LyricLine] {
+        // 3.14.0：JS 插件歌词（getLyric），任何插件源都先走这里
+        if let rs = await MainActor.run(body: { RemoteSources.shared.source(song.source) }), rs.isJS {
+            if let lrc = await JsPluginEngine.shared.lyric(song, src: rs), !lrc.isEmpty { return parse(lrc) }
+            return []
+        }
         guard song.source == "suishiting_gateway" else { return [] }
         let spec = await MainActor.run { RemoteSources.shared.source(song.source)?.lyrics }
         guard let spec, !spec.url.isEmpty else { return [] }

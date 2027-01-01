@@ -579,8 +579,13 @@ enum SourceRegistry {
             return try await fallbackAnywhere(song)
         }
 
-        // 远程配置定义的热更新音源，用自己的 resolve 规则
-        if let spec = await MainActor.run(body: { RemoteSources.shared.source(song.source)?.resolve }) {
+        // 远程配置定义的热更新音源：JS 插件优先，其次声明式 resolve 规则
+        let remote = await MainActor.run(body: { RemoteSources.shared.source(song.source) })
+        if let rs = remote, rs.isJS {
+            if let u = await JsPluginEngine.shared.resolve(song, src: rs) { return u }
+            return try await fallbackAnywhere(song)
+        }
+        if let spec = remote?.resolve {
             if let u = try? await RemoteRunner.resolve(song, spec: spec) { return u }
             return try await fallbackAnywhere(song)
         }
@@ -625,7 +630,11 @@ enum SourceRegistry {
         case SourceID.migu: return await MiguClient.search(kw)
         case SourceID.kugou: return (try? await JBSou.search(kw, kind: .kugou, page: page)) ?? []
         default:
-            if let spec = await MainActor.run(body: { RemoteSources.shared.source(src)?.search }) {
+            let rs = await MainActor.run(body: { RemoteSources.shared.source(src) })
+            if let rs, rs.isJS {
+                return await JsPluginEngine.shared.search(kw, src: rs)
+            }
+            if let spec = rs?.search {
                 return await RemoteRunner.search(kw, spec: spec, sourceID: src)
             }
             return []

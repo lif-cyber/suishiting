@@ -16,6 +16,8 @@ struct RemoteConfig: Codable {
     /// 云端音源优先级顺序（id 数组）；只排序已启用音源，不影响开关与本地数据
     var order: [String] = []
     var sources: [RemoteSource] = []
+    var pluginsV2: [RemoteSource] = []
+    enum CodingKeys: String, CodingKey { case version, updated, note, order, sources, pluginsV2 = "plugins_v2" }
 }
 
 struct RemoteSource: Codable, Identifiable {
@@ -27,10 +29,22 @@ struct RemoteSource: Codable, Identifiable {
     /// 这个源能解哪些平台（kuwo/qq/netease/kugou/…）。
     /// 填了就能给**别的平台**的歌兜底取链，比如酷狗 hash -> 320k 整首。
     var plats: [String] = []
+    /// 3.14.0 JS 插件字段：script 内联脚本或 scriptUrl 远程脚本，version 变化才重新下载
+    var platform: String? = nil
+    var script: String? = nil
+    var scriptUrl: String? = nil
+    var version: Int = 0
     var search: RemoteSearch?
     var resolve: RemoteResolve?
     /// 歌词接口（可选）：返回体按 path（默认 data.lrc）取 LRC 文本；缺省不影响旧配置
     var lyrics: RemoteResolve?
+
+    /// 3.14.0：线上 sources.json 的 JS 插件写的是下划线 script_url，必须显式映射，
+    /// 否则合成的 CodingKey 是 "scriptUrl"，远程脚本永远解不到（内联 script 不受影响）。
+    enum CodingKeys: String, CodingKey {
+        case id, name, note, enabled, plats, platform, script, version, search, resolve, lyrics
+        case scriptUrl = "script_url"
+    }
 }
 
 /// 需要先拿一个 cookie 才能用的源（jbsou 这类反爬站）
@@ -118,7 +132,9 @@ extension RemoteConfig {
         updated = (try? c.decodeIfPresent(String.self, forKey: .updated)) ?? "" ?? ""
         note = (try? c.decodeIfPresent(String.self, forKey: .note)) ?? "" ?? ""
         order = (try? c.decodeIfPresent([String].self, forKey: .order)) ?? []
-        sources = (try? c.decodeIfPresent([RemoteSource].self, forKey: .sources)) ?? [] ?? []
+        var list = (try? c.decodeIfPresent([RemoteSource].self, forKey: .sources)) ?? [] ?? []
+        if let v2 = try? c.decodeIfPresent([RemoteSource].self, forKey: .pluginsV2), !v2.isEmpty { list.append(contentsOf: v2) }
+        sources = list
     }
 }
 
@@ -133,6 +149,15 @@ extension RemoteSource {
         search = (try? c.decodeIfPresent(RemoteSearch.self, forKey: .search)) ?? nil ?? nil
         resolve = (try? c.decodeIfPresent(RemoteResolve.self, forKey: .resolve)) ?? nil ?? nil
         lyrics = (try? c.decodeIfPresent(RemoteResolve.self, forKey: .lyrics)) ?? nil ?? nil
+        platform = try? c.decodeIfPresent(String.self, forKey: .platform)
+        script = try? c.decodeIfPresent(String.self, forKey: .script)
+        scriptUrl = try? c.decodeIfPresent(String.self, forKey: .scriptUrl)
+        version = (try? c.decodeIfPresent(Int.self, forKey: .version)) ?? 0
+    }
+
+    var isJS: Bool {
+        let s1 = script ?? "", s2 = scriptUrl ?? ""
+        return !s1.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !s2.isEmpty
     }
 }
 
