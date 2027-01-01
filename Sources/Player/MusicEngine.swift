@@ -44,7 +44,10 @@ final class MusicEngine: NSObject, ObservableObject {
     @Published private(set) var artworkBlur: UIImage?
 
     @Published var mode: PlayMode = .sequential {
-        didSet { persist(); notifyNowPlaying() }
+        didSet {
+            if mode == .shuffle && oldValue != .shuffle { shuffleBack.removeAll(); shuffleRecent.removeAll() }
+            persist(); notifyNowPlaying()
+        }
     }
 
     @Published var rate: Double = 1.0 {
@@ -56,6 +59,9 @@ final class MusicEngine: NSObject, ObservableObject {
 
     /// 「播完当前这首就停」的标记，由 next 时消费
     private var stopAfterCurrent = false
+    /// 2027-01-01 智能随机：最近随机播过的歌 key、上一首回退栈
+    private var shuffleRecent: [String] = []
+    private var shuffleBack: [Int] = []
     private var sleepTask: Task<Void, Never>?
     /// 撤销队列操作时，等新 item 就绪后要恢复到的播放位置（普通切歌为 nil）
     private var pendingRestoreSeek: Double?
@@ -428,6 +434,7 @@ final class MusicEngine: NSObject, ObservableObject {
         queue = songs
         index = min(max(start, 0), songs.count - 1)
         consecutiveFailures = 0
+        shuffleRecent.removeAll(); shuffleBack.removeAll()
         loadCurrent(autoPlay: true)
     }
 
@@ -503,6 +510,7 @@ final class MusicEngine: NSObject, ObservableObject {
         queue = songs
         index = min(max(start, 0), songs.count - 1)
         consecutiveFailures = 0
+        shuffleRecent.removeAll(); shuffleBack.removeAll()
         loadCurrent(autoPlay: autoPlay, restoreTo: max(0, seconds))
     }
 
@@ -979,7 +987,13 @@ final class MusicEngine: NSObject, ObservableObject {
             // 手动切歌时单曲循环不该原地重放，按列表顺序走
             index = min(index + 1, queue.count - 1)
         case .shuffle:
-            index = Self.randomIndex(count: queue.count, avoiding: index)
+            if queue.indices.contains(index) {
+                shuffleBack.append(index)
+                if shuffleBack.count > 100 { shuffleBack.removeFirst() }
+                shuffleRecent.append(queue[index].dedupeKey)
+                if shuffleRecent.count > 40 { shuffleRecent.removeFirst() }
+            }
+            index = smartShuffleIndex()
         case .sequential, .loop:
             if index + 1 < queue.count {
                 index += 1
@@ -999,6 +1013,12 @@ final class MusicEngine: NSObject, ObservableObject {
         // 超过 3 秒先回到本曲开头，符合主流播放器习惯
         if time > 3 {
             seek(to: 0)
+            return
+        }
+        // 随机模式：优先回退到上一首随机播过的歌（和安卓 PlayerService.prev 一致）
+        if mode == .shuffle, let pi = shuffleBack.popLast(), queue.indices.contains(pi), pi != index {
+            index = pi
+            loadCurrent(autoPlay: true)
             return
         }
         if index > 0 {
@@ -1043,6 +1063,7 @@ final class MusicEngine: NSObject, ObservableObject {
         player.replaceCurrentItem(with: nil)
         queue = []
         index = -1
+        shuffleRecent.removeAll(); shuffleBack.removeAll()
         isPlaying = false
         time = 0
         duration = 0
@@ -1140,6 +1161,45 @@ final class MusicEngine: NSObject, ObservableObject {
         @unknown default:
             break
         }
+    }
+
+    private static func shuffleArtist(_ s: Song) -> String {
+        let first = s.artist.split(whereSeparator: { "&、,，/".contains($0) }).first.map(String.init) ?? ""
+        return first.trimmingCharacters(in: .whitespaces).lowercased()
+    }
+
+    /// 智能随机（对标 QQ/汽水）：最近听过的歌权重 0.05（一轮内不重复，全听过才重置）；同歌手 ×0.35、同专辑 ×0.55
+    private func smartShuffleIndex() -> Int {
+        let n = queue.count
+        if n <= 1 { return 0 }
+        guard queue.indices.contains(index) else { return Int.random(in: 0..<n) }
+        let cur = queue[index]
+        let ca = Self.shuffleArtist(cur)
+        let cal = cur.album.trimmingCharacters(in: .whitespaces).lowercased()
+        let window = min(n - 1, max(6, n / 2))
+        var recent = Set<String>()
+        for k in shuffleRecent.suffix(window) { recent.insert(k) }
+        let others = (0..<n).filter { $0 != index }
+        if others.allSatisfy({ recent.contains(queue[$0].dedupeKey) }) { recent.removeAll() }
+        var weights: [(Int, Double)] = []
+        var total = 0.0
+        for i in others {
+            let s = queue[i]
+            var w = 1.0
+            if recent.contains(s.dedupeKey) { w *= 0.05 }
+            let sa = Self.shuffleArtist(s)
+            if !ca.isEmpty && ca == sa { w *= 0.35 }
+            let sal = s.album.trimmingCharacters(in: .whitespaces).lowercased()
+            if !cal.isEmpty && cal == sal { w *= 0.55 }
+            weights.append((i, w)); total += w
+        }
+        guard total > 0 else { return others.randomElement() ?? 0 }
+        var r = Double.random(in: 0..<total)
+        for (i, w) in weights {
+            r -= w
+            if r <= 0 { return i }
+        }
+        return weights.last?.0 ?? others[0]
     }
 
     private static func randomIndex(count: Int, avoiding current: Int) -> Int {
