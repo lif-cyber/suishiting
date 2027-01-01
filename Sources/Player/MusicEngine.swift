@@ -660,7 +660,8 @@ final class MusicEngine: NSObject, ObservableObject {
         let item = AVPlayerItem(asset: asset)
         item.preferredForwardBufferDuration = 4
         // 可选音质增强：通过 audioMix tap 挂在 AVPlayer 上，不换播放内核、后台播放照旧
-        if Library.shared.prefs.enhance { item.audioMix = AudioDSP.shared.makeMix() }
+        // 2027-01-01：MTAudioProcessingTap 音效链在真机上会导致 AVPlayer 只走时长不出声（关掉增强即恢复），先停用挂载，保证播放正常
+        // if Library.shared.prefs.enhance { item.audioMix = AudioDSP.shared.makeMix() }
 
         // 监听就绪/失败，只处理当前 item（显式写根类型，避免类型推断失败）
         item.publisher(for: \AVPlayerItem.status)
@@ -795,7 +796,7 @@ final class MusicEngine: NSObject, ObservableObject {
     /// 设置里开关「音质增强」时即时生效（下次播放同样按开关挂载）
     func refreshDSP() {
         guard let item = player.currentItem else { return }
-        item.audioMix = Library.shared.prefs.enhance ? AudioDSP.shared.makeMix() : nil
+        item.audioMix = nil   // 音效链已停用（见 startPlayback 注释）
     }
 
     private func prefetchNext() {

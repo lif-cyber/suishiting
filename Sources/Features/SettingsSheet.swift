@@ -287,7 +287,7 @@ struct SettingsSheet: View {
                 Divider().background(Theme.sep)
                 toggle("切歌淡入", "150 毫秒音量渐入，避免那一下爆音", $library.prefs.fadeIn)
                 Divider().background(Theme.sep)
-                toggle("音质增强", "耳机补偿 EQ + 三段压缩 + 轻谐波激励 + 立体声拓宽 + 限幅（本机实时处理，后台与锁屏播放不受影响）；默认关", Binding(get: { library.prefs.enhance }, set: { library.prefs.enhance = $0; MusicEngine.shared.refreshDSP() }))
+                rowLabel(title: "音质增强", sub: "暂不可用：开启后会导致 iOS 播放卡住不出声，已临时停用（不影响正常播放）")
                 Divider().background(Theme.sep)
                 toggle("Wi‑Fi 下自动缓存听过的歌", "把听过的歌存一份到本机，没网也能听；上限 1.5GB，超了自动清最旧的", $library.prefs.autoCache)
                 Divider().background(Theme.sep)
