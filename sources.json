@@ -1,21 +1,10 @@
 {
-  "version": 9,
-  "updated": "2026-12-31",
-  "note": "音源热更新配置。改这个文件并提交，App 下次启动（或设置里点检查更新）就会拉到，不需要重新编译/重新签名。字段缺省都有默认值。",
+  "version": 10,
+  "updated": "2027-01-01",
+  "note": "音源热更新配置 v10（2027-01-01）：顺序只保留 网关主源 → kgkx 备用；其余源保持关闭。改本文件并提交即可热更，无需重装。",
   "order": [
     "suishiting_gateway",
-    "kuwo",
-    "jbkw",
-    "netease",
-    "jbwy",
-    "qq",
-    "jbqq",
-    "lyqq",
-    "kugou",
-    "jbkg",
-    "kgkx",
-    "migu",
-    "itunes"
+    "kgkx"
   ],
   "sources": [
     {
