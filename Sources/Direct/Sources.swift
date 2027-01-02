@@ -506,12 +506,14 @@ enum SourceRegistry {
         let label = song.artist.isEmpty ? song.name : "\(song.name) - \(song.artist)"
 
         do {
-            var url = try await resolveInner(song, quality: quality)
+            // 2027-01-02 切歌提速：主链路与通用兜底并行竞速，谁先给出能播的地址用谁（以前是串行）
+            let (firstURL, alreadyChecked) = try await raceResolve(song, quality: quality)
+            var url = firstURL
 
             // 假音频检测。无版权/付费歌不会报错，而是回一段「仅在酷我音乐
             // 手机端最新版可播放」的提示语音：200、audio/mpeg、ID3 开头，
             // 所有头部检查都判它合法，只有时长露馅。判假就整条换源重来。
-            if await AudioProbe.isFake(url, expected: song.duration) {
+            if !alreadyChecked, await AudioProbe.isFake(url, expected: song.duration) {
                 Diag.shared.record(
                     source: song.source, op: "resolve.fake", ok: false,
                     ms: Int(Date().timeIntervalSince(t0) * 1000),
@@ -548,6 +550,37 @@ enum SourceRegistry {
                 return try await fallbackAnywhere(song)
             }
             throw error
+        }
+    }
+
+    /// 2027-01-02：并行竞速取链——主链路（QQ/网易/酷我/咪咕）与通用兜底（咪咕/聚合站/小Q/酷我/网易）
+    /// 同时起跑，谁先给出能播的地址就用谁，另一条立即取消。
+    /// 以前是「主链路失败或冷却才串行开始兜底」，主链路一慢，用户就得对着转圈等十几秒。
+    /// 返回 (地址, 是否已通过假音频校验)：兜底路线内部的 accept() 会验，主链路没验，由调用方补验。
+    private static func raceResolve(_ song: Song, quality: String?) async throws -> (String, Bool) {
+        try await withThrowingTaskGroup(of: Result<(String, Bool), Error>.self) { group in
+            group.addTask {
+                do {
+                    let u = try await resolveInner(song, quality: quality)
+                    return .success((u, false))
+                } catch { return .failure(error) }
+            }
+            group.addTask {
+                // 给主链路 700ms 起跑时间：它通常 1 秒内就回来，太早起兜底只会白耗流量
+                try? await Task.sleep(nanoseconds: 700_000_000)
+                if Task.isCancelled { return .failure(HTTPError.empty) }
+                do {
+                    let u = try await fallbackAnywhere(song)
+                    return .success((u, true))
+                } catch { return .failure(error) }
+            }
+            while let res = await group.next() {
+                if case .success(let v) = res {
+                    group.cancelAll()
+                    return v
+                }
+            }
+            throw HTTPError.empty
         }
     }
 

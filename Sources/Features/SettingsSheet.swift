@@ -283,6 +283,8 @@ struct SettingsSheet: View {
                 Divider().background(Theme.sep)
                 toggle("播放条显示歌词", "播放条上滚动当前歌词；关掉就只显示歌手", $library.prefs.lyricInBar)
                 Divider().background(Theme.sep)
+                toggle("蓝牙设备显示歌词", "连上蓝牙耳机/车机时，把当前歌词行写进媒体信息副标题；部分车机屏和蓝牙屏能显示（会占用歌手那一行），默认关", $library.prefs.btLyric)
+                Divider().background(Theme.sep)
                 toggle("提前解析下一首", "换歌更快更稳；流量紧张时可以先关掉", $library.prefs.prefetchNext)
                 Divider().background(Theme.sep)
                 toggle("切歌淡入", "150 毫秒音量渐入，避免那一下爆音", $library.prefs.fadeIn)

@@ -174,7 +174,19 @@ final class MusicEngine: NSObject, ObservableObject {
     private func refreshLyricLine() {
         guard !lyricLines.isEmpty else { return }
         let idx = Lyrics.index(at: lineNow, in: lyricLines)
-        if idx != lineIndex { lineIndex = idx }
+        if idx != lineIndex {
+            lineIndex = idx
+            // 2027-01-02 蓝牙歌词：开着开关时，换行就把「副标题」同步给蓝牙设备（只在换行时推，别每 0.1 秒刷一次）
+            if Library.shared.prefs.btLyric { notifyNowPlaying() }
+        }
+    }
+
+    /// 蓝牙歌词那一行：当前歌词行文本（无歌词/前奏/空行 → nil）
+    private var btLyricLine: String? {
+        guard Library.shared.prefs.btLyric, lyricLines.indices.contains(lineIndex) else { return nil }
+        let t = lyricLines[lineIndex].text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return nil }
+        return t.count > 28 ? String(t.prefix(28)) : t
     }
 
     /// 先用缓存秒开，再异步补一次网络。取不到词就保持空数组，界面自动退回封面视图
@@ -374,7 +386,8 @@ final class MusicEngine: NSObject, ObservableObject {
         }
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: song.name,
-            MPMediaItemPropertyArtist: song.artist,
+            // 2027-01-02 蓝牙歌词开关：打开时把「副标题」换成当前歌词行（蓝牙/车机只认标题+副标题，没有歌词字段）
+            MPMediaItemPropertyArtist: btLyricLine ?? song.artist,
             MPMediaItemPropertyAlbumTitle: song.album,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: time,
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? rate : 0,

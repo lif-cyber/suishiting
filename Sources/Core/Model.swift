@@ -254,6 +254,8 @@ struct Prefs: Codable, Equatable {
     var dynamicBackground: Bool = true
     /// 底部播放条上滚动当前歌词
     var lyricInBar: Bool = true
+    /// 蓝牙歌词：连上蓝牙耳机/车机时把当前歌词行写进媒体信息副标题（会占用歌手那一行），默认关
+    var btLyric: Bool = false
     /// 提前把下一首的地址解析好
     var prefetchNext: Bool = true
     /// 切歌时音量渐入，避免爆音
@@ -281,7 +283,7 @@ struct Prefs: Codable, Equatable {
         case appearance, theme, lyricColor, glass, enabledSources, playMode, rate, volume
         case liveActivity, lockLyrics, islandBars, dynamicAccent, lyricsOnTap, hapticFeedback
         case autoplayOnLaunch, launchPlaylist, quality, dynamicBackground, lyricInBar, prefetchNext, fadeIn, autoCache, autoCacheCellular, showTranslation, enhance
-        case lyricScale, lyricOffset
+        case lyricScale, lyricOffset, btLyric
     }
 
     /// 逐键 decodeIfPresent。
@@ -323,6 +325,7 @@ struct Prefs: Codable, Equatable {
         quality = str(.quality, "320")
         dynamicBackground = bool(.dynamicBackground, true)
         lyricInBar = bool(.lyricInBar, true)
+        btLyric = bool(.btLyric, false)
         prefetchNext = bool(.prefetchNext, true)
         fadeIn = bool(.fadeIn, true)
         enhance = bool(.enhance, false)
