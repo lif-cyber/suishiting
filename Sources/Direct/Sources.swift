@@ -574,7 +574,7 @@ enum SourceRegistry {
                     return .success((u, true))
                 } catch { return .failure(error) }
             }
-            while let res = await group.next() {
+            while let res = try await group.next() {
                 if case .success(let v) = res {
                     group.cancelAll()
                     return v
